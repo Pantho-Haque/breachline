@@ -4,18 +4,13 @@
   "packageManager": "pnpm@11.17.0",
   "scripts": {
     "dev": "pnpm run assets && pnpm --filter breachline-web dev",
-    "dev:worker": "pnpm -C apps/worker run seed && pnpm -C apps/worker exec wrangler dev",
+    "play": "NEXT_DIST_DIR=.next-play pnpm --filter breachline-web build && NEXT_DIST_DIR=.next-play pnpm --filter breachline-web start",
     "build": "pnpm --filter breachline-web build",
     "test": "pnpm -r test",
     "test:e2e": "node apps/web/e2e/run.mjs",
     "typecheck": "pnpm -r typecheck",
     "assets": "node scripts/assets.mjs",
-    "wrangler": "pnpm -C apps/worker exec wrangler",
-    "deploy": "pnpm run deploy:worker && pnpm run deploy:assets && pnpm run deploy:web",
-    "deploy:worker": "node scripts/login.mjs cloudflare && pnpm -C apps/worker exec wrangler d1 migrations apply breachline --remote && pnpm -C apps/worker exec wrangler deploy",
-    "deploy:assets": "node scripts/login.mjs cloudflare && node tools/convert.mjs && node scripts/upload-assets.mjs",
-    "deploy:web": "node scripts/login.mjs vercel && pnpm -C apps/web exec vercel build --prod && rm -rf apps/web/.vercel/output/static/assets apps/web/.vercel/output/static/assets-glb && pnpm -C apps/web exec vercel deploy --prebuilt --prod",
-    "backup": "node scripts/backup.mjs backups",
-    "assets:glb": "node tools/convert.mjs"
+    "assets:glb": "node tools/convert.mjs",
+    "deploy": "node scripts/login.mjs vercel && (test -f apps/web/public/assets-glb/anims.glb || pnpm run assets:glb) && NEXT_PUBLIC_ASSET_FORMAT=glb NEXT_PUBLIC_ASSETS_URL=/assets-glb pnpm -C apps/web exec vercel build --prod && rm -rf apps/web/.vercel/output/static/assets && pnpm -C apps/web exec vercel deploy --prebuilt --prod"
   }
 }

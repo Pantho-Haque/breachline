@@ -67,8 +67,10 @@ export function MatchSummary({ s, onAgain }: { s: HudState; onAgain: () => void 
         <div className="pn-ms-actions">
           <span className="pn-sub">Saved to this browser&apos;s match history.</span>
           <Link className="pn-btn inline" href="/">Menu</Link>
-          <Link className="pn-btn inline" href="/select">Change hero</Link>
-          <button type="button" className="pn-btn inline primary" autoFocus onClick={onAgain}>Play again</button>
+          {s.net ? <Link className="pn-btn inline primary" autoFocus href="/online">Back to the party</Link> : <>
+            <Link className="pn-btn inline" href="/select">Change hero</Link>
+            <button type="button" className="pn-btn inline primary" autoFocus onClick={onAgain}>Play again</button>
+          </>}
         </div>
       </div>
     </div>

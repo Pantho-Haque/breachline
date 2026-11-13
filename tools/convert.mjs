@@ -2,7 +2,7 @@
 // Deploy asset pipeline: Mixamo FBX → glTF (Blender) → compressed (gltf-transform: meshopt + WebP textures).
 // Output: apps/web/public/assets-glb/ (gitignored). Load it locally with
 //   NEXT_PUBLIC_ASSETS_URL=/assets-glb NEXT_PUBLIC_ASSET_FORMAT=glb pnpm dev
-// and `pnpm run deploy:assets` uploads it to R2.
+// and `pnpm run deploy` ships it to Vercel with the site.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";

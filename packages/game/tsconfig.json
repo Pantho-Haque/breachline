@@ -1,5 +1,5 @@
 {
-  // Pure TypeScript: no DOM, no Node, so the same code runs in the browser and in a Durable Object.
+  // Pure TypeScript: no DOM, no Node, so the same code runs on the page and in the host's Web Worker.
   "compilerOptions": {
     "target": "ES2023",
     "module": "ESNext",

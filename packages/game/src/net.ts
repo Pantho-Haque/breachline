@@ -1,4 +1,4 @@
-// Online netcode, shared by the Match Durable Object (server) and the browser (client). The server is the authority;
+// Online netcode, shared by the match in the host's tab (the server) and every player's browser (the client). The server is the authority;
 // the client predicts its own player and draws everyone else slightly in the past:
 //
 //  - Inputs: the client runs its own player at the server's tick rate, numbers each tick's command (seq) and sends

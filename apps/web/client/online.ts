@@ -1,13 +1,7 @@
-// The browser side of an online match: the WebSocket to the Match Durable Object, and the netcode client
-// (packages/game client.ts) it feeds. LocalGame drives it each frame (game.ts netFrame); see packages/game net.ts.
+// The browser side of an online match: the pipe to the match (p2p.ts: the host's worker, or the host over WebRTC)
+// and the netcode client (packages/game client.ts) it feeds. LocalGame drives it each frame (game.ts netFrame).
 import { ClientCore, PROTOCOL, type ServerMsg } from "@breachline/game";
-
-/** Where match and lobby sockets connect: the Worker (Vercel can't proxy WebSockets). Same host in local dev with a proxy. */
-export function wsBase(): string {
-  const env = process.env.NEXT_PUBLIC_WORKER_WS;
-  if (env) return env.replace(/\/$/, "");
-  return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}`;
-}
+import type { Pipe } from "./p2p";
 
 /** Seconds on the page's monotonic clock (what the netcode's local times are in). */
 export const nowS = () => performance.now() / 1000;
@@ -15,23 +9,25 @@ export const nowS = () => performance.now() / 1000;
 export class OnlineLink {
   core!: ClientCore;
   private inbox: { msg: ServerMsg; at: number }[] = [];
-  /** why the socket closed (null while open) */
+  /** why the match connection closed (null while open) */
   closed: string | null = null;
 
-  private constructor(private ws: WebSocket) {}
+  private constructor(private pipe: Pipe) {}
+  /** this tab runs the match (closing it ends it for everyone) */
+  get host() { return !!this.pipe.host; }
 
-  /** Opens the match socket; resolves once the welcome and the first (full) snapshot are in. */
-  static connect(url: string, timeoutMs = 15_000): Promise<OnlineLink> {
+  /** Starts reading the match; resolves once the welcome and the first (full) snapshot are in. */
+  static connect(pipe: Pipe, timeoutMs = 20_000): Promise<OnlineLink> {
     return new Promise((resolve, reject) => {
-      const ws = new WebSocket(url), link = new OnlineLink(ws);
+      const link = new OnlineLink(pipe);
       let welcome: Extract<ServerMsg, { t: "welcome" }> | null = null;
-      const timer = setTimeout(() => { ws.close(); reject(new Error("The match server didn't answer.")); }, timeoutMs);
-      ws.onmessage = (e) => {
+      const timer = setTimeout(() => reject(new Error("The host's match didn't answer.")), timeoutMs);
+      pipe.onmessage = (data) => {
         let msg: ServerMsg;
-        try { msg = JSON.parse(e.data as string) as ServerMsg; } catch { return; }
+        try { msg = JSON.parse(data) as ServerMsg; } catch { return; }
         const at = nowS();
         if (msg.t === "welcome") {
-          if (msg.v !== PROTOCOL) { clearTimeout(timer); ws.close(); reject(new Error("This page is out of date: reload it to play online.")); return; }
+          if (msg.v !== PROTOCOL) { clearTimeout(timer); reject(new Error("You and the host are on different versions: both reload the page.")); return; }
           welcome = msg;
           return;
         }
@@ -44,9 +40,9 @@ export class OnlineLink {
         }
         link.inbox.push({ msg, at });
       };
-      ws.onclose = (e) => {
-        link.closed = e.reason || (e.code === 1000 ? "Match over" : "Connection lost");
-        if (!link.core) { clearTimeout(timer); reject(new Error(e.code === 1006 ? "Couldn't reach the match server." : e.reason || "The match refused the connection.")); }
+      pipe.onclose = (why) => {
+        link.closed = why;
+        if (!link.core) { clearTimeout(timer); reject(new Error(why)); }
       };
     });
   }
@@ -54,7 +50,7 @@ export class OnlineLink {
   /** Messages received since the last call, with their arrival times. */
   drain() { const i = this.inbox; this.inbox = []; return i; }
 
-  send(o: object) { if (this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(o)); }
+  send(o: object) { if (!this.closed) this.pipe.send(JSON.stringify(o)); }
 
-  close() { try { this.ws.close(1000, "left"); } catch { /* already closed */ } }
+  close() { this.closed ??= "left"; }
 }

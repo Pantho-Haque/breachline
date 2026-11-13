@@ -1,7 +1,8 @@
 # Breachline (codename)
 
 A 3v3 tactical hero shooter in the browser. First to 5 rounds inside a 15-minute clock; attackers plant the Charge,
-defenders stop or defuse it. You play against bots on your own machine. The design doc is `docs/design.html`, the
+defenders stop or defuse it. Play against bots on your own machine, or online with up to five friends (peer to
+peer: one of you hosts in their browser, no server). The design doc is `docs/design.html`, the
 plan is `PLAN.md`.
 
 ## Play it on your PC
@@ -11,9 +12,12 @@ Needs Node 22+ and pnpm 11 (`corepack enable`), and the Mixamo files in `assets-
 ```sh
 pnpm install
 pnpm dev            # copies the heroes and animations into the app, then starts http://localhost:3000
+pnpm play           # the same game as a production build: much faster than dev mode (play and judge speed here)
 ```
 
 Open http://localhost:3000, pick a hero and bot difficulty, press **Play vs bots**, then click the game to capture the mouse.
+`pnpm dev` is for editing: unminified code and React's checks make it stutter (on an M2, frames over 33 ms several
+times a second); `pnpm play` runs what Vercel serves (60 fps steady, ~400 fps of headroom).
 
 Faster loading: `pnpm assets:glb` (needs Blender) compresses the heroes into `apps/web/public/assets-glb/`
 (78 MB → 7.5 MB). Once that folder exists, `pnpm dev` uses it. Rerun it after changing `assets-src/`.
@@ -100,62 +104,35 @@ apps/web/        Next.js app (menu, game, HUD) → Vercel
                  posed on the hero's own hand bones, first-person poses (VIEW_*), third-person holds (measureHolds)
   components/    HUD, buy menu, scoreboard, settings (panels.css: the shared panel design system)
   lib/storage.ts local storage (versioned keys)
-apps/worker/     Cloudflare Worker: API, Lobby + MatchRoom Durable Objects, D1 migrations
 packages/game/   the rules in pure TypeScript: movement, guns, economy, rounds, abilities, bots, Kiln
-scripts/         assets.mjs (local copy), login.mjs, upload-assets.mjs, backup.mjs
-tools/           convert.mjs + convert.py (Blender → compressed .glb), portraits.mjs, gun-icons.mjs, r2-cors.json
+scripts/         assets.mjs (local copy), login.mjs (the Vercel login check before a deploy)
+tools/           convert.mjs + convert.py (Blender → compressed .glb), portraits.mjs, gun-icons.mjs
 ```
 
 ## Checks
 
 ```sh
 pnpm typecheck
-pnpm test           # rules + a full bots-only match, local storage, Worker API on a local D1
+pnpm test           # rules, netcode, a full bots-only match, local storage
 pnpm build          # production build of the web app
 ```
 
-## Online play, locally (optional)
+## Online play (peer to peer, no server)
+
+**Play online** on the menu (`/online`): one player creates a party and hosts it in their own tab (the match runs
+there, in a Web Worker); up to five friends join with the 6-letter code or invite link, over WebRTC. Free public
+Nostr relays introduce the browsers (through [Trystero](https://github.com/dmotz/trystero)); game data then goes
+browser to browser. Nothing to run or pay for: `pnpm play` locally, then a normal and a private window.
+How it works: [multiplayer.html](multiplayer.html); the netcode and its tests: [docs/netcode.md](docs/netcode.md).
 
 ```sh
-pnpm dev:worker     # local D1 (migrated + seeded) and the Worker on http://localhost:8787
+ONLINE_URL=http://localhost:3000 node apps/web/e2e/online.mjs   # two real browsers, 150 ms simulated ping
 ```
 
-Copy `apps/worker/.dev.vars.example` to `.dev.vars` first. Lobbies and matches run in the local Durable Objects.
-Then run the web app with `WORKER_URL=http://localhost:8787 NEXT_PUBLIC_WORKER_WS=ws://localhost:8787` and open
-**Play online** on the menu (`/online`): make a party, share the code, ready up, start. How the netcode works and how
-it's tested (simulated 150 ms ping, real browsers): [docs/netcode.md](docs/netcode.md).
+## Deploying
 
-## Deploying (not done yet: play first)
-
-Everything follows trackima's flow: run from your machine, log-in check first, migrations before the Worker,
-prebuilt Vercel deploy. Git pushes never deploy (`git.deploymentEnabled: false`).
-
-One-time setup:
-
-1. Create a **separate Cloudflare account** for the game (so it never shares quota with your other Workers).
-2. `pnpm wrangler login` with that account, `pnpm wrangler whoami`, paste its id into `account_id` in
-   `apps/worker/wrangler.jsonc`.
-3. `pnpm wrangler d1 create breachline` and paste the `database_id` into the same file.
-4. Secrets: `openssl rand -base64 48 | pnpm wrangler secret put SESSION_SECRET` and
-   `openssl rand -hex 32 | pnpm wrangler secret put MATCH_TICKET_SECRET`.
-5. In Vercel, set `WORKER_URL` (the workers.dev address), `NEXT_PUBLIC_WORKER_WS` (the same address as `wss://…`:
-   lobby and match sockets connect to it directly, Vercel can't proxy WebSockets), `NEXT_PUBLIC_ASSETS_URL` (the R2
-   public URL) and `NEXT_PUBLIC_ASSET_FORMAT=glb`. `deploy:assets` writes `apps/web/asset-versions.json` (each model's
-   hash); the web build puts it in the model URLs, so the CDN keeps them for a year and a deploy re-downloads only what
-   changed.
-
-Then:
-
-| Command | Does |
-| --- | --- |
-| `pnpm run deploy:worker` | login check → `wrangler d1 migrations apply breachline --remote` → `wrangler deploy` |
-| `pnpm run deploy:assets` | login check → Blender + gltf-transform (6 heroes ≈ 5 MB, animations ≈ 2 MB) → R2 upload of changed files |
-| `pnpm run deploy:web` | login check + Vercel link → `vercel build --prod` → `vercel deploy --prebuilt --prod` |
-| `pnpm run deploy` | all three, in that order |
-| `pnpm run backup` | exports D1 to `backups/<date>.sql` |
-
-Cost guard: the Worker refuses new online matches past `MAX_MATCHES_PER_DAY` (11 = 60% of the Durable Objects free
-tier for 15-minute 3v3 matches). Offline matches against bots never touch the server.
-
-New D1 changes go in a new numbered file (`pnpm wrangler d1 migrations create breachline <name>`); never edit an
-applied one. New or renamed Durable Object classes get a new `migrations` tag in `wrangler.jsonc`.
+Vercel is the only service. `pnpm run deploy`: login check → the compressed models (`public/assets-glb`, ~7.5 MB; built with Blender only if
+missing: rerun `pnpm assets:glb` after changing `assets-src/`) → `vercel build
+--prod` with the models served by Vercel itself → `vercel deploy --prebuilt --prod`. No other service, no env vars.
+Offline and online play both work; each browser keeps its own career and match history (online matches included).
+Git pushes never deploy (`git.deploymentEnabled: false` in `apps/web/vercel.json`).

@@ -1,11 +1,11 @@
-// What the Match Durable Object sends each client 20 times a second: only what the screen needs,
+// What the online match (the host's worker) sends each player every tick: only what the screen needs,
 // with numbers rounded (2 decimals for positions, 3 for angles) to keep it small.
 import type { Effect, GameEvent, Match, Player } from "./match";
 import { predState } from "./net";
 import type { Vec } from "./map";
 
 /** 3: sent as diffs (net.ts), with the viewer's own player at full precision (`me`) for prediction. */
-export const PROTOCOL = 3;
+export const PROTOCOL = 4;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const o2 = (v: number | undefined) => (v === undefined ? undefined : r2(v));
@@ -50,6 +50,9 @@ export function snapshot(m: Match, viewer?: string) {
         x: r2(p.pos.x), y: r2(p.pos.y), z: r2(p.pos.z), vx: r2(p.vel.x), vz: r2(p.vel.z), yaw: r3(p.yaw), pitch: r3(p.pitch),
         hp: Math.ceil(p.hp), acting: p.acting, revealed: p.buffs.revealed > m.time, k: p.kills, d: p.deaths, a: p.assists,
         spotted: !mine(p.team) && p.spotted > m.time, ads: p.ads, ...castOf(p, m.time),
+        // the scoreboard and MVPs (damage, ult), others' reload animation and sounds, the defuse checkpoint chime, and
+        // their jumps (the jump clip; no footsteps in the air)
+        dmg: Math.round(p.damage), ult: p.ult, rl: p.reloadUntil > m.time ? r2(p.reloadUntil) : 0, df: r2(p.defuse), air: !p.onGround,
       };
       if (p.id !== viewer) return base;
       // the viewer's own details: ammo, money, abilities, effects on them

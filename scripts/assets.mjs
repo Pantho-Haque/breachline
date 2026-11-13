@@ -4,7 +4,7 @@
 //   assets-src/animations/<clip>.fbx       → apps/web/public/assets/anims/<clip>.fbx
 //   assets-src/guns/glb/<model>.glb        → apps/web/public/assets/guns/<model>.glb
 // Unchanged files are skipped. Both folders are gitignored: Mixamo files may ship in a game, not be redistributed.
-// For deploys, tools/convert.py makes compressed .glb files instead (see `pnpm run deploy:assets`).
+// For deploys, tools/convert.py makes compressed .glb files instead (`pnpm assets:glb`; `pnpm run deploy` ships them).
 import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 

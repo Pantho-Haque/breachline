@@ -134,11 +134,26 @@ describe("clip preparation (assets.ts)", () => {
 describe("adaptive resolution", () => {
   it("a GPU that can't hold the sharper step: retries back off instead of resizing every ~10 s", () => {
     const gl = { pr: 1, sets: 0, getPixelRatio() { return this.pr; }, setPixelRatio(v: number) { this.pr = v; this.sets++; } };
-    const r = { adaptive: true, frameMs: 16, adaptT: 0, upWait: 8, steppedUp: false, baseRatio: 1, renderer: gl };
+    const r = { adaptive: true, frameMs: 16, adaptT: 0, upWait: 8, steppedUp: false, baseRatio: 1, vsyncMs: 1000 / 60, renderer: gl };
     const adapt = (Renderer.prototype as unknown as { adaptResolution(this: typeof r, dt: number): void }).adaptResolution;
     // holds 60 fps up to a pixel ratio of 0.85; anything sharper runs at 40 fps
     for (let t = 0; t < 300; t += 1 / 60) adapt.call(r, gl.pr > 0.85 ? 0.025 : 1 / 60);
     expect(gl.pr).toBeLessThanOrEqual(0.85 + 1e-9);
     expect(gl.sets).toBeLessThanOrEqual(12); // 2 down, then tries at 8, 16, 32, 64, 120 s; retrying every 8 s: ~60 resizes
+  });
+
+  it("on a 120 Hz screen, frames that miss every other refresh (12 ms work → 16.7 ms frames) drop the resolution", () => {
+    const gl = { pr: 2, sets: 0, getPixelRatio() { return this.pr; }, setPixelRatio(v: number) { this.pr = v; this.sets++; } };
+    const r = { adaptive: true, frameMs: 8, adaptT: 0, upWait: 8, steppedUp: false, baseRatio: 2, vsyncMs: 1000 / 60, renderer: gl };
+    const adapt = (Renderer.prototype as unknown as { adaptResolution(this: typeof r, dt: number): void }).adaptResolution;
+    // a 120 Hz display; the GPU fits a frame in 8.3 ms only at a pixel ratio of 1.5 or less, else every other refresh
+    for (let t = 0; t < 30; t += 1 / 120) adapt.call(r, gl.pr > 1.5 ? (t * 120) % 2 < 1 ? 1 / 120 : 2 / 120 : 1 / 120);
+    expect(r.vsyncMs).toBeCloseTo(1000 / 120, 0);
+    expect(gl.pr).toBeLessThanOrEqual(1.5 + 1e-9);
+    // the same frames on a 60 Hz screen are fine: nothing changes
+    const gl60 = { pr: 2, sets: 0, getPixelRatio() { return this.pr; }, setPixelRatio(v: number) { this.pr = v; this.sets++; } };
+    const r60 = { ...r, frameMs: 16, adaptT: 0, vsyncMs: 1000 / 60, renderer: gl60 };
+    for (let t = 0; t < 30; t += 1 / 60) adapt.call(r60, 1 / 60);
+    expect(gl60.sets).toBe(0);
   });
 });

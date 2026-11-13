@@ -109,236 +109,231 @@ footer { color: var(--muted); font-size: 0.88rem; border-top: 1px solid var(--li
 </style>
 </head>
 <body>
-
 <main class="wrap">
   <header style="display:grid; gap:16px">
     <span class="eyebrow">Breachline · online play</span>
-    <h1>Multiplayer over WSS</h1>
-    <p class="lede">How friends find each other, how a match is started, and what crosses the wire 30 times a second once it runs. Pages and the API go through Vercel; every live connection is a secure WebSocket straight to a Cloudflare Worker, where one Durable Object runs the lobby and another runs the match.</p>
+    <h1>Multiplayer, peer to peer</h1>
+    <p class="lede">There is no game server. The player who creates a party hosts it: their browser tab runs the match for everyone. Friends connect straight to the host over WebRTC. Free public relays only introduce the browsers to each other. Vercel serves the page and the 3D models, and that's all the hosting there is.</p>
     <div class="stats" role="list">
-      <div class="stat" role="listitem"><b>30 Hz</b><span>server ticks, one snapshot each</span></div>
-      <div class="stat" role="listitem"><b>~15/s</b><span>messages up per player (2 commands each)</span></div>
-      <div class="stat" role="listitem"><b>200–400 B</b><span>per snapshot diff</span></div>
-      <div class="stat" role="listitem"><b>6–12 KB/s</b><span>down per player</span></div>
-      <div class="stat" role="listitem"><b>88 ms</b><span>others drawn in the past (at 150 ms ping)</span></div>
+      <div class="stat" role="listitem"><b>0</b><span>game servers to run or pay for</span></div>
+      <div class="stat" role="listitem"><b>~1.9 s</b><span>to join a party by code</span></div>
+      <div class="stat" role="listitem"><b>30 Hz</b><span>match ticks, one update each</span></div>
+      <div class="stat" role="listitem"><b>~385 B</b><span>per update to each player</span></div>
+      <div class="stat" role="listitem"><b>~55 KB/s</b><span>host upload with five friends</span></div>
     </div>
   </header>
 
   <section>
     <span class="eyebrow">The pieces</span>
-    <h2>Two roads into the Worker</h2>
-    <p class="prose">Vercel can't carry WebSockets, so the browser uses two paths. Ordinary requests (<code>/api/…</code>) go to Vercel on the game's own origin, which forwards them to the Worker. That keeps the session cookie working. Live connections skip Vercel and open <code>wss://</code> to the Worker directly, carrying a short signed ticket instead of the cookie.</p>
+    <h2>Who talks to whom</h2>
+    <p class="prose">Browsers can't accept incoming connections, so two browsers need a go-between to swap connection details before WebRTC can link them directly. <a href="https://github.com/dmotz/trystero">Trystero</a> uses public Nostr relays for that, hundreds of which run worldwide for free. They only carry the encrypted connection offers. Once two browsers are connected, every lobby change and every match update goes between them directly, encrypted.</p>
     <div class="figure">
-      <svg viewBox="0 0 900 440" role="img" aria-labelledby="fig-t">
-        <title id="fig-t">The browser talks HTTPS to Vercel, which forwards /api to the Worker; it opens WSS straight to the Worker, which routes to the Lobby and MatchRoom Durable Objects; D1 holds players, matches and the daily budget; R2 serves 3D models.</title>
+      <svg viewBox="0 0 900 450" role="img" aria-labelledby="fig-t">
+        <title id="fig-t">Vercel serves the page and models to every browser. Public Nostr relays pass encrypted connection offers between browsers. The host's browser runs the lobby and, in a Web Worker, the match; guests connect to it over WebRTC data channels.</title>
         <defs>
           <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrow" d="M0 0L10 5L0 10z"/></marker>
           <marker id="aw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="arrow ws" d="M0 0L10 5L0 10z"/></marker>
           <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrow rpc" d="M0 0L10 5L0 10z"/></marker>
         </defs>
-        <!-- browser -->
-        <rect class="box" x="20" y="30" width="170" height="380" rx="6"/>
-        <text class="t-title" x="36" y="58">Browser</text>
-        <text class="t-sub" x="36" y="80">Next.js app</text>
-        <text class="t-sub" x="36" y="98">three.js renderer</text>
-        <text class="t-sub" x="36" y="122">ClientCore</text>
-        <text class="t-sub" x="36" y="140">· predicts you</text>
-        <text class="t-sub" x="36" y="158">· interpolates others</text>
-        <text class="t-sub" x="36" y="384">OnlineLink (WS)</text>
-        <!-- vercel and R2 -->
-        <rect class="box" x="300" y="30" width="230" height="74" rx="6"/>
-        <text class="t-title" x="316" y="58">Vercel</text>
-        <text class="t-sub" x="316" y="80">pages · /api rewrite</text>
-        <rect class="box" x="640" y="30" width="240" height="74" rx="6"/>
-        <text class="t-title" x="656" y="58">R2 bucket</text>
-        <text class="t-sub" x="656" y="80">models, ?v=hash, 1-year cache</text>
-        <!-- cloudflare zone -->
-        <rect class="zone" x="280" y="146" width="610" height="280" rx="8"/>
-        <text class="t-zone" x="296" y="168">Cloudflare · the game's account</text>
-        <rect class="box" x="300" y="186" width="210" height="96" rx="6"/>
-        <text class="t-title" x="316" y="212">Worker (Hono)</text>
-        <text class="t-sub" x="316" y="234">checks Origin</text>
-        <text class="t-sub" x="316" y="252">verifies the ticket</text>
-        <text class="t-sub" x="316" y="270">routes by code / id</text>
-        <rect class="do" x="620" y="186" width="250" height="70" rx="6"/>
-        <text class="t-title" x="636" y="212">Lobby DO</text>
-        <text class="t-sub" x="636" y="234">one per party code · hibernates</text>
-        <rect class="do" x="620" y="300" width="250" height="70" rx="6"/>
-        <text class="t-title" x="636" y="326">MatchRoom DO</text>
-        <text class="t-sub" x="636" y="348">one per match · 30 Hz RoomCore</text>
-        <rect class="box" x="300" y="326" width="210" height="84" rx="6"/>
-        <text class="t-title" x="316" y="352">D1 (SQLite)</text>
-        <text class="t-sub" x="316" y="374">players · matches</text>
-        <text class="t-sub" x="316" y="392">daily_usage budget</text>
-        <!-- wires: https -->
-        <path class="wire" d="M190 66 H298" marker-end="url(#a)"/>
-        <text class="t-wire" x="200" y="58">HTTPS + cookie</text>
-        <path class="wire" d="M415 104 V184" marker-end="url(#a)"/>
-        <text class="t-wire" x="423" y="140">/api/* → Worker</text>
-        <path class="wire" d="M190 92 C 420 120, 520 118, 638 80" marker-end="url(#a)"/>
-        <text class="t-wire" x="545" y="124">GET models</text>
-        <path class="wire" d="M405 282 V324" marker-end="url(#a)"/>
-        <!-- wires: wss -->
-        <path class="wire ws" d="M190 250 H298" marker-end="url(#aw)"/>
-        <text class="t-wire ws" x="200" y="242">WSS + ticket</text>
-        <path class="wire ws" d="M510 214 H618" marker-end="url(#aw)"/>
-        <text class="t-wire ws" x="518" y="206">/lobby/:code</text>
-        <path class="wire ws" d="M510 262 C 560 262, 570 335, 618 335" marker-end="url(#aw)"/>
-        <text class="t-wire ws" x="526" y="300">/match/:id</text>
-        <!-- rpc -->
-        <path class="wire rpc" d="M800 256 V298" marker-end="url(#ar)"/>
-        <text class="t-wire rpc" x="808" y="282">init()</text>
-        <path class="wire" d="M745 256 C 745 290, 560 300, 512 352" marker-end="url(#a)"/>
-        <text class="t-wire" x="626" y="286">claim slot</text>
-        <path class="wire" d="M620 360 C 580 380, 560 392, 512 392" marker-end="url(#a)"/>
-        <text class="t-wire" x="540" y="408">save result</text>
+        <!-- vercel and relays -->
+        <rect class="box" x="30" y="24" width="260" height="70" rx="6"/>
+        <text class="t-title" x="46" y="52">Vercel</text>
+        <text class="t-sub" x="46" y="74">the page · 7.5 MB of models</text>
+        <rect class="box" x="560" y="24" width="310" height="70" rx="6"/>
+        <text class="t-title" x="576" y="52">Public Nostr relays</text>
+        <text class="t-sub" x="576" y="74">pass encrypted offers, nothing else</text>
+        <!-- host -->
+        <rect class="box" x="30" y="150" width="400" height="270" rx="6"/>
+        <text class="t-title" x="46" y="178">Host's browser</text>
+        <text class="t-sub" x="46" y="198">created the party · plays too</text>
+        <rect class="do" x="46" y="214" width="170" height="88" rx="6"/>
+        <text class="t-title" x="60" y="240">Page</text>
+        <text class="t-sub" x="60" y="260">lobby (PartyCore)</text>
+        <text class="t-sub" x="60" y="278">relays match traffic</text>
+        <text class="t-sub" x="60" y="294">your own game view</text>
+        <rect class="do" x="244" y="214" width="170" height="88" rx="6"/>
+        <text class="t-title" x="258" y="240">Web Worker</text>
+        <text class="t-sub" x="258" y="260">the match (RoomCore)</text>
+        <text class="t-sub" x="258" y="278">30 ticks a second</text>
+        <text class="t-sub" x="258" y="294">bots for empty seats</text>
+        <path class="wire rpc" d="M216 246 H242" marker-end="url(#ar)"/>
+        <path class="wire rpc" d="M244 272 H218" marker-end="url(#ar)"/>
+        <text class="t-wire rpc" x="46" y="330">postMessage, same machine</text>
+        <text class="t-sub" x="46" y="398">keep this tab open while you play</text>
+        <!-- guests -->
+        <rect class="box" x="600" y="150" width="270" height="76" rx="6"/>
+        <text class="t-title" x="616" y="178">Guest's browser</text>
+        <text class="t-sub" x="616" y="200">predicts you · draws others</text>
+        <rect class="box" x="600" y="246" width="270" height="76" rx="6"/>
+        <text class="t-title" x="616" y="274">Guest's browser</text>
+        <text class="t-sub" x="616" y="296">up to five guests</text>
+        <rect class="box" x="600" y="342" width="270" height="62" rx="6" style="stroke-dasharray:4 4"/>
+        <text class="t-sub" x="616" y="378">… more guests</text>
+        <!-- https -->
+        <path class="wire" d="M160 94 V148" marker-end="url(#a)"/>
+        <text class="t-wire" x="168" y="126">HTTPS: page + models</text>
+        <path class="wire" d="M290 70 C 450 70, 520 120, 598 170" marker-end="url(#a)"/>
+        <!-- relays: offers -->
+        <path class="wire rpc" d="M560 82 C 470 110, 440 130, 432 172" marker-end="url(#ar)"/>
+        <path class="wire rpc" d="M720 94 V148" marker-end="url(#ar)"/>
+        <text class="t-wire rpc" x="728" y="126">connection offers</text>
+        <!-- webrtc -->
+        <path class="wire ws" d="M430 188 H598" marker-start="url(#aw)" marker-end="url(#aw)"/>
+        <path class="wire ws" d="M430 284 H598" marker-start="url(#aw)" marker-end="url(#aw)"/>
+        <path class="wire ws" d="M430 372 H598" marker-start="url(#aw)" marker-end="url(#aw)" style="stroke-dasharray:6 5"/>
+        <text class="t-wire ws" x="448" y="178">WebRTC data channel</text>
+        <text class="t-wire ws" x="448" y="274">lobby + match, direct</text>
       </svg>
-      <div class="legend"><span><i></i>HTTPS request</span><span><i class="ws"></i>secure WebSocket (stays open)</span><span><i class="rpc"></i>Durable Object call</span></div>
+      <div class="legend"><span><i></i>HTTPS download</span><span><i class="ws"></i>WebRTC, browser to browser (encrypted)</span><span><i class="rpc"></i>connection setup, or inside the host's machine</span></div>
     </div>
   </section>
 
   <section>
     <span class="eyebrow">Joining</span>
-    <h2>From name to first snapshot</h2>
-    <p class="prose">Every step a player takes on the online page, and the request behind it.</p>
+    <h2>From code to first update</h2>
+    <p class="prose">What happens when a party forms and starts, in order.</p>
     <ol class="steps">
-      <li><div class="body"><span class="chan https">HTTPS</span><h3>Pick a name</h3><p><code>POST /api/players</code> stores a guest profile in D1 and sets <code>bl_session</code>: an HMAC-SHA256-signed cookie, HttpOnly, SameSite=Lax, valid 180 days. <code>GET /api/me</code> recognises it next time.</p></div></li>
-      <li><div class="body"><span class="chan https">HTTPS</span><h3>Create a party</h3><p><code>POST /api/lobbies</code> returns a 6-character code (letters and digits without the easily confused 0, O, 1 and I). Nothing is stored yet: the lobby comes into being when the first player connects.</p></div></li>
-      <li><div class="body"><span class="chan https">HTTPS</span><h3>Ask for a lobby ticket</h3><p><code>POST /api/lobbies/:code/ticket</code> signs <code>{kind:"lobby", code, pid, name}</code> with <code>MATCH_TICKET_SECRET</code>. It expires in 60 seconds. The cookie proves who you are; the ticket carries that proof to the WebSocket.</p></div></li>
-      <li><div class="body"><span class="chan wss">WSS</span><h3>Open the lobby socket</h3><p><code>wss://…/lobby/CODE?ticket=…</code>. The Worker refuses any <code>Origin</code> other than the game's site, checks the ticket's signature, expiry and code, then hands the socket to the Lobby Durable Object named by the code, with the player in <code>x-pid</code> and <code>x-name</code>.</p></div></li>
-      <li><div class="body"><span class="chan wss">WSS</span><h3>Pick team and hero, ready up</h3><p>Up to six players, three a side, no two teammates on the same hero. Every change is checked by the Lobby and broadcast to all members as <code>{t:"lobby", members}</code>. The first to join is the host. A second tab for the same player replaces the first socket (close code 4000).</p></div></li>
-      <li><div class="body"><span class="chan rpc">DO call</span><h3>Host starts</h3><p>Only the host can start, only when everyone is ready, and a double click can't start twice. The Lobby claims one of today's match slots in D1, makes a match id, and calls <code>MatchRoom.init(mid, seats)</code>, which fills empty seats with bots and picks a map. Each seated player then receives <code>{t:"start", mid, ticket}</code> with a match ticket valid for 120 seconds.</p></div></li>
-      <li><div class="body"><span class="chan wss">WSS</span><h3>Open the match socket</h3><p>The browser goes to <code>/play?online=mid&amp;t=ticket</code> and connects to <code>wss://…/match/:mid?ticket=…</code> while the 3D models load. The same Origin and ticket checks apply, and the MatchRoom only lets in a player who holds a seat. It sends <code>welcome</code>, then a full snapshot, then only differences.</p></div></li>
+      <li><div class="body"><span class="chan https">HTTPS</span><h3>Open the page</h3><p>Vercel serves the site and the compressed models. That's the only download; nothing else on the internet belongs to the game.</p></div></li>
+      <li><div class="body"><span class="chan rpc">Relays</span><h3>Create a party</h3><p>The host's tab makes a 6-character code (letters and digits without the easily confused 0, O, 1 and I), joins the room <code>breachline-p4</code> / code on several public relays at once, and starts the lobby (<code>PartyCore</code>) with the host in seat one. The <code>p4</code> is the protocol version, so pages on different versions never meet.</p></div></li>
+      <li><div class="body"><span class="chan rpc">Relays</span><h3>Join by code</h3><p>A friend types the code or opens the invite link. Their browser announces itself in the same room, and the two browsers swap encrypted WebRTC offers through the relays. Each learns its public address from a free STUN server, and the connection opens directly. About two seconds in testing.</p></div></li>
+      <li><div class="body"><span class="chan wss">WebRTC</span><h3>Say hello</h3><p>The guest sends <code>{t:"hello", name}</code>. The host seats them (at most six, three a side, no two teammates on one hero) and sends everyone <code>{t:"lobby", members}</code>. A guest treats the peer whose lobby lists itself first as the host, and ignores lobby and match messages from anyone else.</p></div></li>
+      <li><div class="body"><span class="chan wss">WebRTC</span><h3>Pick team and hero, ready up</h3><p>Each change goes to the host, which applies the rules and sends the new lobby to everyone. The host's own changes apply directly.</p></div></li>
+      <li><div class="body"><span class="chan rpc">Host</span><h3>Host starts</h3><p>Only the host, only when everyone is ready. The host's page creates the match thread (a Web Worker) with the seats and a random seed, which picks the map; empty seats get bots. Every seated guest receives <code>{t:"start", mid}</code>, and everyone moves to <code>/play?online=mid</code>. The connections stay open across the page change: the session lives outside the pages.</p></div></li>
+      <li><div class="body"><span class="chan wss">WebRTC</span><h3>The match connects</h3><p>Each player's game says <code>connect</code> while the models load. The worker answers with <code>welcome</code>, a full snapshot, then only differences. The host's own game talks to the worker inside the same machine.</p></div></li>
+      <li><div class="body"><span class="chan wss">WebRTC</span><h3>After the match</h3><p>The host sends <code>over</code>, and the party is back in the lobby. Ready up for another; anyone who left during the match is dropped.</p></div></li>
     </ol>
   </section>
 
   <section>
     <span class="eyebrow">On the wire</span>
     <h2>Messages</h2>
-    <p class="prose">All messages are JSON text frames. <span class="up">↑</span> is browser to server, <span class="down">↓</span> is server to browser.</p>
-    <h3>Lobby socket</h3>
+    <p class="prose">Two Trystero actions run over the same data channel: <code>ctl</code> for the lobby and <code>net</code> for the match. <span class="up">↑</span> is guest to host, <span class="down">↓</span> is host to guest.</p>
+    <h3>Lobby (<code>ctl</code>)</h3>
     <div class="table"><table>
       <thead><tr><th>Dir</th><th>Message</th><th>Meaning</th></tr></thead>
       <tbody>
+        <tr><td class="dir up">↑</td><td><code>{t:"hello", name}</code></td><td>Let me in.</td></tr>
         <tr><td class="dir up">↑</td><td><code>{t:"team", team}</code></td><td>Move to team 0 or 1, if it has fewer than three.</td></tr>
         <tr><td class="dir up">↑</td><td><code>{t:"hero", hero}</code></td><td>Pick a hero no teammate has.</td></tr>
         <tr><td class="dir up">↑</td><td><code>{t:"ready", ready}</code></td><td>Toggle ready.</td></tr>
-        <tr><td class="dir up">↑</td><td><code>{t:"start"}</code></td><td>Host only: start the match.</td></tr>
+        <tr><td class="dir up">↑</td><td><code>{t:"connect"}</code></td><td>My match view is up: start sending me updates.</td></tr>
         <tr><td class="dir down">↓</td><td><code>{t:"lobby", members}</code></td><td>Everyone's name, team, hero and ready state, after any change.</td></tr>
-        <tr><td class="dir down">↓</td><td><code>{t:"start", mid, ticket}</code></td><td>Go to the match.</td></tr>
-        <tr><td class="dir down">↓</td><td><code>{t:"error", reason}</code></td><td>A start was refused, with the reason to show.</td></tr>
+        <tr><td class="dir down">↓</td><td><code>{t:"start", mid}</code></td><td>Go to the match.</td></tr>
+        <tr><td class="dir down">↓</td><td><code>{t:"error", reason}</code></td><td>Not let in (full, or a match already running), with the reason to show.</td></tr>
+        <tr><td class="dir down">↓</td><td><code>{t:"over"}</code></td><td>The match ended; back to the lobby.</td></tr>
       </tbody>
     </table></div>
-    <h3>Match socket</h3>
+    <h3>Match (<code>net</code>)</h3>
     <div class="table"><table>
       <thead><tr><th>Dir</th><th>Message</th><th>Meaning</th></tr></thead>
       <tbody>
-        <tr><td class="dir up">↑</td><td><code>{t:"cmds", cmds:[…]}</code></td><td>Your numbered input commands, two per message: movement, aim, fire, aim-down-sights level, ability key, and <code>view</code> (the server time on your screen, for hit rewind).</td></tr>
+        <tr><td class="dir up">↑</td><td><code>{t:"cmds", cmds:[…]}</code></td><td>Your numbered input commands, two per message: movement, aim, fire, aim-down-sights level, ability key, and <code>view</code> (the match time on your screen, for hit rewind).</td></tr>
         <tr><td class="dir up">↑</td><td><code>{t:"buy" | "sell" | "request", item}</code></td><td>Shop actions during the buy phase.</td></tr>
-        <tr><td class="dir down">↓</td><td><code>{t:"welcome", you, mid, map, tick, v}</code></td><td>Once per connection. <code>v</code> is the protocol version (3); an older page is told to reload.</td></tr>
-        <tr><td class="dir down">↓</td><td><code>{t:"s", a, d}</code></td><td>Every tick. <code>a</code> is the last command of yours the server applied. <code>d</code> is what changed since the last snapshot it sent you; the first is complete.</td></tr>
+        <tr><td class="dir down">↓</td><td><code>{t:"welcome", you, mid, map, tick, v}</code></td><td>Once per connection. <code>v</code> is the protocol version (4); a mismatch tells both to reload.</td></tr>
+        <tr><td class="dir down">↓</td><td><code>{t:"s", a, d}</code></td><td>Every tick. <code>a</code> is the last command of yours the host applied. <code>d</code> is what changed since the last update it sent you; the first is complete. For every player: position, aim, health, crouch, aim-down-sights, casts and statuses, kills/deaths/assists, damage, ultimate points, reload and defuse progress, and whether they're in the air. For you alone: ammo, money, ability charges and your exact state for prediction.</td></tr>
       </tbody>
     </table></div>
   </section>
 
   <section>
-    <span class="eyebrow">The match room</span>
-    <h2>One server tick, every 33 ms</h2>
-    <p class="prose">The MatchRoom runs the same rules package as offline play (<code>packages/game</code>), so the server decides every hit, every purchase and every round. Its timer fires twice per tick and runs as many ticks as the wall clock says are due, so match time never drifts behind real time.</p>
+    <span class="eyebrow">The match</span>
+    <h2>One tick in the host's tab, every 33 ms</h2>
+    <p class="prose">The worker runs the same rules package as offline play (<code>packages/game</code>), so the host's machine decides every hit, every purchase and every round, for everyone. Its timer fires twice per tick and runs as many ticks as the clock says are due, so match time never drifts. Being a Web Worker, it keeps going when the host's game view is busy rendering.</p>
     <div class="tick">
-      <div><small>Every other tick</small><b>Bots think</b><span>Empty and disconnected seats get their next moves.</span></div>
-      <div><small>Each player</small><b>One command</b><span>The next queued command is applied. None arrived? The player holds still instead of the server guessing. A backlog over two is caught up at once.</span></div>
+      <div><small>Every other tick</small><b>Bots think</b><span>Empty and dropped seats get their next moves.</span></div>
+      <div><small>Each player</small><b>One command</b><span>The next queued command is applied. None arrived? The player holds still instead of the host guessing. A backlog over two is caught up at once.</span></div>
       <div><small>Shots</small><b>Rewind</b><span>Other bodies are moved back to the shooter's <code>view</code> time (up to 0.4 s), the shot is judged, and they're put back.</span></div>
       <div><small>Send</small><b>A diff each</b><span>Each player gets what changed for them, plus their own exact state for prediction.</span></div>
     </div>
     <div class="cols">
-      <div class="card"><h3>In your browser</h3><ul>
+      <div class="card"><h3>In every player's browser</h3><ul>
         <li>Your movement and shots run locally the moment you press, with the same rules.</li>
-        <li>Each snapshot resets you to the server's state and replays the commands it hasn't seen yet. A small leftover difference fades over 100 ms.</li>
-        <li>Everyone else is drawn slightly in the past, between two real snapshots. The delay adapts to your connection's jitter.</li>
+        <li>Each update resets you to the host's state and replays the commands it hasn't seen yet. A small leftover difference fades over 100 ms.</li>
+        <li>Everyone else is drawn slightly in the past, between two real updates; the delay adapts to your connection's jitter.</li>
       </ul></div>
       <div class="card"><h3>Dropping out</h3><ul>
-        <li>A closed socket hands your seat to a bot; the match goes on.</li>
-        <li>Connecting again with a valid ticket gives the seat back, with a full snapshot.</li>
-        <li>At the end the result is saved to D1, and the sockets close 3 seconds later with code 1000, "match over". A late connection gets 410.</li>
+        <li>A guest who leaves hands their seat to a bot; the match goes on.</li>
+        <li>If the host's tab closes, reloads or the laptop sleeps, the match ends for everyone: "The host left".</li>
+        <li>Reloading leaves the party. Join again from the lobby once the match is over.</li>
+      </ul></div>
+    </div>
+  </section>
+
+  <section>
+    <span class="eyebrow">In the match</span>
+    <h2>Online plays like offline</h2>
+    <p class="prose">Every sound, call and screen of a bot match works online, driven by the host's events and each player's update. Where online has to differ, it says so.</p>
+    <div class="cols">
+      <div class="card"><h3>Same as offline</h3><ul>
+        <li>The announcer: Attack and Defend, 30 seconds, Planted, Defused, last one standing, round won or lost, match point, sides swapped, the defuse checkpoint.</li>
+        <li>Kill feed, hit markers and kill badges, damage arcs, footsteps, shots, ability sounds, everyone's reload animation and sound.</li>
+        <li>Comm wheel calls, map pings and gun requests, heard by your team only.</li>
+        <li>The scoreboard with everyone's damage and ultimate progress, round MVPs, the match summary, and your career history.</li>
+      </ul></div>
+      <div class="card"><h3>Different online</h3><ul>
+        <li>Esc opens the menu but doesn't pause: the match goes on, and you stand still.</li>
+        <li>Leaving as a guest hands your seat to a bot. Leaving as the host ends the match for everyone, and the menu warns you.</li>
+        <li>After the match, <b>Back to the party</b> returns everyone to the lobby to ready up again. There's no single-player "Play again".</li>
+        <li>Your ping shows next to the match clock. The <code>`</code> readout adds the view delay and the last correction.</li>
       </ul></div>
     </div>
   </section>
 
   <section>
     <span class="eyebrow">Trust</span>
-    <h2>What the server refuses</h2>
+    <h2>What the host checks, and what it can't</h2>
     <div class="cols">
-      <div class="card"><h3>Who can connect</h3><ul>
-        <li>Tickets are HMAC-SHA256 signed and short-lived: 60 s for a lobby, 120 s for a match. Each is bound to one code or match id and one player.</li>
-        <li>WebSocket upgrades from any other site are refused by <code>Origin</code>.</li>
-        <li>Only seated players can open a match socket; bot seats can't be claimed.</li>
+      <div class="card"><h3>Who gets in</h3><ul>
+        <li>Only browsers with the code meet. Connection offers are encrypted on their way through the relays, and the data channel is encrypted end to end.</li>
+        <li>Only seated players get match updates; bot seats can't be claimed.</li>
+        <li>Guests accept lobby and match messages only from the host.</li>
       </ul></div>
-      <div class="card"><h3>What a message can do</h3><ul>
-        <li>Every number in a command is clamped and every name checked against a list.</li>
-        <li>At most 8 commands per message, 4 KB per message, 40 messages per second; the rest are dropped.</li>
+      <div class="card"><h3>What a guest's message can do</h3><ul>
+        <li>Every number in a command is clamped and every name checked against a list (<code>RoomCore.message</code>).</li>
+        <li>At most 8 commands per message, 4 KB per message, 40 messages a second; the rest are dropped.</li>
         <li>Team pings, calls and gun requests only reach the sender's team. Ammo, money and ability charges only reach their owner.</li>
       </ul></div>
-      <div class="card warn"><h3>Not covered yet</h3><ul>
-        <li>Every player's position goes to every client, even behind walls. A modified client could show enemies through walls.</li>
-        <li>No automatic reconnect: after a drop, the 120-second ticket has to still be valid.</li>
-        <li>WebSockets run over TCP, so one lost packet holds up the next few. The interpolation delay absorbs most of it.</li>
+      <div class="card warn"><h3>Not covered</h3><ul>
+        <li>The host decides everything and plays at 0 ping. A host with a modified page could cheat. Play with people you trust.</li>
+        <li>Every player's position goes to every player, even behind walls.</li>
+        <li>Some strict networks (offices, universities, some mobile carriers) block direct connections. Without a TURN relay, those players can't join, and the page says so.</li>
+        <li>If every public relay were down, nobody could form a new party. Matches already connected don't need them.</li>
       </ul></div>
     </div>
   </section>
 
   <section>
     <span class="eyebrow">Cost</span>
-    <h2>Staying inside the free tier</h2>
-    <p class="prose">Cloudflare bills Durable Objects by requests, and an incoming WebSocket message counts as 1/20 of a request; outgoing messages are free. So commands go up in pairs (about 15 messages a second instead of 30), and snapshots go down every tick. An idle lobby hibernates and costs nothing. One 15-minute 3v3 is about 5,400 billed requests, so <code>MAX_MATCHES_PER_DAY</code> (11) caps how many matches can start each UTC day. The Lobby claims a slot in D1 before it creates a match; once they're gone, the host is told to play bots until midnight UTC. A nightly cron clears usage rows older than 30 days.</p>
+    <h2>Free to run</h2>
+    <p class="prose">Vercel's free plan serves the page and the 7.5 MB of models, which browsers then keep in cache. The relays are public and free. All game traffic goes between the players' own connections, so there's no per-match cost and no daily match limit. The host's upload is the one real requirement: about 11 KB/s per guest, so roughly 55 KB/s (under half a megabit) with a full party of six, which any home connection handles.</p>
   </section>
 
   <section>
     <span class="eyebrow">Running it</span>
-    <h2>Configuration</h2>
-    <div class="table"><table>
-      <thead><tr><th>Setting</th><th>Where</th><th>What it does</th></tr></thead>
-      <tbody>
-        <tr><td><code>NEXT_PUBLIC_WORKER_WS</code></td><td>Vercel</td><td>The Worker's <code>wss://</code> address. Lobby and match sockets connect here.</td></tr>
-        <tr><td><code>WORKER_URL</code></td><td>Vercel</td><td>Where <code>/api/*</code> is forwarded. Unset means offline only.</td></tr>
-        <tr><td><code>SESSION_SECRET</code></td><td>Worker secret</td><td>Signs the session cookie.</td></tr>
-        <tr><td><code>MATCH_TICKET_SECRET</code></td><td>Worker secret</td><td>Signs lobby and match tickets.</td></tr>
-        <tr><td><code>PUBLIC_URL</code></td><td>Worker var</td><td>The only page origin allowed to open sockets.</td></tr>
-        <tr><td><code>ALLOW_LOCALHOST</code></td><td>Worker var</td><td><code>true</code> also allows <code>http://localhost</code>. Local development only.</td></tr>
-        <tr><td><code>MAX_MATCHES_PER_DAY</code></td><td>Worker var</td><td>Daily match budget; <code>0</code> turns online play off.</td></tr>
-        <tr><td><code>INPUT_HZ</code></td><td>Worker var</td><td>Rate limit base: twice this many messages per second per player.</td></tr>
-        <tr><td><code>NET_SIM_MS</code></td><td>Local only</td><td><code>75,15</code> delays every message 75 ± 15 ms each way, to play and test at a realistic 150 ms ping.</td></tr>
-      </tbody>
-    </table></div>
-    <h3>Locally</h3>
-<pre>cd apps/worker && pnpm run seed
-npx wrangler dev --port 8787 --var ALLOW_LOCALHOST:true          # add --var NET_SIM_MS:75,15 for 150 ms ping
+    <h2>Setup</h2>
+    <p class="prose">No environment variables and no accounts beyond Vercel; there is no server code in the repo at all. Online play works the moment the site is up. Judge speed on <code>pnpm play</code> or the deployed site: <code>pnpm dev</code> runs unoptimised code and stutters.</p>
+<pre>pnpm play                                  # locally, a production build: open /online in a normal and a private window
+pnpm run deploy                            # build and deploy to Vercel, models included
 
-cd apps/web
-NEXT_DIST_DIR=.next-online WORKER_URL=http://localhost:8787 \
-NEXT_PUBLIC_WORKER_WS=ws://localhost:8787 npx next dev -p 3101
-
-# two players: a normal window and a private one, both on http://localhost:3101/online
-ONLINE_URL=http://localhost:3101 node apps/web/e2e/online.mjs    # the automated two-browser test</pre>
+# testing: the host's ?netsim=75,15 delays every message 75 ± 15 ms each way (a 150 ms ping)
+ONLINE_URL=http://localhost:3000 node apps/web/e2e/online.mjs   # two real browsers, measured on the guest</pre>
     <h3>Where the code lives</h3>
     <div class="table"><table>
       <thead><tr><th>File</th><th>Role</th></tr></thead>
       <tbody>
-        <tr><td><code>apps/worker/src/index.ts</code></td><td>API routes, Origin and ticket checks, routing sockets to Durable Objects</td></tr>
-        <tr><td><code>apps/worker/src/auth.ts</code></td><td>Signing and verifying cookies and tickets; ids and party codes</td></tr>
-        <tr><td><code>apps/worker/src/lobby.ts</code></td><td>The party lobby Durable Object</td></tr>
-        <tr><td><code>apps/worker/src/match-room.ts</code></td><td>The match Durable Object: message checks, rate limit, tick loop, saving results</td></tr>
-        <tr><td><code>apps/worker/src/usage.ts</code></td><td>The daily match budget</td></tr>
-        <tr><td><code>packages/game/src/room.ts</code></td><td>The match server without the socket (also run by the tests)</td></tr>
-        <tr><td><code>packages/game/src/net.ts</code></td><td>Command queue, snapshot diffs, prediction, clock and interpolation</td></tr>
-        <tr><td><code>packages/game/src/client.ts</code></td><td>The browser's side of the netcode</td></tr>
-        <tr><td><code>apps/web/client/online.ts</code></td><td>The match WebSocket and the <code>wss://</code> address</td></tr>
-        <tr><td><code>apps/web/app/online/page.tsx</code></td><td>The online lobby page</td></tr>
+        <tr><td><code>apps/web/client/p2p.ts</code></td><td>The party session: finding peers, the host's lobby, relaying match messages, the test delay</td></tr>
+        <tr><td><code>apps/web/client/host.worker.ts</code></td><td>The match in the host's tab: the tick loop around <code>RoomCore</code></td></tr>
+        <tr><td><code>apps/web/client/online.ts</code></td><td>The match connection your game reads (<code>OnlineLink</code>)</td></tr>
+        <tr><td><code>apps/web/app/online/page.tsx</code></td><td>The lobby page</td></tr>
+        <tr><td><code>packages/game/src/party.ts</code></td><td>The lobby rules (tested on their own)</td></tr>
+        <tr><td><code>packages/game/src/room.ts</code></td><td>The match server without a connection, and the message checks</td></tr>
+        <tr><td><code>packages/game/src/net.ts</code></td><td>Command queue, update diffs, prediction, clock and interpolation</td></tr>
+        <tr><td><code>packages/game/src/client.ts</code></td><td>The player's side of the netcode</td></tr>
       </tbody>
     </table></div>
   </section>
 
-  <footer>Measured figures are from <code>apps/web/e2e/online.mjs</code>: two real browsers against <code>wrangler dev</code> with 150 ms simulated ping. Research and design notes: <code>docs/netcode.md</code>.</footer>
+  <footer>Measured figures are from <code>apps/web/e2e/online.mjs</code>: two real browsers, peer to peer through the public relays, with 150 ms simulated ping, on both the dev server and a production build. Research and design notes: <code>docs/netcode.md</code>.</footer>
 </main>
 </body>
 </html>

@@ -193,23 +193,30 @@ export class Renderer {
   private adaptT = 0;
   private upWait = 8; // seconds of smooth frames before trying a sharper step
   private steppedUp = false;
+  /** The display's frame interval (ms): the shortest frame seen lately, 8.3-16.7. Faster screens (144, 240 Hz) aim for
+   * 120 fps too: chasing 240 would blur the picture, and an uncapped browser would chase nothing. */
+  private vsyncMs = 1000 / 60;
   /**
-   * Drops the pixel ratio a step when frames run slow, raises it back after a stretch of ~60 fps. rAF can't show
-   * headroom above the display rate, so a step up is a guess: one that turns out too slow is dropped again and the
-   * next try waits twice as long (8 s, 16 s … 2 min). Retrying every 8 s made a hitch (a canvas resize, then slow
-   * frames until the drop) every ~10 s on a GPU at its limit.
+   * Drops the pixel ratio a step when frames miss the display's refresh, raises it back after a stretch of smooth
+   * frames. The budget follows the display: on a 120 Hz screen a 12 ms frame is a dropped frame (a visible hitch),
+   * though it would be fine at 60 Hz, which is all this used to aim for. rAF can't show headroom above the display
+   * rate, so a step up is a guess: one that turns out too slow is dropped again and the next try waits twice as long
+   * (8 s, 16 s … 2 min). Retrying every 8 s made a hitch (a canvas resize, then slow frames until the drop) every
+   * ~10 s on a GPU at its limit.
    */
   private adaptResolution(dt: number) {
     if (!this.adaptive) return;
-    this.frameMs += (dt * 1000 - this.frameMs) * 0.05;
+    const ms = dt * 1000;
+    this.vsyncMs = Math.min(1000 / 60, Math.max(1000 / 120, ms < this.vsyncMs ? ms : this.vsyncMs + (ms - this.vsyncMs) * 0.002)); // creeps back up: one short frame doesn't stick
+    this.frameMs += (ms - this.frameMs) * 0.05;
     this.adaptT += dt;
     const pr = this.renderer.getPixelRatio();
     let next = pr;
-    if (this.frameMs > 20 && this.adaptT > 1) {
+    if (this.frameMs > this.vsyncMs * 1.2 && this.adaptT > 1) {
       next = Math.max(0.6, pr - 0.1);
       if (this.steppedUp && this.adaptT < this.upWait) this.upWait = Math.min(120, this.upWait * 2); // the last step up didn't hold
       this.steppedUp = false;
-    } else if (this.frameMs < 17.5 && this.adaptT > this.upWait) { next = Math.min(this.baseRatio, pr + 0.1); this.steppedUp = next !== pr; }
+    } else if (this.frameMs < this.vsyncMs * 1.05 && this.adaptT > this.upWait) { next = Math.min(this.baseRatio, pr + 0.1); this.steppedUp = next !== pr; }
     if (next !== pr) { this.renderer.setPixelRatio(next); this.adaptT = 0; }
   }
 
@@ -786,8 +793,8 @@ export class Renderer {
       P.x += whip > 0 ? 0.05 * whip : -0.03 * whip; P.y += whip > 0 ? 0.02 * whip : 0.06 * -whip; P.z += whip > 0 ? -0.16 * whip : 0.1 * -whip;
     }
     else if (sp) P.fromArray(CAST_PALM);
-    for (const [k, o] of this.castProps) o.visible = k === look && this.castE > 0.05;
-    const held = look ? this.castProps.get(look) : null;
+    const held = look ? this.castProps.get(look) : null, show = this.castE > 0.05;
+    for (const o of this.castProps.values()) o.visible = show && o === held; // values(): no [key, value] array per prop per frame
     if (held) {
       held.position.copy(P);
       held.scale.setScalar(look === "turret" || look === "anvil" ? 0.45 : 0.75); // this close a life-size prop fills the view
@@ -1057,7 +1064,10 @@ export class Renderer {
     this.scene.background = null;
     this.renderer.autoClear = false;
     this.renderer.clearDepth();
+    // nothing moved since the first pass: don't recompute ~1,000 world matrices (bones, props, effects) a second time
+    this.scene.matrixWorldAutoUpdate = false;
     this.renderer.render(this.scene, this.vmCamera);
+    this.scene.matrixWorldAutoUpdate = true;
     this.renderer.autoClear = true;
     this.scene.background = sky;
   }

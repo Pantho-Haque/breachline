@@ -155,6 +155,7 @@ function effectFrom(e: Obj): Effect {
 function playerFrom(p: Player, q: Obj, now: number) {
   p.team = q.team as 0 | 1; p.hero = q.hero as string; p.bot = !!q.bot; p.name = (q.name as string) ?? p.name;
   p.kills = q.k as number; p.deaths = q.d as number; p.assists = q.a as number;
+  p.damage = (q.dmg as number) ?? p.damage; p.ult = (q.ult as number) ?? p.ult;
   p.spotted = q.spotted ? now + 0.5 : 0;
   if (q.funds !== undefined) { // yours: the rest is in `me` (prediction state)
     p.funds = q.funds as number;
@@ -164,6 +165,7 @@ function playerFrom(p: Player, q: Obj, now: number) {
   }
   p.alive = !!q.alive; p.crouching = !!q.crouching; p.slot = q.slot as Player["slot"]; p.primary = (q.primary as string) ?? null; p.sidearm = q.sidearm as string;
   p.hp = q.hp as number; p.acting = !!q.acting; p.ads = (q.ads as number) ?? 0;
+  p.reloadUntil = (q.rl as number) ?? 0; p.defuse = (q.df as number) ?? 0; p.onGround = !q.air;
   const st = (q.status as Obj) ?? {}, b = p.buffs, on = (x: unknown) => (x ? now + 0.5 : 0);
   Object.assign(b, noBuffs(), {
     revealed: on(q.revealed), exposed: on(st.exposed), concussed: on(st.concussed), tethered: on(st.tethered), detained: on(st.detained),

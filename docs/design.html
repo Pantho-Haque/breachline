@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Breachline Design Doc</title>
-<meta name="description" content="Breachline (codename): an original 3v3 tactical hero shooter for the browser (Next.js, Vercel, Cloudflare). Interactive demo, requirements, architecture, deployment and player guide.">
+<meta name="description" content="Breachline (codename): an original 3v3 tactical hero shooter for the browser (Next.js on Vercel, peer-to-peer online play). Interactive demo, requirements, architecture, deployment and player guide.">
 <style>
 :root{
   --bg:#f3f4f6; --surface:#ffffff; --surface-2:#eceff3; --text:#14171c; --muted:#596270;
@@ -285,7 +285,7 @@ footer{padding:40px 0 60px;color:var(--muted);font-size:.88rem}
   <div class="wrap">
     <div class="eyebrow">Design doc · v0.1 · codename</div>
     <h1 style="font-size:clamp(1.9rem,4vw,2.8rem);letter-spacing:-.02em">Breachline: a 3v3 tactical hero shooter in the browser</h1>
-    <p class="lead">Rounds of attack and defend: plant or defuse the Charge, spend funds in the buy phase, and win fights with precise guns and character abilities. It's three against three, matches never run over 15 minutes, and you play from a link: Next.js on Vercel, with Cloudflare for online play with friends. Every name, character, map and ability is original.</p>
+    <p class="lead">Rounds of attack and defend: plant or defuse the Charge, spend funds in the buy phase, and win fights with precise guns and character abilities. It's three against three, matches never run over 15 minutes, and you play from a link: Next.js on Vercel, and online play with friends goes browser to browser, with one of you hosting. Every name, character, map and ability is original.</p>
 
     <div class="demo-tabs" role="tablist" aria-label="Demo screens">
       <button role="tab" data-go="menu" aria-selected="true">1 · Main menu</button>
@@ -557,13 +557,13 @@ footer{padding:40px 0 60px;color:var(--muted);font-size:.88rem}
     <p class="lead">Heroes are real 3D models: about 20–30k triangles each, smooth shading, physically based materials and a full skeletal animation set. The first versions come from Mixamo, or from Quaternius if you'd rather not sign in. Unique hero models can be swapped in later without code changes.</p>
 
     <div class="card diag-card">
-      <svg class="diag" viewBox="0 0 1000 170" role="img" aria-label="Asset pipeline: Mixamo or Quaternius files go into assets-src, a Blender script converts them to GLB, gltf-transform compresses them, they are uploaded to Cloudflare R2, and the game loads them with GLTFLoader">
+      <svg class="diag" viewBox="0 0 1000 170" role="img" aria-label="Asset pipeline: Mixamo or Quaternius files go into assets-src, a Blender script converts them to GLB, gltf-transform compresses them, they deploy with the site on Vercel, and the game loads them with GLTFLoader">
         <defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker></defs>
         <rect class="box atk" x="10" y="45" width="160" height="80" rx="8"/><text x="26" y="72">Mixamo / Quaternius</text><text class="sm" x="26" y="92">model.fbx per hero</text><text class="sm" x="26" y="108">shared animations</text>
         <rect class="box" x="210" y="45" width="160" height="80" rx="8"/><text x="226" y="72">assets-src/</text><text class="sm" x="226" y="92">gitignored, never</text><text class="sm" x="226" y="108">published raw</text>
         <rect class="box" x="410" y="45" width="160" height="80" rx="8"/><text x="426" y="72">Blender (headless)</text><text class="sm" x="426" y="92">merge rig + animations</text><text class="sm" x="426" y="108">→ hero.glb, arms.glb</text>
         <rect class="box" x="610" y="45" width="160" height="80" rx="8"/><text x="626" y="72">gltf-transform</text><text class="sm" x="626" y="92">meshopt, WebP, LOD</text><text class="sm" x="626" y="108">5–10× smaller</text>
-        <rect class="box acc" x="810" y="45" width="180" height="80" rx="8"/><text x="826" y="72">Cloudflare R2</text><text class="sm" x="826" y="92">free downloads</text><text class="sm" x="826" y="108">→ GLTFLoader in game</text>
+        <rect class="box acc" x="810" y="45" width="180" height="80" rx="8"/><text x="826" y="72">Vercel (with the site)</text><text class="sm" x="826" y="92">~7.5 MB, cached</text><text class="sm" x="826" y="108">→ GLTFLoader in game</text>
         <path class="ln" d="M170 85 H206" marker-end="url(#ar3)"/><path class="ln" d="M370 85 H406" marker-end="url(#ar3)"/><path class="ln" d="M570 85 H606" marker-end="url(#ar3)"/><path class="ln" d="M770 85 H806" marker-end="url(#ar3)"/>
         <text class="sm" x="10" y="155">you provide the files (or I download Quaternius)</text><text class="sm" x="610" y="155">automated: tools/convert + tools/optimize</text>
       </svg>
@@ -638,8 +638,8 @@ footer{padding:40px 0 60px;color:var(--muted);font-size:.88rem}
           <b>FR7</b><div><b>Maps.</b> 3 maps built from text layout files, plus a practice range. <span class="tag">M2–M4</span></div>
           <b>FR8</b><div><b>Modes.</b> Vs bots (offline), practice and custom, then online with friends using a party code. <span class="tag">M2 / M5</span></div>
           <b>FR9</b><div><b>UI.</b> HUD, minimap, killfeed, scoreboard, buy menu, match summary, settings and a crosshair editor. <span class="tag">M2–M4</span></div>
-          <b>FR10</b><div><b>Online.</b> Lobby code, a 3v3 match run by a Durable Object, reconnect, and a bot takes over for AFK players. <span class="tag">M5</span></div>
-          <b>FR11</b><div><b>Profiles.</b> Match history, leaderboard and a simple rating, stored in D1. <span class="tag">M6</span></div>
+          <b>FR10</b><div><b>Online.</b> Lobby code, a 3v3 match hosted in one player's browser, and a bot takes over a dropped player's seat. <span class="tag">M5</span></div>
+          <b>FR11</b><div><b>Profiles.</b> Match history in each browser, online matches included. A shared leaderboard and rating would need a database. <span class="tag">M6</span></div>
         </div>
       </div>
       <div class="card">
@@ -648,15 +648,15 @@ footer{padding:40px 0 60px;color:var(--muted);font-size:.88rem}
           <b>NFR1</b><div><b>Frame rate.</b> 60 fps on an M1 or mid-range laptop and 120 fps on an M2, at 1080p with medium settings. No memory allocations per frame in hot paths.</div>
           <b>NFR2</b><div><b>Load.</b> ≤ 15 MB before the menu works. Heroes and maps stream in afterwards and are cached.</div>
           <b>NFR3</b><div><b>Visuals.</b> Animated heroes of 20–30k triangles, physically based materials, baked lighting, bloom and ambient occlusion. Low/medium/high presets.</div>
-          <b>NFR4</b><div><b>Netcode.</b> Players send input 20 times a second. The server simulates 30 times a second and sends state 20 times a second. Playable at 150 ms and 2% packet loss, with hit checks rewound up to 200 ms.</div>
-          <b>NFR5</b><div><b>Cost.</b> Online play uses ≤ 60% of the Durable Objects free tier, which is about <b>11 matches a day</b> (~5,400 requests each). Offline play costs $0.</div>
+          <b>NFR4</b><div><b>Netcode.</b> Players send their commands in pairs, about 15 times a second. The host simulates 30 times a second and sends each player what changed every tick. Playable at 150 ms and 2% packet loss, with hit checks rewound up to 400 ms.</div>
+          <b>NFR5</b><div><b>Cost.</b> $0. Vercel's free plan serves the site; online matches run in the players' own browsers, with no per-match cost and no daily limit.</div>
           <b>NFR6</b><div><b>Fairness.</b> The server decides hits, money, rounds and abilities. Every client message is checked and rate-limited.</div>
           <b>NFR7</b><div><b>Testability.</b> <code>game/</code> is pure TypeScript with unit tests, and a headless bots-vs-bots match runs in Node.</div>
           <b>NFR8</b><div><b>Match length.</b> ≤ 15:00 is guaranteed by the clock, and a test covers it.</div>
           <b>NFR9</b><div><b>Browsers.</b> Latest desktop Chrome, Edge, Firefox and Safari, with keyboard and mouse. Phones get a "desktop only" notice.</div>
           <b>NFR10</b><div><b>Accessibility.</b> Remappable keys, 3 enemy highlight colours, visual cues for key sounds, and a reduced-flash option.</div>
           <b>NFR11</b><div><b>IP and licences.</b> Original names, abilities and maps. Licences are logged, and raw Mixamo files are never published.</div>
-          <b>NFR12</b><div><b>Observability.</b> A match event log, a debug overlay showing fps, ping, loss and tick, and Worker request counts so cost can be watched.</div>
+          <b>NFR12</b><div><b>Observability.</b> A match event log, and a debug overlay showing fps, ping, the view delay and the last correction.</div>
         </div>
       </div>
     </div>
@@ -667,42 +667,39 @@ footer{padding:40px 0 60px;color:var(--muted);font-size:.88rem}
 <section class="block" id="architecture">
   <div class="wrap">
     <div class="eyebrow">Architecture</div>
-    <h2>One rules engine in the browser and on the server</h2>
-    <p class="lead">The rules of the game (movement, guns, money, rounds, bots) live in plain TypeScript in <code>game/</code>. The browser runs that code for offline matches and to predict your own movement online. A Cloudflare Durable Object runs the same code as the authority for online matches, so the two never disagree.</p>
+    <h2>One rules engine, in every browser</h2>
+    <p class="lead">The rules of the game (movement, guns, money, rounds, bots) live in plain TypeScript in <code>packages/game</code>. Every browser runs that code: for offline matches, to predict your own movement online, and, in the host's tab, as the authority for an online match. There's no game server, so the two can never disagree. The full online design is in <code>multiplayer.html</code>.</p>
 
     <div class="card diag-card">
-      <svg class="diag" viewBox="0 0 1000 470" role="img" aria-label="Architecture: the browser loads the Next.js app from Vercel and models from R2; for online play it connects to a Cloudflare Worker that routes to Lobby and Match Durable Objects and stores results in D1">
-        <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker>
-        <marker id="arA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/></marker></defs>
-        <rect class="zone" x="10" y="10" width="330" height="450" rx="12"/><text class="h" x="28" y="36">PLAYER'S BROWSER</text>
-        <rect class="box" x="30" y="56" width="290" height="54" rx="8"/><text x="46" y="80">Next.js UI (React)</text><text class="sm" x="46" y="98">menus, select, buy, HUD, scoreboard</text>
-        <rect class="box" x="30" y="128" width="290" height="54" rx="8"/><text x="46" y="152">Renderer (Three.js)</text><text class="sm" x="46" y="170">heroes, map, effects, post-processing</text>
-        <rect class="box def" x="30" y="200" width="290" height="70" rx="8"/><text x="46" y="224">game/ — pure TypeScript</text><text class="sm" x="46" y="242">movement · guns · economy · rounds · bots</text><text class="sm" x="46" y="258">Rapier physics · offline matches · prediction</text>
-        <rect class="box" x="30" y="288" width="290" height="54" rx="8"/><text x="46" y="312">Net client (M5)</text><text class="sm" x="46" y="330">WebSocket, input 20/s, interpolation</text>
-        <text class="sm" x="30" y="380">desktop browser · keyboard + mouse</text>
+      <svg class="diag" viewBox="0 0 1000 470" role="img" aria-label="Architecture: every browser loads the Next.js app and the models from Vercel; online, the host's browser runs the lobby and, in a Web Worker, the match; friends connect to it over WebRTC after public Nostr relays pass the connection offers">
+        <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker>
+        <marker id="arA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/></marker></defs>
+        <rect class="zone" x="10" y="10" width="400" height="450" rx="12"/><text class="h" x="28" y="36">HOST PLAYER'S BROWSER</text>
+        <rect class="box" x="30" y="56" width="360" height="54" rx="8"/><text x="46" y="80">Next.js UI (React)</text><text class="sm" x="46" y="98">menus, select, buy, HUD, scoreboard, party lobby page</text>
+        <rect class="box" x="30" y="128" width="360" height="54" rx="8"/><text x="46" y="152">Renderer (Three.js)</text><text class="sm" x="46" y="170">heroes, map, effects</text>
+        <rect class="box def" x="30" y="200" width="360" height="70" rx="8"/><text x="46" y="224">packages/game: pure TypeScript</text><text class="sm" x="46" y="242">movement · guns · economy · rounds · bots</text><text class="sm" x="46" y="258">offline matches · your own prediction</text>
+        <rect class="box acc" x="30" y="288" width="360" height="70" rx="8"/><text x="46" y="312">Party (p2p.ts) + match Web Worker</text><text class="sm" x="46" y="330">the lobby rules, and the online match at 30 ticks/s:</text><text class="sm" x="46" y="346">the authority for everyone in the party</text>
+        <text class="sm" x="30" y="400">desktop browser · keyboard + mouse · keep this tab open</text>
 
-        <rect class="box acc" x="380" y="56" width="200" height="54" rx="8"/><text x="396" y="80">Vercel</text><text class="sm" x="396" y="98">Next.js app, previews per PR</text>
-        <rect class="box acc" x="380" y="128" width="200" height="54" rx="8"/><text x="396" y="152">Cloudflare R2</text><text class="sm" x="396" y="170">models, textures, audio</text>
+        <rect class="box acc" x="440" y="56" width="140" height="70" rx="8"/><text x="456" y="80">Vercel</text><text class="sm" x="456" y="98">the app + models</text><text class="sm" x="456" y="114">(static, cached)</text>
+        <rect class="box" x="440" y="160" width="140" height="70" rx="8"/><text x="456" y="184">Nostr relays</text><text class="sm" x="456" y="202">public, free: pass</text><text class="sm" x="456" y="218">connection offers</text>
 
-        <rect class="zone" x="620" y="10" width="370" height="450" rx="12"/><text class="h" x="638" y="36">CLOUDFLARE · separate account</text>
-        <rect class="box" x="640" y="56" width="330" height="54" rx="8"/><text x="656" y="80">Worker</text><text class="sm" x="656" y="98">routes /api, /lobby/:code, /match/:id</text>
-        <rect class="box" x="640" y="128" width="155" height="70" rx="8"/><text x="654" y="152">Lobby DO</text><text class="sm" x="654" y="170">party code,</text><text class="sm" x="654" y="186">ready-up</text>
-        <rect class="box def" x="815" y="128" width="155" height="70" rx="8"/><text x="829" y="152">Match DO</text><text class="sm" x="829" y="170">one per match,</text><text class="sm" x="829" y="186">runs game/ 30/s</text>
-        <rect class="box" x="640" y="216" width="330" height="54" rx="8"/><text x="656" y="240">D1 (SQLite)</text><text class="sm" x="656" y="258">players, matches, ratings, leaderboard</text>
-        <rect class="box" x="640" y="288" width="330" height="90" rx="8"/><text x="656" y="312">Cost guard</text><text class="sm" x="656" y="332">6 players × 20 msgs/s ÷ 20 = 6 billed req/s</text><text class="sm" x="656" y="350">15 min ≈ 5,400 req per match</text><text class="sm" x="656" y="368">60% of 100k/day ≈ 11 matches</text>
+        <rect class="zone" x="610" y="10" width="380" height="450" rx="12"/><text class="h" x="628" y="36">FRIENDS' BROWSERS · up to 5</text>
+        <rect class="box" x="630" y="56" width="340" height="54" rx="8"/><text x="646" y="80">The same app and renderer</text><text class="sm" x="646" y="98">downloaded from Vercel too</text>
+        <rect class="box def" x="630" y="128" width="340" height="70" rx="8"/><text x="646" y="152">Net client (ClientCore)</text><text class="sm" x="646" y="170">predicts you, reconciles to the host,</text><text class="sm" x="646" y="186">draws others ~90 ms in the past</text>
+        <rect class="box" x="630" y="216" width="340" height="90" rx="8"/><text x="646" y="240">What it costs</text><text class="sm" x="646" y="260">nothing to run: no server, no daily cap</text><text class="sm" x="646" y="278">host upload ≈ 11 KB/s per guest</text><text class="sm" x="646" y="296">~55 KB/s for a full party</text>
 
-        <path class="ln" d="M380 83 H324" marker-end="url(#ar)"/><path class="ln" d="M380 155 H324" marker-end="url(#ar)"/>
-        <path class="ln acc" d="M320 315 H600 C620 315 620 83 636 83" marker-end="url(#arA)"/><text class="sm" x="400" y="305">online: WebSocket / HTTPS</text>
-        <path class="ln" d="M720 110 V124" marker-end="url(#ar)"/><path class="ln" d="M890 110 V124" marker-end="url(#ar)"/>
-        <path class="ln dash" d="M892 198 V212" marker-end="url(#ar)"/>
+        <path class="ln" d="M440 91 H394" marker-end="url(#ar)"/><path class="ln" d="M580 83 H626" marker-end="url(#ar)"/>
+        <path class="ln dash" d="M440 195 C420 195 420 300 394 310" marker-end="url(#ar)"/><path class="ln dash" d="M580 195 C600 195 600 160 626 160" marker-end="url(#ar)"/>
+        <path class="ln acc" d="M390 340 H600 C615 340 615 170 626 168" marker-start="url(#arA)" marker-end="url(#arA)"/><text class="sm" x="430" y="332">WebRTC data channel (direct, encrypted)</text>
       </svg>
     </div>
 
     <div class="grid g2" style="margin-top:14px">
       <div class="card diag-card">
         <h3 style="padding:4px 6px">A shot online, from click to confirmed hit</h3>
-        <svg class="diag" viewBox="0 0 520 380" role="img" aria-label="Sequence: the client fires and shows local effects, sends a fire command, the Match Durable Object validates, rewinds hitboxes, raycasts, applies damage, confirms the hit and broadcasts">
-          <text class="h" x="40" y="22">BROWSER</text><text class="h" x="220" y="22">MATCH DO</text><text class="h" x="400" y="22">OTHERS</text>
+        <svg class="diag" viewBox="0 0 520 380" role="img" aria-label="Sequence: the client fires and shows local effects, sends a fire command, the host's match validates, rewinds hitboxes, raycasts, applies damage, confirms the hit and broadcasts">
+          <text class="h" x="40" y="22">BROWSER</text><text class="h" x="210" y="22">HOST MATCH</text><text class="h" x="400" y="22">OTHERS</text>
           <line class="lane" x1="70" y1="32" x2="70" y2="370"/><line class="lane" x1="260" y1="32" x2="260" y2="370"/><line class="lane" x1="430" y1="32" x2="430" y2="370"/>
           <rect class="box acc" x="10" y="44" width="120" height="44" rx="6"/><text class="sm" x="20" y="62">click: muzzle flash,</text><text class="sm" x="20" y="78">recoil, tracer (local)</text>
           <path class="ln acc" d="M70 104 H256" marker-end="url(#arA)"/><text class="sm" x="84" y="98">input batch {tick, fire, aim}</text>
@@ -711,7 +708,7 @@ footer{padding:40px 0 60px;color:var(--muted);font-size:.88rem}
           <rect class="box def" x="190" y="224" width="150" height="44" rx="6"/><text class="sm" x="200" y="242">raycast → damage</text><text class="sm" x="200" y="258">(game/ rules)</text>
           <path class="ln dash" d="M260 290 H74" marker-end="url(#ar)"/><text class="sm" x="96" y="284">hit confirm {dmg, head}</text>
           <path class="ln dash" d="M260 320 H426" marker-end="url(#ar)"/><text class="sm" x="276" y="314">snapshot + killfeed</text>
-          <text class="sm" x="10" y="352">server → players messages are not billed</text>
+          <text class="sm" x="10" y="352">shots are judged where the shooter saw the target</text>
         </svg>
       </div>
       <div class="card diag-card">
@@ -740,12 +737,11 @@ footer{padding:40px 0 60px;color:var(--muted);font-size:.88rem}
       <div class="card">
         <h3>Key decisions</h3>
         <ul class="clean">
-          <li><b>Shared <code>game/</code> package.</b> The same TypeScript runs offline matches in the browser and online matches in the Match Durable Object.</li>
-          <li><b>Online for free.</b> One Durable Object per live match holds 6 WebSockets. Only messages from players are billed, at 1 request per 20 messages, so they're bundled and sent 20 times a second.</li>
+          <li><b>Shared <code>packages/game</code>.</b> The same TypeScript runs offline matches, every player's prediction, and the online match in the host's tab.</li>
+          <li><b>Online for free.</b> Peer to peer: the host's browser runs the match in a Web Worker, friends connect over WebRTC, and free public Nostr relays (through Trystero) only introduce the browsers.</li>
           <li><b>React only draws the UI.</b> The game loop and Three.js run outside React. The HUD reads a small store about 10 times a second.</li>
-          <li><b>3D files on R2, not Vercel.</b> R2 downloads are free, which keeps Vercel's 100 GB a month for the app.</li>
-          <li><b>A separate Cloudflare account,</b> so the game can't use up the quota of your existing Workers and Durable Objects.</li>
-          <li><b>Maps from text.</b> A layout file becomes walls, cover, sites, spawns and bot waypoints, so maps can be reviewed in git diffs.</li>
+          <li><b>3D files with the site.</b> Compressed to ~7.5 MB, they deploy with the app on Vercel and stay in the browser's cache.</li>
+                    <li><b>Maps from text.</b> A layout file becomes walls, cover, sites, spawns and bot waypoints, so maps can be reviewed in git diffs.</li>
         </ul>
       </div>
       <div class="card">
@@ -753,13 +749,13 @@ footer{padding:40px 0 60px;color:var(--muted);font-size:.88rem}
         <div class="tbl" style="border:0"><table>
           <tr><td>App</td><td>Next.js (App Router) + TypeScript, on Vercel</td></tr>
           <tr><td>3D</td><td>Three.js: GLTFLoader + meshopt decoder, skinned animation, post-processing</td></tr>
-          <tr><td>Physics</td><td>Rapier (<code>@dimforge/rapier3d-compat</code>), in the browser and in the Worker</td></tr>
-          <tr><td>Online</td><td>Cloudflare Worker + Durable Objects (WebSockets)</td></tr>
-          <tr><td>Database</td><td>Cloudflare D1 (SQLite)</td></tr>
-          <tr><td>Assets</td><td>Cloudflare R2. Pipeline: Blender (headless) + gltf-transform</td></tr>
+          <tr><td>Physics</td><td>The rules' own movement and raycasts, in <code>packages/game</code></td></tr>
+          <tr><td>Online</td><td>Peer to peer: WebRTC data channels via Trystero (Nostr relays for discovery); the host runs the match in a Web Worker</td></tr>
+          <tr><td>Storage</td><td>The browser's local storage (profile, settings, history)</td></tr>
+          <tr><td>Assets</td><td>Deployed with the site. Pipeline: Blender (headless) + gltf-transform</td></tr>
           <tr><td>State</td><td>Zustand store between the game and the React HUD</td></tr>
           <tr><td>Tests</td><td>Vitest (rules), headless match in Node, Playwright (browser)</td></tr>
-          <tr><td>CI</td><td>GitHub Actions → Vercel and <code>wrangler deploy</code></td></tr>
+          <tr><td>Deploy</td><td><code>pnpm run deploy</code> → Vercel (prebuilt)</td></tr>
         </table></div>
       </div>
     </div>
@@ -770,15 +766,14 @@ footer{padding:40px 0 60px;color:var(--muted);font-size:.88rem}
 │  ├─ app/                  page.tsx (menu) · play/page.tsx (game, browser only)
 │  ├─ components/           hud/ buy/ select/ scoreboard/ settings/
 │  └─ render/               Three.js scene, hero + arms loaders, effects, audio
-├─ game/                    pure TypeScript, shared with the worker
+├─ game/                    pure TypeScript, shared by offline play, prediction and the host's match
 │  ├─ sim/                  fixed-step loop, movement, physics (Rapier)
 │  ├─ rules/                rounds + 15:00 clock, economy, damage, recoil, Charge
 │  ├─ heroes/ weapons/      data + ability effects
 │  ├─ bots/                 brain, aim, team tactics
 │  └─ maps/                 layouts/*.txt → map data
-├─ worker/                  Cloudflare Worker, Lobby + Match Durable Objects, D1 migrations
 ├─ assets-src/              raw Mixamo / Quaternius files (gitignored)
-├─ tools/                   convert (Blender CLI) · optimize (gltf-transform) · upload (R2)
+├─ tools/                   convert (Blender CLI) · optimize (gltf-transform)
 ├─ PLAN.md
 └─ CREDITS.md</pre>
   </div>
@@ -796,8 +791,8 @@ footer{padding:40px 0 60px;color:var(--muted);font-size:.88rem}
       <div class="card ms"><div class="n">M2</div><h3>3v3 vs bots</h3><p class="muted">Kiln, the buy menu and economy, rounds and the 15:00 clock, plant/defuse, HUD and scoreboard, and bots.</p><p><span class="tag">FR3/4/6</span><span class="tag">NFR8</span></p></div>
       <div class="card ms"><div class="n">M3</div><h3>Heroes</h3><p class="muted">All 6 heroes animated, abilities with original effects, character select, and bots using abilities.</p><p><span class="tag">FR5</span></p></div>
       <div class="card ms"><div class="n">M4</div><h3>Content and polish</h3><p class="muted">Driftyard and Saltworks, 12 guns, settings, crosshair editor, accessibility, audio and graphics presets.</p><p><span class="tag">FR7/8/9</span><span class="tag">NFR3/10</span></p></div>
-      <div class="card ms"><div class="n">M5</div><h3>Online with friends</h3><p class="muted">The Worker plus Lobby and Match Durable Objects, party codes, prediction and lag compensation, and reconnect.</p><p><span class="tag">FR10</span><span class="tag">NFR4/5/6</span><span class="tag atk">you: new CF account</span></p></div>
-      <div class="card ms"><div class="n">M6</div><h3>Profiles</h3><p class="muted">D1 profiles (an anonymous token, with an optional email link), match history, a leaderboard and a rating.</p><p><span class="tag">FR11</span></p></div>
+      <div class="card ms"><div class="n">M5</div><h3>Online with friends</h3><p class="muted">Done, peer to peer: party codes and invite links, the host's lobby and match worker, WebRTC, prediction, interpolation and lag compensation.</p><p><span class="tag">FR10</span><span class="tag">NFR4/5/6</span><span class="tag atk">you: new CF account</span></p></div>
+      <div class="card ms"><div class="n">M6</div><h3>Profiles</h3><p class="muted">Profiles and match history in each browser. A shared leaderboard and rating would need a database.</p><p><span class="tag">FR11</span></p></div>
     </div>
     <div class="card" style="margin-top:14px">
       <h3>How each milestone is verified</h3>
@@ -806,7 +801,7 @@ footer{padding:40px 0 60px;color:var(--muted);font-size:.88rem}
         <li><b>Headless match:</b> a 3v3 bots-vs-bots match at 50× speed in Node, run in CI. It must end by 15:00 game time with a valid result and no exceptions.</li>
         <li><b>Playwright</b> against the Vercel preview: the page loads, the mouse can be captured, the game renders, and screenshots are taken. Frame time is checked against NFR1.</li>
         <li><b>Asset check:</b> fails if a hero is over 6 MB or the download before the menu is over 15 MB.</li>
-        <li><b>Online (M5):</b> 6 scripted clients play a 15-minute match against <code>wrangler dev</code>. Received messages ÷ 20 must be ≤ 5,400, and a hit must register at 150 ms of simulated lag.</li>
+        <li><b>Online (M5):</b> a simulated 150 ms, jittery, lossy network in Vitest (corrections, smoothness, lag-compensated hits, bandwidth), and two real browsers playing a peer-to-peer match at 150 ms (<code>e2e/online.mjs</code>).</li>
       </ul>
     </div>
   </div>
@@ -816,26 +811,19 @@ footer{padding:40px 0 60px;color:var(--muted);font-size:.88rem}
 <section class="block" id="deployment">
   <div class="wrap">
     <div class="eyebrow">Deployment</div>
-    <h2>Push to git, and it's live</h2>
-    <p class="lead">Every push runs the checks. Vercel builds the web app: a preview link for each pull request, and production on <code>main</code>. The Worker deploys with <code>wrangler</code> to a separate Cloudflare account, and 3D files are uploaded to R2 by the asset tools.</p>
+    <h2>One command, and it's live</h2>
+    <p class="lead"><code>pnpm run deploy</code> checks you're logged in to Vercel, builds the site with the compressed models, and deploys the prebuilt output. That's the only service: online play needs no server.</p>
 
     <div class="card diag-card">
-      <svg class="diag" viewBox="0 0 1000 300" role="img" aria-label="Pipeline: git push runs GitHub Actions checks; web deploys to Vercel; worker deploys with wrangler to Cloudflare with D1 migrations; assets upload to R2; players open the Vercel URL">
+      <svg class="diag" viewBox="0 0 1000 220" role="img" aria-label="Pipeline: pnpm run deploy checks the Vercel login, builds the site with the compressed models, and deploys it to Vercel; players open the link, and online matches run between their browsers">
         <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker></defs>
-        <rect class="box acc" x="10" y="120" width="120" height="60" rx="8"/><text x="26" y="146">git push</text><text class="sm" x="26" y="164">PR or main</text>
-        <rect class="zone" x="160" y="20" width="400" height="260" rx="12"/><text class="h" x="176" y="44">GITHUB ACTIONS</text>
-        <rect class="box" x="180" y="120" width="140" height="60" rx="8"/><text x="196" y="146">checks</text><text class="sm" x="196" y="164">types, tests, headless</text>
-        <rect class="box" x="360" y="60" width="180" height="50" rx="8"/><text x="376" y="82">web/</text><text class="sm" x="376" y="98">Vercel Git integration</text>
-        <rect class="box" x="360" y="125" width="180" height="50" rx="8"/><text x="376" y="147">worker/</text><text class="sm" x="376" y="163">wrangler deploy + D1 migrate</text>
-        <rect class="box" x="360" y="190" width="180" height="50" rx="8"/><text x="376" y="212">assets</text><text class="sm" x="376" y="228">tools/upload → R2 (on change)</text>
-        <rect class="box acc" x="600" y="50" width="170" height="60" rx="8"/><text x="616" y="76">Vercel</text><text class="sm" x="616" y="94">preview per PR · prod</text>
-        <rect class="box def" x="600" y="120" width="170" height="60" rx="8"/><text x="616" y="146">CF Workers + DO + D1</text><text class="sm" x="616" y="164">game account</text>
-        <rect class="box def" x="600" y="190" width="170" height="60" rx="8"/><text x="616" y="216">CF R2</text><text class="sm" x="616" y="234">assets.yourdomain</text>
-        <rect class="box atk" x="810" y="110" width="180" height="80" rx="8"/><text x="826" y="136">Players</text><text class="sm" x="826" y="156">open the link</text><text class="sm" x="826" y="172">nothing to install</text>
-        <path class="ln" d="M130 150 H176" marker-end="url(#ar2)"/>
-        <path class="ln" d="M320 150 C340 150 340 85 356 85" marker-end="url(#ar2)"/><path class="ln" d="M320 150 H356" marker-end="url(#ar2)"/><path class="ln" d="M320 150 C340 150 340 215 356 215" marker-end="url(#ar2)"/>
-        <path class="ln" d="M540 85 H596" marker-end="url(#ar2)"/><path class="ln" d="M540 150 H596" marker-end="url(#ar2)"/><path class="ln" d="M540 215 H596" marker-end="url(#ar2)"/>
-        <path class="ln" d="M770 80 C790 80 790 140 806 140" marker-end="url(#ar2)"/><path class="ln" d="M770 150 H806" marker-end="url(#ar2)"/><path class="ln" d="M770 220 C790 220 790 160 806 160" marker-end="url(#ar2)"/>
+        <rect class="box acc" x="10" y="80" width="150" height="60" rx="8"/><text x="26" y="106">pnpm run deploy</text><text class="sm" x="26" y="124">from your machine</text>
+        <rect class="box" x="200" y="80" width="150" height="60" rx="8"/><text x="216" y="106">login check</text><text class="sm" x="216" y="124">Vercel + project link</text>
+        <rect class="box" x="390" y="80" width="180" height="60" rx="8"/><text x="406" y="106">vercel build --prod</text><text class="sm" x="406" y="124">site + models (~7.5 MB)</text>
+        <rect class="box acc" x="610" y="80" width="150" height="60" rx="8"/><text x="626" y="106">Vercel</text><text class="sm" x="626" y="124">deploy --prebuilt</text>
+        <rect class="box atk" x="800" y="70" width="190" height="80" rx="8"/><text x="816" y="96">Players</text><text class="sm" x="816" y="116">open the link; online,</text><text class="sm" x="816" y="132">browser to browser</text>
+        <path class="ln" d="M160 110 H196" marker-end="url(#ar2)"/><path class="ln" d="M350 110 H386" marker-end="url(#ar2)"/><path class="ln" d="M570 110 H606" marker-end="url(#ar2)"/><path class="ln" d="M760 110 H796" marker-end="url(#ar2)"/>
+        <text class="sm" x="10" y="190">git pushes never deploy (git.deploymentEnabled: false)</text>
       </svg>
     </div>
 
@@ -843,23 +831,21 @@ footer{padding:40px 0 60px;color:var(--muted);font-size:.88rem}
       <div class="card">
         <h3>Release steps</h3>
         <div class="steps">
-          <div><b>Check.</b> Type checking, Vitest and the headless 3v3 match. A red run stops the deploy.</div>
-          <div><b>Web.</b> Vercel builds <code>web/</code>. Environment variables: <code>NEXT_PUBLIC_API_URL</code> (the Worker) and <code>NEXT_PUBLIC_ASSETS_URL</code> (R2).</div>
-          <div><b>Worker.</b> <code>wrangler d1 migrations apply</code>, then <code>wrangler deploy</code>, using a <code>CLOUDFLARE_API_TOKEN</code> from the game's own account stored in GitHub secrets.</div>
-          <div><b>Assets.</b> <code>tools/upload</code> only pushes changed files to R2. File names include a hash, so browsers cache them forever.</div>
-          <div><b>Version check.</b> The client sends its protocol version when it joins online play. A mismatch shows "refresh to update" instead of a broken match.</div>
+          <div><b>Check.</b> <code>pnpm typecheck</code>, <code>pnpm test</code> and the browser suites before you deploy.</div>
+          <div><b>Build.</b> <code>pnpm run deploy</code> builds the models with Blender only if they're missing, then <code>vercel build --prod</code>. No environment variables.</div>
+          <div><b>Ship.</b> <code>vercel deploy --prebuilt --prod</code>. Models and textures are cached by the browser between visits.</div>
+          <div><b>Version check.</b> Online, the protocol version is part of the party's room name and is checked again when a match connects. Players on different versions never meet; a mismatch says "both reload".</div>
         </div>
       </div>
       <div class="card">
         <h3>Costs: everything below is free</h3>
         <div class="tbl" style="border:0"><table>
           <tr><td>Vercel Hobby (non-commercial)</td><td>App hosting, 100 GB/month bandwidth</td><td><b>$0</b></td></tr>
-          <tr><td>Cloudflare R2</td><td>10 GB storage, downloads free</td><td><b>$0</b></td></tr>
-          <tr><td>Workers + Durable Objects</td><td>~100k requests/day. Using 60% gives about 11 3v3 matches a day</td><td><b>$0</b></td></tr>
-          <tr><td>D1</td><td>Profiles, history, leaderboard</td><td><b>$0</b></td></tr>
+          <tr><td>Online matches</td><td>Run in the host player's browser; no daily limit</td><td><b>$0</b></td></tr>
+          <tr><td>Public Nostr relays</td><td>Introduce the browsers (Trystero)</td><td><b>$0</b></td></tr>
           <tr><td>GitHub + Actions, Blender, gltf-transform</td><td></td><td><b>$0</b></td></tr>
         </table></div>
-        <p class="muted" style="font-size:.88rem;margin-top:8px">Optional extras: a domain (~$10/yr), Workers Paid ($5/month for more than ~11 online matches a day), and Vercel Pro ($20/month, needed only if the game ever makes money). Offline matches against bots never cost anything.</p>
+        <p class="muted" style="font-size:.88rem;margin-top:8px">Optional extras: a domain (~$10/yr), a TURN relay if players on strict networks can't connect, and Vercel Pro ($20/month, needed only if the game ever makes money). Offline matches against bots never cost anything.</p>
       </div>
     </div>
   </div>

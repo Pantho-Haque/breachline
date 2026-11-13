@@ -91,7 +91,8 @@ export interface HudState {
   /** What's acting on the body you look through (status.ts): pills over your health. */
   status: Status[];
   /** Online: your round trip to the match server (ms), and whether the connection dropped. */
-  net?: { ping: number; lost: boolean };
+  /** online: the round trip, a lost connection, and whether this tab hosts the match */
+  net?: { ping: number; lost: boolean; host: boolean };
 }
 
 /** Zoom a player's aim is at (1 = hip), from the rules (a reload or swap drops it), and whether it's a sniper scope. */
@@ -109,7 +110,7 @@ export interface GameOptions {
   /** Hero ids for the two bot teammates and the three enemies; missing, invalid or duplicate picks are filled at random. */
   allies?: string[]; enemies?: string[];
   mode?: Mode;
-  /** Online: the open match socket (online.ts). The server runs the match; this client predicts you and draws the rest. */
+  /** Online: the match connection (online.ts). The host's tab runs the match; this client predicts you and draws the rest. */
   online?: OnlineLink;
 }
 
@@ -169,6 +170,7 @@ export class LocalGame {
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const [ours, theirs] = pickHeroes(opts.hero, rnd, opts.allies, opts.enemies), bots = botNames(opts.name ?? "");
     if (opts.online) this.local = opts.online.core.self;
+    this.announcer = new Announcer(this.local, (c) => this.sound.cue(c));
     this.m = opts.online ? opts.online.core.m : createMatch({
       seed, mode: opts.mode,
       map: opts.map && Object.hasOwn(MAPS, opts.map) ? (opts.map as keyof typeof MAPS) : undefined,
@@ -438,12 +440,11 @@ export class LocalGame {
   private viewTarget(): Player {
     const me = this.me;
     if (me.alive || this.m.phase === "buy" || freeMode(this.m)) return me; // free modes: you respawn in seconds
-    // counted, not filtered: this runs every frame while spectating
-    const mate = (p: Player) => p.team === me.team && p.alive && p.id !== this.local;
+    // counted, not filtered, and no closure: this runs several times a frame while spectating
     let n = 0;
-    for (const p of this.m.players) if (mate(p)) n++;
+    for (const p of this.m.players) if (p.team === me.team && p.alive && p.id !== this.local) n++;
     let i = n ? this.spectate % n : -1;
-    for (const p of this.m.players) if (mate(p) && i-- === 0) return p;
+    for (const p of this.m.players) if (p.team === me.team && p.alive && p.id !== this.local && i-- === 0) return p;
     return me;
   }
   nextSpectate() { this.spectate++; }
@@ -622,7 +623,8 @@ export class LocalGame {
 
   /** Running players make footsteps every ~2 m; walking and crouching are silent. Called once per rule step. */
   private stride = new Map<string, number>();
-  private announcer = new Announcer(this.local, (c) => this.sound.cue(c)); // round calls: Attack!, 30 seconds, …
+  // round calls (Attack!, 30 seconds, …): made in the constructor, once `local` is the seat's id (online it isn't "me")
+  private announcer!: Announcer;
   private wheel: CommWheel | null = null;
   private call: number | null = null; // picked on the comm wheel, rides along with the next input
   private tac: MapPing | null = null;
@@ -672,7 +674,7 @@ export class LocalGame {
       const score = p.kills * 150 + p.damage + 100 * (this.objectives.get(p.id) ?? 0);
       if (score > best) { best = score; this.over.mvp = this.mvpOf(p, p.damage, p.kills); }
     }
-    if (!this.opts.online) recordMatch({ // online, the server writes the result
+    recordMatch({ // online too: there's no server, this browser's history is the record
       at: Date.now(), result, score: [this.over.us, this.over.them], hero: me.hero, map: m.map.id, difficulty: this.opts.difficulty,
       kills: me.kills, deaths: me.deaths, assists: me.assists, headshots: me.headshots, seconds: this.over.seconds,
     }, me.shots, me.hits);
@@ -719,7 +721,7 @@ export class LocalGame {
       aiming: this.controls.aiming ? { name: hero.abilities[this.controls.aiming].name, key: keyLabel(keys[`ability${this.controls.aiming}`]), turn: hero.abilities[this.controls.aiming].kind === "wall" } : null,
       keys: { use: keyLabel(keys.use), reload: keyLabel(keys.reload), primary: keyLabel(keys.primary), sidearm: keyLabel(keys.sidearm), knife: keyLabel(keys.knife), dropCharge: keyLabel(keys.dropCharge ?? "Digit4"), reset: keyLabel(keys.reset), ult: keyLabel(keys.abilityX) },
       buyOpen: this.buyOpen, boardOpen: this.boardOpen || m.over, paused: this.paused, locked: this.controls.locked, flair: this.flairOf(m, me), status: statusOf(v, now),
-      net: this.opts.online ? { ping: this.ping, lost: this.lost } : undefined,
+      net: this.opts.online ? { ping: this.ping, lost: this.lost, host: this.opts.online.host } : undefined,
       board: m.players.map((p) => {
         const ally = p.team === me.team;
         return { id: p.id, name: p.name, hero: p.hero, color: heroById(p.hero).color, team: p.team, alive: p.alive, kills: p.kills, deaths: p.deaths, assists: p.assists, funds: p.funds, me: p.id === this.local,

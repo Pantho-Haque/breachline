@@ -3,6 +3,8 @@ import { BotController } from "./bot";
 import { createMatch, idleInput, predictPlayer, step, type Match } from "./match";
 import { InputQueue, Interpolator, NET, Predictor, diffSnapshot, patchSnapshot, predState, type Cmd } from "./net";
 import { snapshot } from "./snapshot";
+import { RoomCore, type ServerMsg } from "./room";
+import { ClientCore } from "./client";
 
 const six = () => createMatch({ map: "kiln", seed: 4, players: [0, 1, 2, 3, 4, 5].map((i) => ({ id: `p${i}`, name: `P${i}`, team: (i < 3 ? 0 : 1) as 0 | 1, hero: ["kestrel", "anvil", "murk", "ember", "lumen", "mend"][i]!, bot: true })) });
 const cmd = (seq: number, mx = 0): Cmd => ({ ...idleInput(0, 0), mx, seq });
@@ -114,5 +116,24 @@ describe("Interpolator", () => {
     const out = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vz: 0 };
     it.sample("b", 1 + NET.tick / 2, out); expect(out.x).toBeCloseTo(0.05, 6);
     it.sample("b", 2, out); expect(out.x).toBeCloseTo(0.1 + 3 * 0.1, 6);
+  });
+});
+
+describe("what every client knows about everyone", () => {
+  it("others' damage, ult points, reload, defuse and jumps reach the client (scoreboard, MVP, reload animation, checkpoint chime)", () => {
+    const m = six(), room = new RoomCore(m, new BotController("normal", 1));
+    m.phase = "combat"; m.phaseT = 99;
+    const welcome = room.connect("p0") as Extract<ServerMsg, { t: "welcome" }>;
+    const snap = () => room.tick().get("p0") as Extract<ServerMsg, { t: "s" }>;
+    const c = new ClientCore(welcome, snap(), 0);
+    const foe = m.players[3]!;
+    foe.damage = 212.4; foe.ult = 5; foe.reloadUntil = m.time + 1.5; foe.defuse = 2.25; foe.onGround = false;
+    c.receive(snap(), NET.tick);
+    const seen = c.m.players.find((p) => p.id === "p3")!;
+    expect(seen.damage).toBe(212);
+    expect(seen.ult).toBe(5);
+    expect(seen.reloadUntil).toBeGreaterThan(c.m.time);
+    expect(seen.defuse).toBeCloseTo(2.25, 2);
+    expect(seen.onGround, "in the air: the jump clip, no footsteps").toBe(false);
   });
 });

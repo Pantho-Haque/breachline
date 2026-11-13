@@ -3,7 +3,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { MAPS, MODES, sideOf, type Difficulty, type Mode, type Side } from "@breachline/game";
 import { LocalGame, botNames, type HudState } from "@/client/game";
-import { OnlineLink, wsBase } from "@/client/online";
+import { OnlineLink } from "@/client/online";
+import { Party } from "@/client/p2p";
 import { music } from "@/client/music";
 import { keyLabel } from "@/client/objective";
 import { callsign, load, save, type Settings } from "@/lib/storage";
@@ -23,8 +24,8 @@ const INTRO_MS = 4000; // the versus screen stays at least this long
 
 export interface MatchSetup {
   hero: string; difficulty: Difficulty; map: keyof typeof MAPS; allies: string[]; enemies: string[]; mode?: Mode;
-  /** An online match (the lobby handed out the ticket): the server decides the map, heroes and teams. */
-  online?: { mid: string; ticket: string };
+  /** An online match (the party lobby started it): the host's match decides the map, heroes and teams. */
+  online?: { mid: string };
 }
 
 export default function Game({ hero, difficulty, map, allies, enemies, mode, online }: MatchSetup) {
@@ -89,8 +90,11 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
     const intro = new Promise((r) => setTimeout(r, INTRO_MS));
     // Every hero can appear, so load them all once (shared with the menu and agent select).
     const { assets, off } = sharedAssets(setProgress);
-    // online: the match socket opens while the assets load (the server is already running the match)
-    const link = online ? OnlineLink.connect(`${wsBase()}/match/${encodeURIComponent(online.mid)}?ticket=${encodeURIComponent(online.ticket)}`) : Promise.resolve(undefined);
+    // online: the match connection opens while the assets load (the host is already running the match)
+    const party = Party.current;
+    const link = !online ? Promise.resolve(undefined)
+      : party?.match === online.mid ? OnlineLink.connect(party.matchPipe())
+      : Promise.reject(new Error("This match lives in the party that started it, and this tab has left it (a reload does that). Open Play online to join again."));
     Promise.all([assets, link])
       .then(([assets, link]) => {
         if (cancelled || !canvas.current) { link?.close(); return; }
@@ -111,7 +115,7 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
     window.addEventListener("resize", onResize);
     window.addEventListener("keydown", onKey);
     return () => { cancelled = true; off(); window.removeEventListener("resize", onResize); window.removeEventListener("keydown", onKey); game.current?.stop(); game.current = null; }; // stop() also silences queued lines and the beep
-  }, [hero, difficulty, map, lineup, mode, run, online?.mid, online?.ticket]); // `lineup` stands in for the two arrays
+  }, [hero, difficulty, map, lineup, mode, run, online?.mid]); // `lineup` stands in for the two arrays
 
   const g = game.current;
   const clickStage = () => {
@@ -209,13 +213,13 @@ function PauseMenu({ s, ask, onAsked, onResume, onSettings }: { s: HudState; ask
             <button type="button" className="pn-btn" onClick={() => setView("help")}>How to Play<small>Rules and controls</small></button>
             <button type="button" className="pn-btn danger" onClick={() => setView("leave")}>Leave match</button>
           </div>
-          <p className="pn-sub" style={{ margin: "12px 0 0" }}>The match is paused while the mouse is free.</p>
+          <p className="pn-sub" style={{ margin: "12px 0 0" }}>{s.net ? "Online, the match keeps going while this menu is open." : "The match is paused while the mouse is free."}</p>
         </div>
       )}
       {view === "leave" && (
         <div className="pn pn-pause pn-confirm pn-fadein" role="alertdialog" aria-label="Leave match">
           <header className="pn-head"><div><div className="pn-eyebrow">Leave match</div><h2 className="pn-title">Leave now?</h2></div></header>
-          <p>The match ends here and won&apos;t be saved to your match history.</p>
+          <p>{s.net?.host ? "You're the host: the match ends for everyone." : s.net ? "A bot takes your seat, and the match won't be saved to your match history." : "The match ends here and won't be saved to your match history."}</p>
           <div className="pn-row2">
             <button type="button" className="pn-btn inline" autoFocus onClick={() => setView("menu")}>Stay</button>
             <Link className="pn-btn inline danger solid" href="/">Leave match</Link>

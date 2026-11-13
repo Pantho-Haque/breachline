@@ -1,32 +1,30 @@
 # Breachline (codename): browser 3v3 tactical hero shooter
 
 ## Context
-An original game in the Valorant genre: attack/defend rounds, plant/defuse, a buy phase with an economy, characters with abilities, and precise gunplay. We moved off Unity because it was too much setup. The new stack is a **Next.js web app on Vercel**, with **Cloudflare (Workers, Durable Objects, D1, R2)** for online play. Players open a link and play, with nothing to install.
+An original game in the Valorant genre: attack/defend rounds, plant/defuse, a buy phase with an economy, characters with abilities, and precise gunplay. We moved off Unity because it was too much setup. The stack is a **Next.js web app on Vercel**, and nothing else: online play is **peer to peer** (one player's browser hosts the match, friends connect over WebRTC). Players open a link and play, with nothing to install. (Online first ran on Cloudflare Workers, Durable Objects, D1 and R2; that was replaced in November 2026 so the game costs nothing to run. It's in the git history.)
 
 **Locked decisions**
 - **3v3.** Empty slots are filled by bots. Matches are mostly with friends, at most 3 per team.
 - **15-minute hard cap per match.**
 - **Smooth, detailed characters** (about 20–30k triangles, skinned and animated). Phase 1 uses **Mixamo**; the no-account fallback is **Quaternius CC0**. Unique hero models can replace them later with no code changes.
-- **Free to run.** A **separate Cloudflare account** just for the game, so it can't use up the quota of your existing Workers and Durable Objects. Everything stays within 60% of the free daily limits.
+- **Free to run.** Vercel's free plan serves the site and the models; online traffic goes between the players' browsers, and free public Nostr relays only introduce them.
 - **Original IP only.** No Valorant agent names, abilities, gun names, maps or art; we only use the same *kinds* of roles and mechanics (smoke, flash, wall, dash, heal). The character names are ours: Kestrel, Ember, Murk, Lumen, Anvil, Mend. "Breachline" stays a codename, and the public title gets picked before release.
 
 ---
 
 ## Architecture
 ```
-Player browser
- ├─ Vercel: Next.js app (menus, HUD, Three.js game, OFFLINE bot matches run here)
- ├─ Cloudflare R2: 3D models, textures, audio (free egress)
- └─ Cloudflare Worker (separate CF account)
-      ├─ /api/*        auth token, profile, history, leaderboard → D1 (SQLite)
-      ├─ /lobby/:code  Durable Object "Lobby": party code, ready-up
-      └─ /match/:id    Durable Object "Match": 6 WebSockets, authoritative sim,
-                        writes result to D1 at match end
+Vercel: the Next.js app and the compressed models (static files)
+Player browser (menus, HUD, Three.js game; offline bot matches run here)
+ └─ online, the party's host browser also runs:
+      ├─ the lobby (PartyCore): party code, teams, heroes, ready-up
+      └─ a Web Worker with the match (RoomCore): authoritative sim, 30 Hz
+    guests ⇄ host over WebRTC data channels; public Nostr relays (Trystero) only pass the connection offers
 ```
-- **`game/` is pure TypeScript with no React or DOM.** It holds movement, guns, recoil, damage, economy, the round state machine, abilities and bots. The **same code** runs in the browser (offline play and client prediction) and in the Match Durable Object (online authority), so offline and online behave the same.
+- **`game/` is pure TypeScript with no React or DOM.** It holds movement, guns, recoil, damage, economy, the round state machine, abilities and bots. The **same code** runs offline, in every player's client prediction, and in the host's match worker (online authority), so offline and online behave the same.
 - **Rendering:** Three.js in one client component (`app/play`), driven by a fixed-step loop. React only draws the HUD and menus, and updates the HUD from a small store at ≤10 Hz, not every frame.
-- **Physics:** Rapier (`@dimforge/rapier3d-compat`) for the character controller and raycasts. It also runs in the Worker.
-- **Netcode (M5):** clients send bundled input at **20 Hz**. The server simulates at 30 Hz and sends snapshots at 20 Hz (outgoing messages are free). Clients predict their own movement, interpolate other players and get reconciled to the server. The server rewinds hitboxes to check hits (lag compensation, up to 200 ms).
+- **Physics:** the rules' own movement and raycasts in `packages/game` (no physics engine needed).
+- **Netcode (M5):** clients send numbered commands in pairs (~15 messages a second). The host simulates at 30 Hz and sends each player a snapshot diff every tick. Clients predict their own movement, interpolate other players and get reconciled to the host. The host rewinds hitboxes to check hits (lag compensation, up to 400 ms). Details: `docs/netcode.md`, `multiplayer.html`.
 
 ### Repo layout (one repo, pnpm workspaces)
 ```
@@ -36,7 +34,6 @@ breachline/
     components/ hud/, buy/, select/, scoreboard/
     render/     Three.js scene, character + viewmodel loaders, VFX, audio
   game/         pure TS: sim, rules, bots, maps (shared)
-  worker/       Cloudflare Worker + Durable Objects + D1 migrations (wrangler)
   assets-src/   raw Mixamo/Quaternius files (gitignored, never published raw)
   tools/        convert-characters (Blender CLI) + optimize (gltf-transform)
   PLAN.md       this file
@@ -88,7 +85,7 @@ breachline/
 ### What I do with the files (`tools/`)
 1. **Convert:** a headless Blender script (Blender is free, installed with `brew install --cask blender`) imports each FBX and merges the shared animations into one rig. It exports `hero.glb` (body + animations) plus `viewmodel-arms.glb` (first-person arms).
 2. **Optimise:** `gltf-transform optimize` applies meshopt compression, WebP textures at 2K for heroes and 1K for props, and a lower-detail model (LOD) to swap in at distance. That's roughly 5–10× smaller.
-3. **Upload:** the optimised files go to **R2** (`assets.<domain>` or `r2.dev`). The game loads them through `GLTFLoader` + `MeshoptDecoder`.
+3. **Ship:** the optimised files (`apps/web/public/assets-glb`, ~7.5 MB) deploy with the site on Vercel. The game loads them through `GLTFLoader` + `MeshoptDecoder`.
 4. **Hero identity:** per-hero material tint, accent colour, small attachments (a visor, a pack) and the name. Abilities are original VFX drawn in code: smoke volumes, flash, wall and so on.
 
 ---
@@ -107,8 +104,8 @@ breachline/
 | FR7 | 3 maps from text layout files, plus a practice range | M2–M4 |
 | FR8 | Modes: vs bots (offline), Practice, Custom; online custom with friends (party code) | M2 / M5 |
 | FR9 | HUD, minimap, killfeed, scoreboard, buy menu, match summary, settings, crosshair editor | M2–M4 |
-| FR10 | Online: lobby code, 3v3 match in a Durable Object, reconnect, AFK → bot takes over | M5 |
-| FR11 | Profiles, match history, leaderboard (D1), simple rating | M6 |
+| FR10 | Online: lobby code, 3v3 match hosted in a player's browser, a bot takes a dropped player's seat | M5 |
+| FR11 | Profiles and match history (in each browser); a shared leaderboard and rating would need a database | M6 |
 
 ### Non-functional
 | ID | Target |
@@ -117,35 +114,34 @@ breachline/
 | NFR2 Load | ≤ 15 MB before the menu is interactive. Heroes and maps stream in afterwards. A repeat visit loads from the browser cache |
 | NFR3 Visual quality | Skinned heroes of 20–30k triangles, physically based materials, baked map lighting, an environment map, bloom and ambient occlusion. Low/medium/high presets |
 | NFR4 Netcode | 20 Hz input, 30 Hz server sim, 20 Hz snapshots. Playable at 150 ms RTT and 2% packet loss. Hitbox rewind ≤ 200 ms |
-| NFR5 Cost budget | Online usage stays **≤ 60% of the Durable Objects free daily limit** (100k requests/day). That's about **5,400 requests per 3v3 match, so about 11 matches a day**, more in practice because dead players send nothing. Offline play costs $0 |
+| NFR5 Cost budget | $0: Vercel's free plan serves the site; online matches run in the players' browsers, with no per-match cost and no daily limit |
 | NFR6 Fairness | Online, the server decides hits, money, rounds and abilities. Client messages are validated and rate-limited |
 | NFR7 Testability | `game/` is pure TS and unit-tested. A headless bots-vs-bots match runs in Node |
 | NFR8 Match length | Guaranteed ≤ 15:00 by the hard clock. Covered by a test |
 | NFR9 Browsers | Latest Chrome, Edge, Firefox and Safari on desktop. Keyboard and mouse only (pointer lock). Mobile shows a "desktop only" notice |
 | NFR10 Accessibility | Remappable keys, 3 enemy highlight colours, visual cues for key sounds, reduced-flash option |
 | NFR11 IP and licences | Original names, abilities and maps. Asset licences are logged in `CREDITS.md`. Raw Mixamo files are never published |
-| NFR12 Observability | A JSON match event log. A debug overlay shows fps, ping, loss and tick. The Worker logs request counts so cost can be watched |
+| NFR12 Observability | A JSON match event log. A debug overlay shows fps, ping, view delay and the last correction |
 
 ---
 
 ## Hosting and cost (all free)
 | Piece | Service | Free allowance (check dashboards) |
 |---|---|---|
-| Frontend | Vercel Hobby (non-commercial) | 100 GB bandwidth/month. Heavy assets live on R2, not here |
-| 3D assets | Cloudflare R2 | 10 GB storage, free egress |
-| API + lobbies + matches | Workers + Durable Objects (**new CF account**) | ~100k requests/day each, 13,000 GB-s/day DO duration |
-| Database | D1 | Generous free reads/writes for profiles and history |
+| Frontend and 3D assets | Vercel Hobby (non-commercial) | 100 GB bandwidth/month; the models are ~7.5 MB and cached |
+| Online lobbies and matches | The host player's browser | Free; the host uploads ~11 KB/s per guest |
+| Finding peers | Public Nostr relays (Trystero) | Free, hundreds of relays |
 | Code | GitHub | Free |
-| Tools | Blender, gltf-transform, wrangler | Free |
+| Tools | Blender, gltf-transform | Free |
 
-Optional costs: a custom domain (~$10/yr), Vercel Pro ($20/month if the game is ever sold), Workers Paid ($5/month if you play more than ~11 online matches a day).
+Optional costs: a custom domain (~$10/yr), Vercel Pro ($20/month if the game is ever sold), a TURN relay if players on strict networks can't connect.
 
 ---
 
 ## Milestones (local first; nothing is deployed until M4)
 - **M0 Scaffold, code only.** Follows trackima's layout: a pnpm 11.17.0 workspace (`apps/*`, `packages/*`) with root `dev`, `build`, `test` and `typecheck` scripts.
   - `apps/web` (Next.js, `breachline-web`) and `packages/game` (`@breachline/game`, pure TypeScript), each with Vitest and a `tsc` typecheck.
-  - `scripts/login.mjs`, the `deploy:web` script and `apps/web/vercel.json` follow trackima's pattern. They are in the repo but **not run**.
+  - `scripts/login.mjs`, the `deploy` script and `apps/web/vercel.json` follow trackima's pattern. They are in the repo but **not run**.
   - `.gitignore` matches trackima, plus `assets-src/` and `apps/web/public/assets/`.
   - `pnpm assets` (`tools/convert` with Blender, then `tools/optimize` with gltf-transform) writes the hero `.glb` files locally.
 - **M1 Local bot match.** `pnpm dev` opens `localhost:3000`: menu → pick a hero (6 animated models) → Kiln blockout → 3v3 vs bots (easy, normal).
@@ -158,13 +154,13 @@ Optional costs: a custom domain (~$10/yr), Vercel Pro ($20/month if the game is 
 - **M2 Heroes.** Abilities with original effects, character select, and bots using abilities.
 - **M3 Polish.** Driftyard and Saltworks, 12 guns, settings, crosshair editor, accessibility, audio, graphics presets.
 - **Gate:** a local 3v3 match playtested by your group.
-- **M4 First deploy.** `pnpm run deploy:web` (trackima flow: login check → `vercel build --prod` → `vercel deploy --prebuilt --prod`), and assets uploaded to R2. *You: Vercel login.*
-- **M5 Online with friends.** `apps/worker` with `wrangler.jsonc` (game account id pinned), Lobby and Match Durable Objects, D1 `0001_init.sql`, and `deploy:worker` (login → `d1 migrations apply --remote` → `wrangler deploy`). Also party codes, prediction, lag compensation, and the 11-matches-a-day cost guard. *You: new Cloudflare account.*
-- **M6 Profiles.** Local `v1` saves are imported into D1, plus match history, leaderboard and rating.
+- **M4 First deploy.** `pnpm run deploy` (trackima flow: login check → `vercel build --prod` → `vercel deploy --prebuilt --prod`), the models deployed with the site. *You: Vercel login.*
+- **M5 Online with friends.** Done, peer to peer: party codes and invite links, the host's lobby and match worker, WebRTC through Trystero, prediction, interpolation and lag compensation. No server or account needed.
+- **M6 Profiles.** Without a server, profiles and match history stay in each browser (online matches included). A shared leaderboard would need a database again.
 
 ## Verification
 - **Unit tests (Vitest)** on `game/`: economy payouts and the cap, damage with falloff and multipliers, recoil the same on every run, every round state transition, the draw rule, and the 15:00 clock ending a match mid-round.
 - **Headless sim in Node:** a bots-vs-bots 3v3 match at 50× speed. It must finish in ≤ 15:00 game-time with a valid result and no exceptions. It runs in CI.
 - **Playwright smoke test** against `pnpm dev` (the Vercel deploy from M4): the page loads, pointer lock works, the game renders, and screenshots of the menu, HUD and each map are taken. A frame-time sample is checked against NFR1.
 - **Asset check:** `tools/optimize` prints the size per file. It fails if a hero is over 6 MB or the size before the menu is over 15 MB.
-- **Online (M5):** run `wrangler dev` with 6 scripted clients playing a full 15-minute match. Assert that the Durable Object's **received messages ÷ 20 ≤ 5,400**, that snapshots stay in sync, and that a hit registers at 150 ms of simulated latency.
+- **Online (M5):** `packages/game/src/netsim.test.ts` runs the room and clients through a simulated 150 ms, jittery, lossy link (corrections, smoothness, lag-compensated hits, bandwidth); `apps/web/e2e/online.mjs` plays a peer-to-peer match in two real browsers at 150 ms.

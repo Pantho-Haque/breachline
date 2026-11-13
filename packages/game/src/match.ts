@@ -1,5 +1,5 @@
 // The whole match as plain data plus one step() function. No DOM, no randomness outside m.rng,
-// so the browser (offline play, prediction) and the Match Durable Object (online authority) agree.
+// so the browser (offline play, prediction) and the host's match (online authority) agree.
 import {
   ADS, ARMOR, ECONOMY, KNIFE, MOVE, TIMINGS, WEAPONS, heroById, recoilOf, zoomsOf,
   type AbilityKey, type AbilityKind, type ArmorId, type Side, type Slot, type Team, type Weapon,
