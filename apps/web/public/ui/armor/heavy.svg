@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><!-- Heavy armor: an outer plate over an inner one, two chevrons, rivets. Original art. -->
+<path d="M48 4 84 16v29c0 23-15.5 39-36 47C27.5 84 12 68 12 45V16Z" fill="#dfe4ea"/>
+<path d="M48 4 84 16v29c0 23-15.5 39-36 47Z" fill="#c4cad3"/>
+<path d="M48 17 72 25v20c0 15-10 26-24 32-14-6-24-17-24-32V25Z" fill="none" stroke="#5d6674" stroke-width="3.5" stroke-linejoin="round"/>
+<path d="m34 38 14 9 14-9M34 51l14 9 14-9" fill="none" stroke="#5d6674" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="22" cy="22" r="2.6" fill="#5d6674"/><circle cx="74" cy="22" r="2.6" fill="#5d6674"/>
+</svg>

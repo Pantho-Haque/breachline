@@ -1,0 +1,244 @@
+// Loads hero models and the shared animation set. Locally these are the Mixamo FBX files copied by
+// `pnpm assets`; for deploys, tools/convert.mjs makes compressed .glb files and NEXT_PUBLIC_ASSET_FORMAT=glb.
+import * as THREE from "three";
+import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { buildGuns, GUN_FILES, type GunModel } from "./guns";
+
+const BASE = process.env.NEXT_PUBLIC_ASSETS_URL || "/assets";
+const FORMAT = process.env.NEXT_PUBLIC_ASSET_FORMAT === "glb" ? "glb" : "fbx";
+
+export const CLIPS = [
+  "rifle-idle", "rifle-aim-idle", "pistol-idle", "walk-forward", "walk-back", "strafe-left", "strafe-right", "run-forward",
+  "crouch-idle", "crouch-walk", "crouch-walk-back", "jump", "fire-walk", "crouch-fire", "reload-walk", "reload-crouch",
+  "hit", "death-front", "death-back", "death-right", "death-backward", "throw", "kneel-idle", "knife",
+] as const;
+export type ClipName = (typeof CLIPS)[number];
+const HIPS = /Hips\.position$/;
+
+export interface HeroAsset { model: THREE.Group; scale: number; hips: number; }
+export interface Assets {
+  heroes: Map<string, HeroAsset>;
+  /** Weapon id → gun model (empty when assets-src/guns is missing: box guns then). */
+  guns: Map<string, GunModel>;
+  /** The clip set for one hero: hips movement scaled to that hero's skeleton. */
+  clipsFor(heroId: string): Map<ClipName, THREE.AnimationClip>;
+}
+
+const hipsTrack = (clip: THREE.AnimationClip) => clip.tracks.find((t) => HIPS.test(t.name));
+
+/** The hips track's vertical component: the largest one at frame 0 (y from FBX, z inside a Blender armature). */
+const upAxis = (v: ArrayLike<number>) => [0, 1, 2].reduce((a, b) => (Math.abs(v[b]!) > Math.abs(v[a]!) ? b : a));
+
+/**
+ * Mixamo clips walk the hips forward; the game moves the player itself, so pin the two horizontal
+ * components of the hips to frame 0. Deaths too: their 1.2-1.5 m slide put corpses inside walls and away from
+ * their blob shadow and dropped gun. `all` pins the vertical too (jump: the game lifts the player; the clip's own
+ * 0.37 m lift doubled it).
+ */
+export function stripRootMotion(clip: THREE.AnimationClip, all = false) {
+  const t = hipsTrack(clip);
+  if (!t) return;
+  const v = t.values, up = upAxis(v);
+  for (let i = 0; i < v.length; i += 3) for (let k = 0; k < 3; k++) if (all || k !== up) v[i + k] = v[k]!;
+}
+
+/**
+ * Hips height correction from two poses of one hero (standing, crouched): each pose's lowest skinned point and
+ * hips height, world metres. The clips' leg angles are shared, so a rig whose legs are longer or shorter than its
+ * hips height implies sinks (or floats) by an amount linear in the hips height: lowest = c + a·hips. Returns
+ * (scale, lift) such that hips' = hips·scale + lift puts the lowest point of both poses (and every pose between)
+ * on the floor; null when the poses can't tell (same hips height).
+ */
+export function groundFit(stand: { lowest: number; hips: number }, crouch: { lowest: number; hips: number }) {
+  const dh = stand.hips - crouch.hips;
+  if (Math.abs(dh) < 0.1) return null;
+  const a = (stand.lowest - crouch.lowest) / dh, c = stand.lowest - a * stand.hips;
+  return { scale: 1 - a, lift: -c };
+}
+
+/**
+ * The clip mirrored left↔right (across the rig's x axis): Left/Right bone tracks swap, rotations become
+ * (x, -y, -z, w) and the hips' x flips. ponytail: assumes the rig's left/right bone frames mirror each other.
+ */
+function mirrorClip(src: THREE.AnimationClip, name: string) {
+  const tracks = src.tracks.map((t) => {
+    const c = t.clone();
+    c.name = t.name.replace(/Left|Right/g, (s) => (s === "Left" ? "Right" : "Left"));
+    const v = c.values;
+    if (t.name.endsWith(".quaternion")) for (let i = 0; i < v.length; i += 4) { v[i + 1] = -v[i + 1]!; v[i + 2] = -v[i + 2]!; }
+    else if (t.name.endsWith(".position")) for (let i = 0; i < v.length; i += 3) v[i] = -v[i]!; // scale tracks stay positive
+    return c;
+  });
+  return new THREE.AnimationClip(name, src.duration, tracks);
+}
+
+/** Mixamo exports Phong materials; physically based ones sit better under the scene's lighting. */
+function toStandard(root: THREE.Object3D) {
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.castShadow = true;
+    mesh.receiveShadow = false;
+    mesh.frustumCulled = false; // skinned bounds don't follow the animation
+    const convert = (m: THREE.Material) => {
+      const p = m as THREE.MeshPhongMaterial;
+      if (!(p as { isMeshPhongMaterial?: boolean }).isMeshPhongMaterial) return m;
+      return new THREE.MeshStandardMaterial({
+        map: p.map, normalMap: p.normalMap, color: p.map ? 0xffffff : p.color, transparent: p.transparent,
+        opacity: p.opacity, alphaTest: p.alphaTest, roughness: 0.75, metalness: 0.05, side: p.side,
+      });
+    };
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(convert) : convert(mesh.material);
+  });
+}
+
+async function loadObject(url: string, format = FORMAT): Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }> {
+  if (format === "glb") {
+    const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
+    return { scene: gltf.scene, animations: gltf.animations };
+  }
+  const fbx = await new FBXLoader().loadAsync(url);
+  return { scene: fbx, animations: fbx.animations };
+}
+
+export async function loadAssets(heroIds: string[], onProgress: (done: number, total: number) => void): Promise<Assets> {
+  const total = heroIds.length + (FORMAT === "glb" ? 1 : CLIPS.length) + 1;
+  let done = 0;
+  const tick = () => onProgress(++done, total);
+  const heroes = new Map<string, HeroAsset>();
+  const clips = new Map<ClipName, THREE.AnimationClip>();
+  const keep = (name: ClipName, clip: THREE.AnimationClip) => {
+    clip.name = name;
+    // Bone lengths differ between Mixamo characters (one is 10x the others), so clips drive rotations only;
+    // each hero keeps its own bone offsets. The hips also move (crouch, jump, falls), rescaled per hero below.
+    clip.tracks = clip.tracks.filter((t) => t.name.endsWith(".quaternion") || HIPS.test(t.name));
+    stripRootMotion(clip, name === "jump");
+    clips.set(name, clip);
+  };
+  // glb (deploy): every clip lives in one anims.glb, as an animation named after its file.
+  const animJobs = FORMAT === "glb"
+    ? [loadObject(`${BASE}/anims.glb`).then(({ animations }) => {
+        for (const name of CLIPS) { const c = animations.find((a) => a.name === name); if (c) keep(name, c); }
+        tick();
+      })]
+    : CLIPS.map(async (name) => {
+        const { animations } = await loadObject(`${BASE}/anims/${name}.${FORMAT}`);
+        if (animations[0]) keep(name, animations[0]);
+        tick();
+      });
+  // Guns are glb in both modes: raw pack files locally, meshopt-compressed for deploys.
+  const gunScenes = new Map<string, THREE.Object3D>();
+  const gunJob = Promise.all(GUN_FILES.map((f) => loadObject(`${BASE}/guns/${f}.glb`, "glb").then(({ scene }) => { gunScenes.set(f, scene); }, () => {}))).then(tick);
+  await Promise.all([
+    gunJob,
+    ...animJobs,
+    ...heroIds.map(async (id) => {
+      const { scene } = await loadObject(`${BASE}/heroes/${id}.${FORMAT}`);
+      toStandard(scene);
+      const height = new THREE.Box3().setFromObject(scene).getSize(new THREE.Vector3()).y || 180;
+      let hips = 0;
+      scene.traverse((o) => { if (!hips && /Hips$/.test(o.name)) hips = o.position.length(); });
+      heroes.set(id, { model: scene, scale: 1.8 / height, hips });
+      tick();
+    }),
+  ]);
+
+  // strafe-right's source is a slow side-step that slides at run speed: use strafe-left mirrored instead.
+  const left = clips.get("strafe-left");
+  if (left) clips.set("strafe-right", mirrorClip(left, "strafe-right"));
+
+  // The animation rig's standing hip height: the yardstick for each hero's hips scale.
+  const ref = hipsTrack(clips.get("rifle-idle") ?? [...clips.values()][0]!);
+  const rigHips = ref ? Math.hypot(ref.values[0]!, ref.values[1]!, ref.values[2]!) : 0;
+  const perHero = new Map<string, Map<ClipName, THREE.AnimationClip>>();
+  return {
+    heroes,
+    guns: buildGuns(gunScenes),
+    clipsFor(heroId) {
+      let set = perHero.get(heroId);
+      if (set) return set;
+      const hero = heroes.get(heroId);
+      const k = rigHips && hero?.hips ? hero.hips / rigHips : 1;
+      // The clips were exported from a rig with extra bones (cloaks, a second neck): each hero gets only the tracks
+      // of bones it has (else every mixer warns "No target node found"), and its own copy of the hips track.
+      const bones = new Set<string>();
+      hero?.model.traverse((o) => bones.add(o.name));
+      set = new Map();
+      for (const [name, clip] of clips) {
+        const tracks = clip.tracks.filter((t) => !hero || bones.has(t.name.split(".")[0]!)).map((t) => {
+          if (!HIPS.test(t.name)) return t; // shared: only the hips are rescaled
+          const c = t.clone();
+          for (let i = 0; i < c.values.length; i++) c.values[i]! *= k;
+          return c;
+        });
+        set.set(name, new THREE.AnimationClip(name, clip.duration, tracks));
+      }
+      if (hero) groundHero(hero, set);
+      perHero.set(heroId, set);
+      return set;
+    },
+  };
+}
+
+/** Lowest skinned vertex and hips height (world metres) of `model` in the first (or `last`) frame of `clip`. */
+function measurePose(model: THREE.Object3D, hipsBone: THREE.Object3D, mixer: THREE.AnimationMixer, clip: THREE.AnimationClip, last = false) {
+  mixer.stopAllAction();
+  const act = mixer.clipAction(clip);
+  if (last) { act.setLoop(THREE.LoopOnce, 1); act.clampWhenFinished = true; }
+  act.play();
+  mixer.update(last ? clip.duration : 0);
+  model.updateMatrixWorld(true);
+  const v = new THREE.Vector3();
+  let lowest = Infinity;
+  model.traverse((o) => {
+    const mesh = o as THREE.SkinnedMesh;
+    if (!mesh.isSkinnedMesh || /Cloak/i.test(mesh.name)) return; // a cloak hangs free at runtime (render.ts hangCloak)
+    for (let i = 0, n = mesh.geometry.getAttribute("position").count; i < n; i++) {
+      mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld);
+      if (v.y < lowest) lowest = v.y;
+    }
+  });
+  return { lowest, hips: hipsBone.getWorldPosition(v).y, up: hipsBone.position.getComponent(upAxis(hipsBone.position.toArray())) };
+}
+
+/**
+ * Puts the hero's feet on the floor in every grounded clip: measures its lowest skinned point standing and crouched
+ * (a posed copy at the hero's scale) and rewrites the vertical of its hips tracks by groundFit(). Without it Ember's
+ * toes and knees sank 14 cm into the floor crouching or kneeling (her legs are long for her hips height).
+ * A corpse isn't standing on its legs: each death clip is then lifted or lowered, eased in over the fall, so its
+ * last frame lies on the floor.
+ */
+function groundHero(hero: HeroAsset, set: Map<ClipName, THREE.AnimationClip>) {
+  const stand = set.get("rifle-aim-idle"), crouch = set.get("crouch-idle");
+  if (!stand || !crouch) return;
+  const model = cloneSkinned(hero.model);
+  model.scale.setScalar(hero.scale);
+  let hipsBone: THREE.Object3D | undefined;
+  model.traverse((o) => { if (!hipsBone && /Hips$/.test(o.name)) hipsBone = o; });
+  if (!hipsBone) return;
+  const mixer = new THREE.AnimationMixer(model);
+  const s = measurePose(model, hipsBone, mixer, stand), c = measurePose(model, hipsBone, mixer, crouch);
+  mixer.stopAllAction();
+  const fit = groundFit(s, c);
+  if (!fit || s.up === c.up) return;
+  const perUnit = (s.hips - c.hips) / (s.up - c.up); // world metres per hips-track unit (signed: the armature may point its up axis down)
+  for (const clip of set.values()) {
+    const t = hipsTrack(clip);
+    if (!t) continue;
+    const v = t.values, up = upAxis(v);
+    for (let i = up; i < v.length; i += 3) {
+      const h = s.hips + (v[i]! - s.up) * perUnit; // this key's hips height, world
+      v[i] = v[i]! + (h * (fit.scale - 1) + fit.lift) / perUnit;
+    }
+  }
+  for (const [name, clip] of set) {
+    const t = name.startsWith("death-") ? hipsTrack(clip) : undefined;
+    if (!t) continue;
+    const lift = -measurePose(model, hipsBone, mixer, clip, true).lowest / perUnit, v = t.values, up = upAxis(v);
+    for (let i = 0; i < t.times.length; i++) v[i * 3 + up] = v[i * 3 + up]! + lift * (t.times[i]! / clip.duration);
+  }
+  mixer.stopAllAction();
+}

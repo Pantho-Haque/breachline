@@ -1,0 +1,67 @@
+/* Objective HUD (Objective.tsx) and the How to Play page. Animations touch transform/opacity only. */
+.obj-row { top: 124px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; align-items: center; }
+.obj-row > * { position: static; }
+.obj-side { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px 3px 9px; border-radius: 999px; font: 800 0.68rem var(--display); letter-spacing: 0.28em; text-transform: uppercase; color: #fff; background: rgba(10, 13, 18, 0.85); border: 1px solid rgba(255, 255, 255, 0.35); }
+/* sides are neutral white: gold means the objective, azure and red the teams */
+.obj-line { display: flex; gap: 10px; align-items: center; padding: 4px 14px; border-radius: 6px; background: rgba(10, 13, 18, 0.72); border-left: 3px solid var(--muted); font-size: 0.85rem; font-weight: 600; white-space: nowrap; text-shadow: 0 1px 3px #000; }
+.obj-line.atk, .obj-line.def { border-color: rgba(255, 255, 255, 0.6); }
+.obj-line.warn { border-color: var(--bad); color: #ffd9d4; }
+.obj-line b { font-variant-numeric: tabular-nums; color: #ffd04a; }
+
+.obj-wps { inset: 0; overflow: hidden; }
+.obj-wp { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; margin: -9px 0 0 -40px; width: 80px; text-align: center; font-weight: 800; text-shadow: 0 1px 3px #000, 0 0 8px #000; will-change: transform; --c: #ffd04a; }
+.obj-wp i { width: 12px; height: 12px; border: 2px solid var(--c); transform: rotate(45deg); background: color-mix(in srgb, var(--c) 35%, transparent); }
+.obj-wp b { color: var(--c); font-size: 0.82rem; letter-spacing: 0.08em; white-space: nowrap; }
+.obj-wp span { font-size: 0.68rem; color: var(--text); opacity: 0.85; font-variant-numeric: tabular-nums; }
+.obj-wp.site b { font-size: 1.3rem; }
+.obj-wp.charge { --c: #ffd05a; }
+.obj-wp.ally { --c: var(--atk); }
+.obj-wp.danger { --c: #ff5a4e; }
+.obj-wp.danger i { animation: obj-blink 0.8s steps(2) infinite; }
+.obj-wp.edge { opacity: 0.75; }
+.obj-wp.edge::before { position: absolute; top: -4px; font: 900 1.5rem/1 system-ui; color: var(--c); }
+/* on an edge the anchor is EDGE px in (objective.ts) and the label grows inwards, so a long one never leaves the screen */
+.obj-wp.edge.l { margin-left: 0; align-items: flex-start; }
+.obj-wp.edge.r { margin-left: -80px; align-items: flex-end; }
+.obj-wp.edge.l::before { content: "‹"; left: -16px; }
+.obj-wp.edge.r::before { content: "›"; right: -16px; }
+.obj-wp.near { opacity: 0; }
+@keyframes obj-blink { 50% { opacity: 0.3; } }
+
+.obj-prompt { top: 57%; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 5px 14px 5px 6px; border-radius: 6px; background: rgba(10, 13, 18, 0.78); font-size: 0.85rem; font-weight: 700; letter-spacing: 0.04em; white-space: nowrap; }
+.obj-prompt kbd { font-size: 0.85rem; padding: 2px 8px; background: var(--text); color: #0b0e13; border-color: var(--text); }
+
+.obj-banner { top: 24%; left: 50%; display: grid; justify-items: center; gap: 2px; padding: 14px 64px 16px; transform: translateX(-50%); background: linear-gradient(90deg, transparent, rgba(8, 10, 14, 0.82) 22%, rgba(8, 10, 14, 0.82) 78%, transparent); text-align: center; white-space: nowrap; animation: obj-banner 4.6s ease both; --c: #fff; }
+.obj-banner::before, .obj-banner::after { content: ""; position: absolute; left: 12%; right: 12%; height: 2px; background: var(--c); }
+.obj-banner::before { top: 0; } .obj-banner::after { bottom: 0; }
+.obj-banner small { font: 700 0.72rem var(--display); letter-spacing: 0.32em; text-transform: uppercase; color: var(--muted); }
+.obj-banner strong { display: flex; align-items: center; gap: 14px; font: 900 3rem/1 var(--display); letter-spacing: 0.22em; text-transform: uppercase; color: var(--c); }
+.obj-banner span { font-size: 1rem; font-weight: 600; }
+.obj-banner em { margin-top: 6px; padding: 2px 10px; font: 800 0.72rem var(--display); font-style: normal; letter-spacing: 0.26em; text-transform: uppercase; color: #0b0e13; background: #ffd04a; border-radius: 3px; }
+@keyframes obj-banner { 0% { opacity: 0; transform: translate(-50%, 12px) scale(0.96); } 8%, 86% { opacity: 1; transform: translate(-50%, 0) scale(1); } 100% { opacity: 0; transform: translate(-50%, -6px) scale(1); } }
+
+
+/* How to Play */
+.htp { min-height: 100vh; background: var(--bg); padding: 32px 16px 64px; }
+.htp-wrap { max-width: 980px; margin: 0 auto; display: grid; gap: 16px; }
+.htp-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.htp-head h1 { margin: 0; font: 900 2.4rem var(--display); letter-spacing: 0.14em; text-transform: uppercase; }
+.htp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.htp-card { padding: 16px 18px; border-radius: 8px; background: rgba(255, 255, 255, 0.035); border: 1px solid var(--line); }
+.htp-card h2 { margin: 0 0 8px; font: 800 0.8rem var(--display); letter-spacing: 0.26em; text-transform: uppercase; color: var(--accent); }
+.htp-card p, .htp-card li { line-height: 1.5; font-size: 0.92rem; }
+.htp-card p { margin: 0 0 8px; }
+.htp-card ul { margin: 0; padding-left: 18px; }
+.htp-card .atk, .htp-card .def { display: inline-flex; align-items: center; gap: 6px; padding: 1px 10px 1px 8px; border-radius: 999px; background: rgba(10, 13, 18, 0.85); border: 1px solid rgba(255, 255, 255, 0.35); color: #fff; font-weight: 800; }
+.htp-keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px 16px; }
+.htp-keys div { display: flex; justify-content: space-between; gap: 10px; font-size: 0.88rem; padding: 3px 0; border-bottom: 1px solid var(--line); }
+.htp-keys kbd.changed { border-color: var(--accent); color: var(--accent); }
+.htp-ab { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: baseline; font-size: 0.9rem; }
+.htp-ab kbd { text-align: center; }
+
+/* the row is centred: keep it clear of the minimap (12 px + 268 px wide, Minimap.tsx) on both sides, and let a long
+   line (the carrier's) end in an ellipsis instead of growing under it */
+.obj-row { max-width: calc(100vw - 2 * (280px + 12px)); }
+.obj-side { flex: none; }
+.obj-line { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.obj-line b { margin-left: 10px; }

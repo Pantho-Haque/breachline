@@ -1,0 +1,210 @@
+"use client";
+// A hero model idling on a lit pedestal: the menu backdrop and the agent-select preview. In agent select an
+// ability can be demonstrated on the same canvas (client/abilityDemo.ts): the camera pulls back to a training floor.
+import { useEffect, useRef } from "react";
+import * as THREE from "three";
+import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { HEROES, heroById, type AbilityKey } from "@breachline/game";
+import { AbilityDemo } from "@/client/abilityDemo";
+import { loadAssets, type Assets, type ClipName } from "@/client/assets";
+import { gunMesh, holdKind, measureHolds } from "@/client/guns";
+
+// One load per tab: menu → select → play reuse the same parsed models (the renderer clones them, never mutates).
+let job: Promise<Assets> | null = null;
+let progress = 0;
+const listeners = new Set<(p: number) => void>();
+export function sharedAssets(onProgress?: (p: number) => void): { assets: Promise<Assets>; off: () => void } {
+  if (onProgress) { listeners.add(onProgress); onProgress(progress); }
+  if (!job) {
+    job = loadAssets(HEROES.map((h) => h.id), (d, t) => { progress = d / t; listeners.forEach((f) => f(progress)); });
+    job.catch(() => { job = null; progress = 0; }); // let the next screen retry
+  }
+  return { assets: job, off: () => { if (onProgress) listeners.delete(onProgress); } };
+}
+
+const WEAPON = "lancer";
+// idle close-up → wide shot of the demo floor
+// (demo: closer and lower than before, so the hero fills ~40% of the stage on the right and the impact sits left)
+const CAM = { idle: { pos: new THREE.Vector3(0, 1.25, 5.2), at: new THREE.Vector3(0, 0.95, 0), fov: 28 }, demo: { pos: new THREE.Vector3(-0.3, 2.0, 5.9), at: new THREE.Vector3(-0.3, 0.95, 0), fov: 34 } };
+/** The training dummies' model: a bulky silhouette that reads as "a target", tinted in the enemy colour. */
+const DUMMY = "anvil";
+
+/** `ability` (agent select only; leave it out on the menu): null idles, a key loops that ability's demo. */
+export function HeroStage({ hero, ability, className }: { hero: string; ability?: AbilityKey | null; className?: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const hudEl = useRef<HTMLDivElement>(null);
+  const flashEl = useRef<HTMLDivElement>(null);
+  const tagA = useRef<HTMLDivElement>(null);
+  const tagB = useRef<HTMLDivElement>(null);
+  const setHero = useRef<(id: string) => void>(() => {});
+  const setDemo = useRef<(k: AbilityKey | null) => void>(() => {});
+  const want = useRef(hero);
+  want.current = hero;
+  const wantDemo = useRef(ability);
+  wantDemo.current = ability;
+
+  useEffect(() => {
+    // A fresh canvas per mount: a context lost on unmount can't be reused (React dev mounts twice).
+    const el = document.createElement("canvas");
+    el.style.cssText = "width:100%;height:100%;display:block";
+    let renderer: THREE.WebGLRenderer;
+    try { renderer = new THREE.WebGLRenderer({ canvas: el, antialias: true, alpha: true }); } catch { return; } // no WebGL: CSS backdrop only
+    box.current!.prepend(el);
+    renderer.setPixelRatio(Math.min(1.25, devicePixelRatio));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 50);
+    camera.position.set(0, 1.25, 5.2);
+    camera.lookAt(0, 0.95, 0);
+    const hemi = new THREE.HemisphereLight(0xbfd4ff, 0x1a1410, 1.1);
+    scene.add(hemi);
+    const key = new THREE.DirectionalLight(0xffffff, 2.2);
+    key.position.set(2, 3, 3);
+    const rim = new THREE.DirectionalLight(0xffffff, 3);
+    rim.position.set(-2.5, 2, -2.5);
+    scene.add(key, rim);
+    const disc = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.62, 64), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6 }));
+    disc.rotation.x = -Math.PI / 2;
+    disc.position.y = 0.01;
+    scene.add(disc);
+
+    const pivot = new THREE.Group();
+    scene.add(pivot);
+    let mixer: THREE.AnimationMixer | null = null;
+    let assets: Assets | null = null;
+    let shown = "";
+    let swapAt = 0;
+    let clips: Map<ClipName, THREE.AnimationClip> = new Map();
+    let current: THREE.AnimationAction | null = null;
+    let hand: THREE.Object3D | undefined;
+    let gunObj: THREE.Object3D | null = null;
+    // only agent select (which passes `ability`, even null) builds the demo floor and its effect pools
+    const demo = wantDemo.current !== undefined ? new AbilityDemo(scene, { hud: hudEl.current, flash: flashEl.current, tags: [tagA.current, tagB.current] }) : null;
+    /** Cross-fades the hero to a clip (a one-shot holds its last frame). */
+    const play = (name: ClipName, once = false) => {
+      const clip = clips.get(name);
+      if (!clip || !mixer) return;
+      const a = mixer.clipAction(clip);
+      a.reset().setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
+      a.clampWhenFinished = once;
+      a.play();
+      if (current && current !== a) a.crossFadeFrom(current, 0.2, false);
+      current = a;
+    };
+    setDemo.current = (k) => {
+      if (!assets || !shown || !demo) return;
+      if (k) demo.begin(heroById(shown), k, performance.now() / 1000, pivot, hand ?? null, play, gunObj);
+      else if (demo.active) { demo.end(); play("rifle-idle"); swapAt = performance.now(); }
+    };
+    setHero.current = (id) => {
+      if (!assets || id === shown) return;
+      const asset = assets.heroes.get(id);
+      if (!asset) return;
+      shown = id;
+      pivot.clear();
+      mixer?.stopAllAction();
+      const model = cloneSkinned(asset.model);
+      model.scale.setScalar(asset.scale);
+      clips = assets.clipsFor(id);
+      mixer = new THREE.AnimationMixer(model);
+      current = null;
+      let found: THREE.Object3D | undefined;
+      model.traverse((o) => { if (!found && /RightHand$/.test(o.name)) found = o; });
+      model.updateMatrixWorld(true); // measure holds unrotated, before it joins the turning pivot
+      hand = found;
+      gunObj = null;
+      if (found) {
+        const hand = found;
+        const holds = measureHolds(hand, mixer, clips), gun = new THREE.Group(), g = gunMesh(WEAPON, assets.guns, heroById(id).color);
+        gun.scale.setScalar(1 / hand.getWorldScale(new THREE.Vector3()).x);
+        const hold = holds[holdKind(WEAPON)];
+        if (hold) { g.position.copy(hold.pos); g.quaternion.copy(hold.rot); }
+        gun.add(g);
+        hand.add(gun);
+        gunObj = gun;
+      }
+      pivot.add(model);
+      play("rifle-idle");
+      const c = new THREE.Color(heroById(id).color);
+      rim.color.copy(c);
+      (disc.material as THREE.MeshBasicMaterial).color.copy(c);
+      swapAt = performance.now();
+      if (demo?.active) demo.end();
+      setDemo.current(wantDemo.current ?? null);
+    };
+    const { assets: p } = sharedAssets();
+    let alive = true;
+    p.then((a) => {
+      if (!alive) return;
+      assets = a;
+      setHero.current(want.current);
+      if (!demo) return;
+      const dummy = a.heroes.get(DUMMY) ?? [...a.heroes.values()][0];
+      if (dummy) demo.setDummies(dummy.model, dummy.scale, a.clipsFor(a.heroes.has(DUMMY) ? DUMMY : [...a.heroes.keys()][0]!));
+      // agent select switches heroes: compile every model's materials now, not on the click that shows it
+      for (const h of a.heroes.values()) renderer.compile(h.model, camera, scene);
+      demo.warm(renderer, scene, camera);
+    }, () => {});
+
+    const resize = () => {
+      const w = el.clientWidth, h = el.clientHeight;
+      if (!w || !h) return;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    };
+    const ro = new ResizeObserver(resize);
+    ro.observe(el);
+    resize();
+
+    const look = new THREE.Vector3();
+    let raf = 0, last = performance.now(), wide = 0;
+    const loop = (t: number) => {
+      raf = requestAnimationFrame(loop);
+      if (t - last < 30) return; // ~30 fps is plenty for an idle pose and halves the GPU cost
+      const dt = Math.min(0.05, (t - last) / 1000);
+      last = t;
+      mixer?.update(dt);
+      wide += ((demo?.active ? 1 : 0) - wide) * Math.min(1, dt * 6);
+      const w = wide * wide * (3 - 2 * wide);
+      camera.position.lerpVectors(CAM.idle.pos, CAM.demo.pos, w);
+      camera.lookAt(look.lerpVectors(CAM.idle.at, CAM.demo.at, w));
+      if (Math.abs(camera.fov - (CAM.idle.fov + (CAM.demo.fov - CAM.idle.fov) * w)) > 0.01) { camera.fov = CAM.idle.fov + (CAM.demo.fov - CAM.idle.fov) * w; camera.updateProjectionMatrix(); }
+      disc.visible = w < 0.5;
+      // the wide shot sees the hero smaller and from further off: a brighter key and fill keep them readable
+      key.intensity = 2.2 + 1.3 * w;
+      hemi.intensity = 1.1 + 0.6 * w;
+      if (demo?.active) demo.update(t / 1000, dt, camera, el.height);
+      else {
+        // Entrance: turn in from the side and settle; then a slow sway.
+        const k = Math.min(1, (t - swapAt) / 450), ease = 1 - (1 - k) ** 3;
+        pivot.rotation.y = -0.35 + (1 - ease) * 0.9 + Math.sin(t / 2600) * 0.08;
+        pivot.position.set(0, (1 - ease) * -0.15, 0);
+      }
+      renderer.render(scene, camera);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => {
+      alive = false;
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      mixer?.stopAllAction();
+      renderer.dispose();
+      renderer.forceContextLoss();
+      el.remove();
+    };
+  }, []);
+
+  useEffect(() => { setHero.current(hero); }, [hero]);
+  useEffect(() => { setDemo.current(ability ?? null); }, [ability]);
+
+  return (
+    <div ref={box} className={className} aria-hidden="true">
+      <div ref={flashEl} className="ap-flash" />
+      <div ref={hudEl} className="ap-hud"><span /><i /></div>
+      <div ref={tagA} className="ap-tag" />
+      <div ref={tagB} className="ap-tag" />
+    </div>
+  );
+}

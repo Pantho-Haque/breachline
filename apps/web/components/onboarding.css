@@ -1,0 +1,45 @@
+/* Onboarding: coach tips, keyless objective lines, versus side headers and goal, select role chips, How to Play's
+   first-round card. Animations touch transform/opacity only. */
+
+/* keyless line in the prompt spot (Objective.tsx) */
+.obj-prompt.obj-say { padding: 5px 14px; color: #ffe3c2; }
+
+/* one coach tip at a time, bottom centre above the ability bar and hint line (clear of the edge-clamped waypoints) */
+.coach { bottom: 150px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; max-width: min(560px, 70vw); padding: 7px 8px 7px 12px; border-radius: 6px; background: rgba(10, 13, 18, 0.88); border: 1px solid var(--line); border-left: 3px solid var(--accent); font-size: 0.88rem; font-weight: 600; pointer-events: auto; animation: coach-in 0.3s ease both; }
+.coach > b { flex: none; font: 800 0.66rem var(--display); letter-spacing: 0.24em; text-transform: uppercase; color: var(--accent); }
+.coach > small { flex: none; color: var(--muted); font-size: 0.7rem; white-space: nowrap; }
+.coach > button { all: unset; cursor: pointer; flex: none; padding: 0 6px; font-size: 1.05rem; line-height: 1; color: var(--muted); }
+@keyframes coach-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+/* versus */
+.vs-head { font: 800 0.74rem var(--display); letter-spacing: 0.26em; text-transform: uppercase; color: var(--ally); }
+.vs-head.them { color: var(--enemy); text-align: right; }
+.vs-you { margin-left: 8px; padding: 1px 6px; border-radius: 3px; vertical-align: middle; font: 800 0.62rem var(--display); font-style: normal; letter-spacing: 0.2em; background: var(--ally); color: #0b0e13; }
+.vs-goal { margin: 0 0 14px; font-size: 0.86rem; font-weight: 600; line-height: 1.4; }
+.vs-goal { color: var(--text); } /* sides stay neutral: gold is the objective, azure/red the teams */
+
+/* agent select */
+.sel-side { display: block; color: var(--text); font-size: 0.78rem; font-weight: 600; letter-spacing: 0.04em; }
+.sel-how { display: block; margin-top: 6px; color: var(--muted); font-size: 0.72rem; letter-spacing: 0.06em; white-space: nowrap; }
+.sel-pick { display: grid; justify-items: center; gap: 8px; }
+.sel-roles { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; color: var(--muted); font-size: 0.72rem; }
+.sel-roles span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.sel-chip { padding: 1px 5px; border-radius: 3px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.05); color: var(--text); font: 700 0.58rem var(--display); letter-spacing: 0.12em; text-transform: uppercase; }
+.sel-tile .sel-chip { color: var(--hero); border-color: color-mix(in srgb, var(--hero) 40%, transparent); }
+.sel-ab-icon { flex: none; display: grid; justify-items: center; gap: 4px; color: var(--hero); }
+.sel-role-why { color: var(--muted); letter-spacing: 0.08em; text-transform: none; }
+
+/* How to Play */
+.htp-first { grid-column: 1 / -1; border-left: 3px solid var(--accent); }
+.htp-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 24px; }
+.htp-two p { margin: 0 0 4px; }
+.htp-two ol { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.htp-card ol li { line-height: 1.5; font-size: 0.92rem; }
+
+/* ---------- How to Play: map card and the link to the ability demos ---------- */
+.htp-map { display: grid; grid-template-columns: minmax(0, 200px) 1fr; gap: 14px; align-items: start; }
+.htp-mapimg { width: 100%; height: auto; border: 1px solid var(--line); }
+.htp-gold { color: #ffcf5a; }
+.htp-link { color: var(--accent); font-weight: 700; text-decoration: none; }
+.htp-link:hover { text-decoration: underline; }
+@media (max-width: 640px) { .htp-map { grid-template-columns: 1fr; } }

@@ -1,0 +1,156 @@
+# Breachline (codename)
+
+A 3v3 tactical hero shooter in the browser. First to 5 rounds inside a 15-minute clock; attackers plant the Charge,
+defenders stop or defuse it. You play against bots on your own machine. The design doc is `docs/design.html`, the
+plan is `PLAN.md`.
+
+## Play it on your PC
+
+Needs Node 22+ and pnpm 11 (`corepack enable`), and the Mixamo files in `assets-src/` (see `CREDITS.md`).
+
+```sh
+pnpm install
+pnpm dev            # copies the heroes and animations into the app, then starts http://localhost:3000
+```
+
+Open http://localhost:3000, pick a hero and bot difficulty, press **Play vs bots**, then click the game to capture the mouse.
+
+Faster loading: `pnpm assets:glb` (needs Blender) compresses the heroes into `apps/web/public/assets-glb/`
+(78 MB → 7.5 MB). Once that folder exists, `pnpm dev` uses it. Rerun it after changing `assets-src/`.
+Hero portraits (`apps/web/public/portraits/`) are renders of the models: with `pnpm dev` running,
+`PW=<playwright-core> CHROME=<chrome> node tools/portraits.mjs http://localhost:3000` redraws them (page `/dev/portraits`, `page.dev.tsx`: `next dev` only, left out of production builds by `pageExtensions`).
+Buy menu gun art (`apps/web/public/ui/guns/`: `<id>.webp` flat silhouettes for the small slots, `<id>-3q.webp` lit
+three-quarter colour renders for the cards and detail pane) comes from the same gun models: `PW=… CHROME=… node tools/gun-icons.mjs`
+(no dev server needed). Armor icons are hand-drawn SVGs in `apps/web/public/ui/armor/`.
+During the buy phase (25 s on pistol rounds, 15 s otherwise) you can test-fire any gun: no ammo is used and nobody is hurt.
+The buy menu (the Armory, full screen) shows every gun as a card with a lit colour render, by class (Halberd is the scoped
+tan AK, Mauler the olive AK on a bipod), with what each buy
+really costs (heavy over a light you just bought is the difference), owned / equipped / can't-afford states, a gun's
+damage by range, fire rate, mag, reload, wall pen and moving accuracy on hover, your abilities with charges, the team's
+loadouts and the least you'll have next round. The detail pane shows the card under the mouse ("Viewing") and otherwise
+holds the last one you clicked; your own gun gets a "Your primary" banner and a big render, and each buy flashes a
+"Bought …" toast by your credits. Ability cards read "1 / 2" with a Buy chip, E is marked Free, X shows its ult points. Click buys, right-click or Delete sells, arrows move, Esc closes. Tab shows both teams with ult, loadout, damage and the round history.
+Hits answer at once in three tiers: a white diamond for a body hit, a gold one for a headshot, and a red cross for a kill
+(gold if it was a headshot). Each kill stamps a badge under the crosshair that counts your kills this round (Eliminated,
+Double kill, Triple kill; Ace when you alone took the whole enemy team), with a kill tone that climbs a step per kill.
+Credits you earn pop up by your money ("+200"), "Ultimate ready" flashes once over the ability bar when X fills, and when
+you're the last one standing on your team a "Last alive 1 v N" tag sits above your health (`components/flair.css`).
+Abilities cast while buying land inside your spawn; ultimates and self-centred reveals wait for the round.
+In hero select, click an ability (or press C / Q / E / X) to watch a looping demo of it on a training floor, using the
+game's own effects, with a caption giving its real numbers (`components/AbilityPreview.tsx`, `client/abilityDemo.ts`):
+the hero throws (rifle away, a trail from the hand to the landing spot), rolls a disc or kneels to place, and two red
+training dummies (a hero model) show what it does to an enemy, tagged with the numbers: walking slowed through a disc,
+blinded by a flash while the one facing away is spared, sight cut by a smoke or wall, lit up through cover by a reveal.
+An agent a bot teammate already took still opens for a look ("Taken by Rook"); only locking it is blocked.
+
+| Key | Action | Key | Action |
+| --- | --- | --- | --- |
+| W A S D | move | Mouse 1 / 2 | fire / scope (snipers) |
+| Shift | walk (silent) | R | reload |
+| Ctrl | crouch | 1 / 2 / 3 | primary / sidearm / knife |
+| Space | jump | F (hold) | plant or defuse the Charge |
+| C Q E X | abilities (X is the ultimate); placed ones (Forge Wall, Fog Bank, Sentry, Rivet, Tide Shift, Lockdown) show a ghost first: left click places, right click or the key again cancels | B | buy menu (buy phase) |
+| Tab | scoreboard | Esc | pause (resume, settings, how to play, leave) |
+| F (press) | pick up / swap the gun at your feet | G | drop your primary (for a teammate) |
+| F (hold 1 s) | take a Cell (+1 ultimate point) | Z / Mouse 3 | ping a spot for your team |
+| V (hold) | comm wheel: point and release | T | reset targets and cooldowns (practice range) |
+| 4 | drop the Charge (for a teammate) | M (hold) | tactical map (click: ping) |
+| P | practice range: pick another agent (also the **Change agent** button on the ability card), watch each ability's demo, refill / ult toggles | | |
+
+Sound is synthesized live (no audio files): menu music starts on your first click or key; the **Sound on/off** switch at
+the bottom of the menu rail is the master mute (music, blips and matches; remembered), and Settings has the music volume and
+the spoken announcer toggle. Leaving a match cuts its sound at once (queued lines, the plant beep, speech).
+
+**Sides and objective.** You attack first (hero select says so): carry the Charge to site A or B and hold **F** for 3.5 s
+inside the gold outline to plant, then guard it. Defenders stop the plant, run out the round clock or defuse (hold **F**
+for 6 s, half-way saved). Sides swap after round 4. Your side is a neutral white pill (sword = attack, shield = defend).
+
+Colours mean one thing each: allies azure (a thin Fresnel rim, so the hero's own colours still show, plus a name tag
+and chevron over their heads, faint through walls; a tag fades when a closer player stands under it), enemies your Enemy highlight (red by default; Amber is the
+colour-blind-safe choice) as a rim on their body when in sight, and gold is only ever the objective (sites, the Charge,
+the ◆ on the carrier's tag).
+
+The minimap (top left) shows sites (gold), your spawn and the enemy's, and callouts, with where you are written under it; hold **M** for a large tactical map with a legend; while it is open the mouse moves a cursor over it and a click pings that spot for your team. Settings can switch it from north-up to rotating with you. The
+heading strip under the score shows where A, B, pings and a planted Charge lie. All keys can be changed in Settings on the menu. Name, settings, the last 20 matches and your totals are saved in this
+browser's local storage (`breachline:v1:*`).
+
+The top bar shows each ally's health, a white dot when their ultimate is ready and an amber diamond on the Charge
+carrier, plus one chip per finished round (won or lost, and how). While you're dead you watch a teammate (click for
+the next): a SPECTATING plate names them, and the health, armor and ammo shown are theirs. A ring round the crosshair fills while you plant or
+defuse, with the time left and the defuse half-way save. After each round a card shows who won and how, the round's MVP
+and your money: `+round +kills +plant (team) = +total` (or `defuse`), and what you'd get for losing the next one.
+The buy menu suggests a buy for your money (what a bot would get).
+
+The objective is always on screen: a round-start banner (ATTACK / DEFEND, sides swapped, match point), your side badge
+and one line about the Charge under the heading strip, markers with distance to the sites (while you carry it, or after
+a plant), the dropped Charge and its carrier (only when the carrier is off screen or behind a wall; markers off screen
+sit on the left or right edge with an arrow), and key prompts when you can plant or defuse. In the world every site
+entrance has floor arrows and a big A/B on the wall it faces, and the plantable floor has a gold outline (brighter while
+you carry the Charge). **How to Play** is on the menu (and the pause menu). Holding the use key where you can't plant says why (off-site with
+the distance to A and B, buy phase, airborne); a released plant flashes "Plant cancelled"; in the last 5 s an 8 m ring
+marks the blast and the HUD says when it's too late to defuse. Your first two matches show coach tips, one at a time.
+
+## Layout
+
+```
+apps/web/        Next.js app (menu, game, HUD) → Vercel
+  client/        Three.js renderer, asset loader, input, sound, the local game loop; world.ts = each map's look
+                 (THEMES: time of day, sun/fill/exposure, a per-map grade of the one HDRI sky); guns.ts = gun models and
+                 how every hero holds them: per-weapon grips (where each palm closes, which way it faces, finger curl)
+                 posed on the hero's own hand bones, first-person poses (VIEW_*), third-person holds (measureHolds)
+  components/    HUD, buy menu, scoreboard, settings (panels.css: the shared panel design system)
+  lib/storage.ts local storage (versioned keys)
+apps/worker/     Cloudflare Worker: API, Lobby + MatchRoom Durable Objects, D1 migrations
+packages/game/   the rules in pure TypeScript: movement, guns, economy, rounds, abilities, bots, Kiln
+scripts/         assets.mjs (local copy), login.mjs, upload-assets.mjs, backup.mjs
+tools/           convert.mjs + convert.py (Blender → compressed .glb), portraits.mjs, gun-icons.mjs, r2-cors.json
+```
+
+## Checks
+
+```sh
+pnpm typecheck
+pnpm test           # rules + a full bots-only match, local storage, Worker API on a local D1
+pnpm build          # production build of the web app
+```
+
+## Online play, locally (optional)
+
+```sh
+pnpm dev:worker     # local D1 (migrated + seeded) and the Worker on http://localhost:8787
+```
+
+Copy `apps/worker/.dev.vars.example` to `.dev.vars` first. Lobbies and matches run in the local Durable Objects.
+The browser client for online play is the next step (M5); the server side is complete.
+
+## Deploying (not done yet: play first)
+
+Everything follows trackima's flow: run from your machine, log-in check first, migrations before the Worker,
+prebuilt Vercel deploy. Git pushes never deploy (`git.deploymentEnabled: false`).
+
+One-time setup:
+
+1. Create a **separate Cloudflare account** for the game (so it never shares quota with your other Workers).
+2. `pnpm wrangler login` with that account, `pnpm wrangler whoami`, paste its id into `account_id` in
+   `apps/worker/wrangler.jsonc`.
+3. `pnpm wrangler d1 create breachline` and paste the `database_id` into the same file.
+4. Secrets: `openssl rand -base64 48 | pnpm wrangler secret put SESSION_SECRET` and
+   `openssl rand -hex 32 | pnpm wrangler secret put MATCH_TICKET_SECRET`.
+5. In Vercel, set `WORKER_URL` (the workers.dev address), `NEXT_PUBLIC_ASSETS_URL` (the R2 public URL) and
+   `NEXT_PUBLIC_ASSET_FORMAT=glb`.
+
+Then:
+
+| Command | Does |
+| --- | --- |
+| `pnpm run deploy:worker` | login check → `wrangler d1 migrations apply breachline --remote` → `wrangler deploy` |
+| `pnpm run deploy:assets` | login check → Blender + gltf-transform (6 heroes ≈ 5 MB, animations ≈ 2 MB) → R2 upload of changed files |
+| `pnpm run deploy:web` | login check + Vercel link → `vercel build --prod` → `vercel deploy --prebuilt --prod` |
+| `pnpm run deploy` | all three, in that order |
+| `pnpm run backup` | exports D1 to `backups/<date>.sql` |
+
+Cost guard: the Worker refuses new online matches past `MAX_MATCHES_PER_DAY` (11 = 60% of the Durable Objects free
+tier for 15-minute 3v3 matches). Offline matches against bots never touch the server.
+
+New D1 changes go in a new numbered file (`pnpm wrangler d1 migrations create breachline <name>`); never edit an
+applied one. New or renamed Durable Object classes get a new `migrations` tag in `wrangler.jsonc`.

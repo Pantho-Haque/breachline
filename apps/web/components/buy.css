@@ -1,0 +1,163 @@
+/* ---------- Armory (BuyMenu.tsx) ---------- */
+/* Full screen over the game, solid (no backdrop blur). Cards size from the viewport height so the tallest
+   column (4 guns) always fits; colours only change on hover (no transitions on them), motion is transform only. */
+.bx {
+  --card-h: clamp(70px, calc((100dvh - 380px) / 4), 150px);
+  --card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.015));
+  position: absolute; inset: 0; z-index: 20; outline: none;
+  display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 10px;
+  padding: clamp(10px, 1.6vw, 24px) clamp(12px, 2.4vw, 40px);
+  background: radial-gradient(120% 90% at 30% 0%, rgb(22, 30, 42), rgb(7, 9, 13) 70%); /* opaque: HUD text bleeding through read as noise */
+  overflow: hidden; color: var(--text);
+}
+.bx > * { width: 100%; max-width: 1560px; justify-self: center; min-width: 0; }
+.bx h4 { margin: 0 0 6px; font-size: 0.68rem; letter-spacing: 0.24em; text-transform: uppercase; color: var(--muted); font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.bx h4::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.bx-cr { width: 0.85em; height: 0.85em; margin-right: 0.25em; vertical-align: -0.08em; flex: none; }
+
+/* header: title + timer, loadout, credits */
+.bx-head { display: flex; align-items: center; gap: clamp(12px, 2vw, 28px); padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.bx-title h2 { margin: 0; font-size: 1.55rem; line-height: 1.1; letter-spacing: 0.2em; text-transform: uppercase; }
+.bx-timer { font: 800 1.9rem/1 ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; padding: 4px 12px; border: 1px solid var(--line); border-radius: 6px; background: rgba(255, 255, 255, 0.03); }
+.bx-timer small { font-size: 0.55em; color: var(--muted); margin-left: 2px; }
+.bx-timer.hot { color: var(--atk); border-color: color-mix(in srgb, var(--atk) 60%, transparent); animation: bx-hot 0.5s ease-in-out infinite alternate; }
+@keyframes bx-hot { to { opacity: 0.45; } }
+.bx-kit { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+.bx-kit-item { display: grid; justify-items: center; gap: 2px; min-width: 70px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; background: rgba(255, 255, 255, 0.025); }
+.bx-kit-item img, .bx-kit-item i { display: block; height: 30px; width: 80px; object-fit: contain; }
+.bx-kit-item.side img, .bx-kit-item.side i { width: 56px; }
+.bx-kit-item.armor img, .bx-kit-item.armor i { width: 30px; }
+.bx-kit-item i { border: 1px dashed var(--line); border-radius: 4px; }
+.bx-kit-item small { font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.bx-funds { display: grid; justify-items: end; text-align: right; }
+.bx-funds > b { font-size: 1.75rem; line-height: 1.1; color: var(--atk); font-variant-numeric: tabular-nums; display: flex; align-items: center; }
+.bx-funds small { font-size: 0.76rem; color: var(--muted); }
+.bx-funds small b { color: var(--text); }
+
+.bx-strip { display: flex; align-items: center; gap: 12px; min-height: 36px; font-size: 0.86rem; padding: 4px 6px 4px 12px; border-left: 3px solid transparent; border-radius: 0 6px 6px 0; }
+.bx-strip.has { border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.bx-strip > b { white-space: nowrap; }
+.bx-strip .btn { flex: none;  padding: 0.3em 0.9em; font-size: 0.74rem; }
+.bx-help { margin-left: auto; font-size: 0.7rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.bx-help kbd { font-size: 0.62rem; }
+
+/* body: four weapon columns, then armor + detail */
+.bx-body { display: grid; grid-template-columns: minmax(0, 1fr) clamp(290px, 26vw, 380px); gap: clamp(12px, 1.4vw, 20px); min-height: 0; }
+.bx-guns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(8px, 1vw, 14px); align-content: start; min-height: 0; }
+.bx-col { display: grid; gap: 10px; align-content: start; }
+.bx-group { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.bx-group > h4 { margin-bottom: 0; }
+
+/* a card: gun, armor or ability */
+.bx-card {
+  position: relative; display: grid; cursor: pointer; text-align: left; min-width: 0;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--card-bg); padding: 8px 10px; color: var(--text);
+}
+.bx-card::before { content: ""; position: absolute; left: -1px; top: 8px; bottom: 8px; width: 3px; border-radius: 0 2px 2px 0; background: var(--accent); opacity: 0; }
+.bx-card:hover, .bx-card:focus-visible { border-color: rgba(255, 255, 255, 0.34); background: rgba(255, 255, 255, 0.075); outline: none; }
+.bx-card.sel { border-color: color-mix(in srgb, var(--accent) 70%, transparent); }
+.bx-card:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.bx-card.own { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 12%, transparent), color-mix(in srgb, var(--accent) 3%, transparent)); }
+.bx-card.own::before { opacity: 1; }
+.bx-card.no { cursor: not-allowed; }
+.bx-card.no img, .bx-card.no .bx-ab-icon { opacity: 0.28; }
+.bx-card.no .bx-name { color: var(--muted); }
+.bx-card.no .bx-price { color: var(--bad); }
+.bx-card.ask { cursor: pointer; }
+.bx-card.ask .bx-tag { color: var(--def); border-color: color-mix(in srgb, var(--def) 55%, transparent); }
+.bx-tag { position: absolute; top: 6px; left: 8px; z-index: 1; font-size: 0.58rem; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; padding: 1px 6px; border-radius: 3px; border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); color: var(--accent); background: rgba(8, 11, 16, 0.7); }
+.bx-card.eq .bx-tag { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.bx-name { font-size: 0.8rem; letter-spacing: 0.12em; text-transform: uppercase; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bx-price { display: inline-flex; align-items: center; font-size: 0.8rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--atk); white-space: nowrap; }
+.bx-card.own .bx-price { color: var(--accent); }
+
+.bx-gun { height: var(--card-h); grid-template-rows: minmax(0, 1fr) auto; gap: 2px; padding-top: 10px; }
+.bx-gun img { width: 100%; height: 100%; min-height: 0; object-fit: contain; transform: translateZ(0); transition: transform 0.14s ease-out; }
+.bx-gun:hover img, .bx-gun:focus-visible img { transform: translateX(4px) scale(1.04); }
+.bx-row { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+
+.bx-armors { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.bx-armor { grid-template-columns: 34px 1fr; grid-template-rows: auto auto; align-items: center; column-gap: 8px; padding: 24px 10px 8px; }
+.bx-armor img { grid-row: span 2; width: 34px; height: 34px; }
+.bx-armor-text { display: grid; line-height: 1.2; }
+.bx-armor-text small { font-size: 0.72rem; color: var(--muted); }
+.bx-armor .bx-price { grid-column: 2; }
+
+/* the detail pane */
+.bx-side { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; min-height: 0; }
+.bx-detail {
+  display: grid; grid-template-rows: auto minmax(44px, 1fr) auto auto auto auto; gap: 8px; min-height: 0; overflow: hidden;
+  border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.01) 60%);
+}
+.bx-big { width: 100%; height: 100%; max-height: 150px; min-height: 0; object-fit: contain; }
+.bx-big.armor { max-height: 110px; }
+.bx-big.ab { display: grid; place-items: center; justify-self: center; aspect-ratio: 1; width: auto; max-height: 110px; border-radius: 50%; color: var(--hero); border: 1px solid color-mix(in srgb, var(--hero) 45%, transparent); background: radial-gradient(circle, color-mix(in srgb, var(--hero) 18%, transparent), transparent 70%); }
+.bx-dhead { display: grid; gap: 2px; }
+.bx-dhead h3 { margin: 0; font-size: 1.25rem; letter-spacing: 0.14em; text-transform: uppercase; line-height: 1.15; }
+.bx-state { font-size: 0.76rem; font-weight: 700; display: inline-flex; align-items: center; }
+.bx-state.go { color: var(--atk); }
+.bx-state.ok { color: var(--accent); }
+.bx-state.no { color: var(--bad); }
+.bx-dmg { width: 100%; border-collapse: collapse; font-size: 0.78rem; font-variant-numeric: tabular-nums; }
+.bx-dmg th, .bx-dmg td { padding: 2px 6px; border-bottom: 1px solid var(--line); text-align: right; }
+.bx-dmg th:first-child { text-align: left; color: var(--muted); font-weight: 600; }
+.bx-dmg thead th { font-size: 0.64rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.bx-dmg td { font-weight: 700; color: var(--muted); }
+.bx-dmg td.k1 { color: var(--text); }
+.bx-dmg td.k2 { color: var(--accent); }
+.bx-dmg small { font-size: 0.7em; margin-left: 1px; }
+.bx-stats { display: grid; gap: 4px; }
+.bx-stat { display: grid; grid-template-columns: 84px 1fr 64px; align-items: center; gap: 8px; font-size: 0.74rem; color: var(--muted); }
+.bx-stat i { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.bx-stat i.none { background: none; }
+.bx-stat i b { display: block; height: 100%; background: var(--accent); transform-origin: left; }
+.bx-stat span:last-child { text-align: right; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.bx-stat small { color: var(--muted); font-weight: 400; }
+.bx-about { margin: 0; font-size: 0.78rem; line-height: 1.4; }
+
+/* bottom: abilities, team, help */
+.bx-bottom { display: grid; grid-template-columns: minmax(0, 1fr) clamp(290px, 26vw, 380px); gap: clamp(12px, 1.4vw, 20px); align-items: end; padding-top: 10px; border-top: 1px solid var(--line); }
+.bx-side-foot { display: grid; gap: 8px; align-content: end; }
+.bx-done { flex: none; }
+.bx-ab .bx-name { letter-spacing: 0.06em; }
+.bx-ab-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.bx-ab { grid-template-columns: 38px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 8px; align-items: center; padding: 7px 9px; }
+.bx-ab .bx-price { grid-column: 2; }
+.bx-ab-icon { grid-row: span 2; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.04); }
+.bx-ab.own .bx-ab-icon { border-color: color-mix(in srgb, var(--accent) 60%, transparent); color: var(--accent); }
+.bx-ab-text { display: grid; gap: 3px; min-width: 0; }
+.bx-ab-text > span:first-child { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.bx-ab-text kbd { font-size: 0.66rem; }
+.bx-ab-text small { font-size: 0.68rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bx-ab.info { cursor: default; grid-template-rows: auto; background: rgba(255, 255, 255, 0.015); border-style: dashed; }
+.bx-gun.info { cursor: default; border-style: dashed; background: rgba(255, 255, 255, 0.015); }
+.bx-gun.info img { opacity: 0.8; }
+.bx-gun.info .bx-tag { color: var(--muted); border-color: var(--line); }
+.bx-gun.info .bx-price { color: var(--muted); }
+.bx-ab.info .bx-ab-icon { grid-row: auto; opacity: 0.75; }
+.bx-dots { display: flex; gap: 4px; }
+.bx-dots i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--muted); }
+.bx-dots i.on { background: var(--accent); border-color: var(--accent); }
+.bx-team { gap: 4px; }
+.bx-mate { display: grid; grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1.3fr) 18px 58px; align-items: center; gap: 8px; font-size: 0.8rem; }
+.bx-mate > b { color: var(--ally); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bx-mate-gun { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.bx-mate-gun img { height: 18px; width: 48px; object-fit: contain; flex: none; }
+.bx-mate-gun small { color: var(--muted); font-size: 0.7rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bx-mate-armor { width: 18px; height: 18px; display: block; }
+.bx-mate .bx-price { justify-content: flex-end; }
+
+@media (max-height: 800px) {
+  .bx-about { display: none; }
+  .bx-detail { gap: 6px; padding: 10px 12px; }
+  .bx-stats { gap: 2px; }
+}
+/* short or narrow screens: let it scroll rather than squash */
+@media (max-width: 1100px) { .bx-ab-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 860px), (max-height: 600px) {
+  .bx { overflow: auto; grid-template-rows: none; --card-h: 92px; }
+  .bx-body, .bx-bottom { grid-template-columns: 1fr; }
+  .bx-guns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bx-head { flex-wrap: wrap; }
+}

@@ -1,0 +1,28 @@
+/* Agent select: ability demo (HeroStage overlays, caption under the stage, clickable ability rows). */
+/* the flash pop seen by you: a soft bloom round where it pops (--fx/--fy set by abilityDemo.ts), no hard edge */
+.ap-flash { position: absolute; inset: 0; opacity: 0; pointer-events: none; background: radial-gradient(circle at var(--fx, 35%) var(--fy, 45%), #fff 0, rgba(255, 255, 255, 0.6) 25%, transparent 60%); }
+/* status tags over the training dummies (SLOWED −55%, BLINDED 1.8 s…), placed by abilityDemo.ts */
+.ap-tag { position: absolute; left: 0; top: 0; transform: translate(-50%, -100%); opacity: 0; transition: opacity 0.15s; pointer-events: none; white-space: nowrap; padding: 3px 7px; font: 800 0.68rem / 1 var(--display, inherit); letter-spacing: 0.1em; color: #fff; background: rgba(120, 16, 40, 0.88); border: 1px solid #ff3b6b; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); }
+.ap-hud { position: absolute; left: 50%; bottom: 128px; width: 240px; margin-left: -120px; display: grid; gap: 5px; opacity: 0; transition: opacity 0.2s; pointer-events: none; font: 700 0.74rem / 1 var(--display, inherit); letter-spacing: 0.12em; text-align: center; color: #e9eef5; text-shadow: 0 1px 2px #000; }
+.ap-hud i { display: block; height: 4px; background: var(--hero); transform-origin: left; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); }
+
+.ap-caption { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); width: min(560px, 94%); display: flex; gap: 14px; align-items: flex-start; padding: 12px 16px; background: rgba(10, 14, 20, 0.88); border: 1px solid var(--line); border-left: 3px solid var(--hero); animation: ap-in 0.25s both; }
+.ap-glyph { flex: none; display: grid; place-items: center; width: 40px; height: 40px; color: var(--hero); border: 1px solid color-mix(in srgb, var(--hero) 45%, transparent); }
+.ap-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.ap-head b { font: 800 1rem / 1.1 var(--display, inherit); letter-spacing: 0.08em; text-transform: uppercase; }
+.ap-head kbd { font-size: 0.72rem; padding: 1px 6px; color: var(--hero); border-color: color-mix(in srgb, var(--hero) 50%, transparent); }
+.ap-head small { margin-left: auto; color: var(--hero); font-size: 0.72rem; letter-spacing: 0.06em; }
+.ap-caption p { margin: 4px 0 0; font-size: 0.86rem; line-height: 1.4; color: #c7d0dc; }
+.ap-hint { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); color: var(--muted); font-size: 0.74rem; letter-spacing: 0.12em; text-transform: uppercase; pointer-events: none; white-space: nowrap; }
+@keyframes ap-in { from { opacity: 0; transform: translate(-50%, 8px); } }
+
+/* ability rows in the detail panel are buttons now */
+.sel-abilities .ap-row { all: unset; box-sizing: border-box; display: flex; gap: 12px; align-items: flex-start; width: calc(100% + 16px); padding: 6px 8px; margin: 0 -8px; cursor: pointer; border-left: 2px solid transparent; transition: background-color 0.12s, border-color 0.12s; }
+.sel-abilities .ap-row:hover { background: rgba(255, 255, 255, 0.04); }
+.sel-abilities .ap-row:focus-visible { outline: 1px solid var(--hero); }
+.sel-abilities .ap-row[aria-pressed="true"] { background: color-mix(in srgb, var(--hero) 12%, transparent); border-left-color: var(--hero); }
+.sel-abilities .ap-play { margin-left: auto; align-self: center; color: var(--muted); font-size: 0.68rem; letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; }
+.sel-abilities .ap-row[aria-pressed="true"] .ap-play { color: var(--hero); }
+
+/* while a demo plays, the big outlined hero name steps back behind the training floor */
+.sel-stage.ap-on .sel-name { animation: none; opacity: 0.22; transition: opacity 0.3s; }

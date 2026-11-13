@@ -1,0 +1,181 @@
+// Keyboard + mouse → InputCommand. Mouse look needs pointer lock (click the game).
+import { currentWeapon, zoomsOf, type AbilityKey, type InputCommand, type Player, type Slot, type Weapon } from "@breachline/game";
+import type { Action, Settings } from "@/lib/storage";
+
+export interface ControlHooks {
+  onBuy(): void;
+  onScoreboard(open: boolean): void;
+  onLockChange(locked: boolean): void;
+  /** This ability key aims first (a placement ghost) and goes on a left click, instead of casting at once. */
+  aimable?(key: AbilityKey): boolean;
+  /** While aiming this key, right click turns the ghost a quarter turn (Forge Wall) instead of cancelling. */
+  turnable?(key: AbilityKey): boolean;
+}
+
+export class Controls {
+  yaw = 0;
+  pitch = 0;
+  slot: Slot = "sidearm";
+  locked = false;
+  frozen = false; // the comm wheel or the tactical map is open: the mouse picks instead of turning, and doesn't fire or aim
+  ads = 0; // aim level asked for: 0 hip, 1 aim/scope, 2 second zoom
+  wheel = 0; // scroll since the game last read it (deltaY sum)
+  /** Aiming a placement (Forge Wall, Fog Bank…): left click casts it, Esc / the key again cancels; right click turns
+   *  a Forge Wall, cancels the rest. */
+  aiming: AbilityKey | null = null;
+  /** Quarter turns asked for on this aim (right clicks); sent with the ability press. */
+  turn = 0;
+  private gun: Weapon | null = null;
+  private hasPrimary = false;
+  private wheelAt = 0;
+  private down = new Set<Action>();
+  private fireDown = false;
+  private fireLatch = false; // a click shorter than one sim step still fires
+  private ability: AbilityKey | null = null;
+  private abilityLatch: AbilityKey | null = null;
+  /** Key code → every action bound to it (Settings lets one key drive two actions; a Map<string, Action> kept only the last). */
+  private byCode = new Map<string, Action[]>();
+  private off: (() => void)[] = [];
+
+  constructor(private canvas: HTMLCanvasElement, private settings: Settings, private hooks: ControlHooks) {
+    for (const [action, code] of Object.entries(settings.keys)) {
+      if (!code) continue; // unbound (""): some IME / virtual / media keys report code "" and must not trigger it
+      const list = this.byCode.get(code);
+      if (list) list.push(action as Action); else this.byCode.set(code, [action as Action]);
+    }
+    const on = <K extends keyof DocumentEventMap>(t: K, f: (e: DocumentEventMap[K]) => void) => {
+      document.addEventListener(t, f as EventListener);
+      this.off.push(() => document.removeEventListener(t, f as EventListener));
+    };
+    on("pointerlockchange", () => {
+      this.locked = document.pointerLockElement === canvas;
+      // a held scoreboard key whose keyup was lost (window blur, alt-tab) must not leave the board stuck open
+      if (this.down.delete("scoreboard")) hooks.onScoreboard(false);
+      if (!this.locked) this.release();
+      hooks.onLockChange(this.locked);
+    });
+    on("mousemove", (e) => {
+      if (!this.locked || this.frozen) return;
+      // Some browsers emit a rare huge jump in movementX/Y; a real flick is never this big in one event.
+      if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return;
+      const k = (0.0022 * this.settings.sensitivity) / this.zoom;
+      this.yaw -= e.movementX * k;
+      this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch - e.movementY * k));
+    });
+    // the mouse's back / forward side buttons (3, 4) would leave the match with no confirm: Chrome cancels that
+    // navigation when mouseup is prevented (Game.tsx guards the browser's own Back button)
+    on("mousedown", (e) => {
+      if (!this.locked) return;
+      if (e.button === 3 || e.button === 4) e.preventDefault();
+      if (this.frozen) return; // a click on the map pings, it doesn't shoot
+      if (this.aiming && (e.button === 0 || e.button === 2)) { // place it (the click doesn't shoot), turn it or cancel (no zoom)
+        if (e.button === 2 && this.hooks.turnable?.(this.aiming)) { this.turn = (this.turn + 1) % 4; return; }
+        if (e.button === 0) this.abilityLatch = this.aiming;
+        this.aiming = null;
+        return;
+      }
+      if (e.button === 0) { this.fireDown = true; this.fireLatch = true; }
+      if (e.button === 2) this.aimPress();
+      if (e.button === 1) { e.preventDefault(); this.down.add("ping"); }
+    });
+    on("mouseup", (e) => {
+      if (this.locked && (e.button === 3 || e.button === 4)) e.preventDefault();
+      if (e.button === 0) this.fireDown = false;
+      if (e.button === 1) this.down.delete("ping");
+      if (e.button === 2 && !this.settings.aimToggle && !this.gun?.scoped) this.ads = 0;
+    });
+    // Mouse wheel walks the weapon stack (primary → sidearm → knife, wrapping). One switch per notch:
+    // trackpads send bursts of wheel events.
+    on("wheel", (e) => {
+      if (this.locked) this.wheel += e.deltaY; // raw scroll, for the Charge cam's zoom (the game drains it)
+      if (!this.locked || !e.deltaY || e.timeStamp - this.wheelAt < 120) return;
+      this.wheelAt = e.timeStamp;
+      const stack: Slot[] = this.hasPrimary ? ["primary", "sidearm", "knife"] : ["sidearm", "knife"];
+      const i = Math.max(0, stack.indexOf(this.slot));
+      this.select(stack[(i + (e.deltaY > 0 ? 1 : stack.length - 1)) % stack.length]!);
+    });
+    on("contextmenu", (e) => { if (this.locked) e.preventDefault(); });
+    on("keydown", (e) => {
+      const acts = this.byCode.get(e.code);
+      if (!acts) return;
+      for (const a of acts) {
+        if (!this.locked && a !== "buy" && a !== "scoreboard") continue;
+        // with the mouse free (menus), the scoreboard key (Tab) keeps moving keyboard focus: don't swallow it
+        if (this.locked || a === "buy") e.preventDefault();
+        if (e.repeat) continue;
+        this.down.add(a);
+        if (a === "primary" || a === "sidearm" || a === "knife") this.select(a);
+        if (a === "buy") hooks.onBuy();
+        if (a === "scoreboard") hooks.onScoreboard(true);
+        const key = ({ abilityC: "C", abilityQ: "Q", abilityE: "E", abilityX: "X" } as const)[a as "abilityC"];
+        if (key && this.aiming === key) this.aiming = null; // the key again cancels
+        else if (key && hooks.aimable?.(key)) { this.aiming = key; this.turn = 0; }
+        else if (key) { this.aiming = null; this.ability = key; this.abilityLatch = key; }
+      }
+    });
+    on("keyup", (e) => {
+      const acts = this.byCode.get(e.code);
+      if (!acts) return;
+      for (const a of acts) {
+        this.down.delete(a);
+        if (a === "scoreboard") hooks.onScoreboard(false);
+        if (a.startsWith("ability")) this.ability = null;
+      }
+    });
+  }
+
+  lock() {
+    // Raw mouse input (no OS acceleration), so the same hand movement always turns the same amount.
+    const lock = this.canvas.requestPointerLock as unknown as ((o?: { unadjustedMovement?: boolean }) => Promise<void> | void) | undefined;
+    const r = lock?.call(this.canvas, { unadjustedMovement: true });
+    // Refused (no user gesture: the Armory closing itself when the buy phase ends; or the browser's cooldown after
+    // Esc): no pointerlockchange fires, so say it here, or the round would run on under "Click to play".
+    const refused = () => { if (!this.locked) this.hooks.onLockChange(false); };
+    if (r instanceof Promise) r.catch(() => { const r2 = this.canvas.requestPointerLock?.() as unknown; if (r2 instanceof Promise) r2.catch(refused); });
+    // In fullscreen, Chrome lets the game keep Ctrl+W (crouch + forward) instead of closing the tab.
+    const el = document.documentElement as HTMLElement & { requestFullscreen?: () => Promise<void> };
+    if (!document.fullscreenElement) el.requestFullscreen?.().then(() => (navigator as Navigator & { keyboard?: { lock?: () => Promise<void> } }).keyboard?.lock?.()).catch(() => {});
+  }
+
+  // latches too: a click or tap in the same step as Esc / alt-tab must not fire on resume
+  private release() { this.down.clear(); this.fireDown = this.fireLatch = false; this.ads = 0; this.ability = this.abilityLatch = this.aiming = null; }
+
+  /** Zoom factor of the current aim (1 = hip); mouse turn scales by 1/zoom so aim feels the same zoomed. */
+  get zoom() { return this.ads && this.gun ? zoomsOf(this.gun)[this.ads - 1] ?? 1 : 1; }
+
+  private select(slot: Slot) { this.aiming = null; if (slot !== this.slot) { this.slot = slot; this.ads = 0; } } // a weapon key drops an aim
+
+  // Snipers: each right click steps through the zoom levels and back out. Other guns: hold, or toggle in Settings.
+  private aimPress() {
+    if (!this.gun) return;
+    if (this.gun.scoped || this.settings.aimToggle) this.ads = (this.ads + 1) % (zoomsOf(this.gun).length + 1);
+    else this.ads = 1;
+  }
+
+  /** After each rule step: follow the slot the rules actually hold (buys, failed swaps); a reload or a death drops the aim. */
+  sync(p: Player) {
+    if (p.slot !== this.slot || p.reloadUntil || !p.alive) this.ads = 0; // dead: a toggled aim or a scope doesn't come back with the respawn
+    if (!p.alive) this.aiming = null;
+    this.slot = p.slot;
+    this.hasPrimary = !!p.primary;
+    this.gun = currentWeapon(p);
+  }
+
+  sample(): InputCommand {
+    const d = (a: Action) => this.down.has(a);
+    const fire = !this.frozen && (this.fireDown || this.fireLatch); // held through opening the map: stop
+    this.fireLatch = false;
+    const ability = this.abilityLatch ?? this.ability;
+    this.abilityLatch = null;
+    return {
+      mx: (d("right") ? 1 : 0) - (d("left") ? 1 : 0),
+      mz: (d("forward") ? 1 : 0) - (d("back") ? 1 : 0),
+      yaw: this.yaw, pitch: this.pitch,
+      jump: d("jump"), crouch: d("crouch"), walk: d("walk"),
+      fire, reload: d("reload"), use: d("use"), slot: this.slot, ability, ads: this.ads, ...(ability && this.turn ? { turn: this.turn } : {}),
+      ping: d("ping"), drop: d("drop"), reset: d("reset"), dropCharge: d("dropCharge"),
+    };
+  }
+
+  dispose() { this.off.forEach((f) => f()); if (document.pointerLockElement) document.exitPointerLock(); }
+}

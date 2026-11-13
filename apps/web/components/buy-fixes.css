@@ -1,0 +1,51 @@
+/* Armory additions: the chosen gun as a big lit render with a "Your primary" banner, a buy toast by the credits,
+   readable ability cards (charges as numbers, a Buy chip, Free / Ult badges), light armor under heavy not shown as
+   owned. Transform/opacity animations only. */
+.bx-gun img { filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.45)); }
+.bx-hero { position: relative; display: grid; place-items: center; min-height: 0; padding: 6px 0 2px; border-radius: var(--r-2, 6px); background: radial-gradient(ellipse at 50% 60%, rgba(255, 255, 255, 0.07), transparent 70%); }
+.bx-hero.mine { background: radial-gradient(ellipse at 50% 60%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 72%); }
+.bx-hero .bx-big { max-height: 300px; filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.55)); animation: bx-pop 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.25) both; }
+.bx-banner { position: absolute; left: 0; top: 4px; z-index: 1; padding: 3px 8px; font: 800 0.66rem / 1 var(--display, inherit); letter-spacing: 0.14em; text-transform: uppercase; color: #0b0e13; background: var(--accent); }
+.bx-banner.view { color: var(--text); background: rgba(255, 255, 255, 0.12); }
+@keyframes bx-pop { from { opacity: 0; transform: scale(0.86); } }
+
+.bx-funds { position: relative; }
+.bx-toast { position: absolute; right: 0; top: calc(100% + 6px); z-index: 4; display: flex; align-items: center; gap: 8px; padding: 6px 10px; white-space: nowrap; font-size: 0.8rem; color: var(--text); background: rgba(12, 17, 24, 0.96); border: 1px solid var(--accent); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5); pointer-events: none; animation: bx-toast 1.8s ease-out both; }
+.bx-toast img { width: 72px; height: 36px; object-fit: contain; }
+.bx-toast b { color: var(--accent); text-transform: uppercase; letter-spacing: 0.08em; }
+@keyframes bx-toast { 0% { opacity: 0; transform: translateY(-6px); } 10%, 75% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-4px); } }
+
+.bx-ab-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.bx-ab .bx-count { font-size: 0.72rem; color: var(--muted); }
+.bx-ab .bx-count b { color: var(--text); font-size: 0.82rem; }
+.bx-buychip { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; font-size: 0.68rem; font-weight: 800; white-space: nowrap; color: #0b0e13; background: var(--atk); border-radius: 3px; }
+.bx-card.no .bx-buychip { color: var(--bad); background: transparent; border: 1px solid var(--bad); }
+.bx-badge { padding: 1px 6px; font-size: 0.62rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; }
+.bx-badge.ok { margin-left: auto; }
+.bx-badge.ok, .bx-badge.free { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.bx-ult { display: flex; align-items: center; gap: 3px; }
+.bx-ult i { width: 6px; height: 6px; transform: rotate(45deg); background: rgba(255, 255, 255, 0.14); }
+.bx-ult i.on { background: var(--accent); }
+.bx-ult small { margin-left: 4px; }
+
+.bx-armor.covered { opacity: 0.6; }
+.bx-armor.covered .bx-price small { font-size: 0.7rem; color: var(--muted); font-weight: 600; }
+/* the detail pane's render gets the room: about twice the old 150 px cap's usual ~60 px */
+.bx-detail { grid-template-rows: auto minmax(120px, 1fr) auto auto auto auto; }
+.bx-hero { height: 100%; }
+.bx-hero .bx-big { height: 100%; }
+
+/* Short windows. The detail pane scrolls when its stats can't fit (never cut off); from 800 px down its render row
+   gives way first, and from 720 px the gun cards shrink so the tallest column ends above the abilities row. */
+.bx-detail { overflow-y: auto; overscroll-behavior: contain; }
+@media (max-height: 800px) {
+  .bx-detail { grid-template-rows: auto minmax(36px, 1fr) auto auto auto auto; }
+  .bx-hero .bx-big { max-height: 160px; }
+}
+@media (max-height: 720px) { .bx { --card-h: clamp(52px, calc((100dvh - 420px) / 4), 150px); } }
+/* the whole Armory scrolls (buy.css): every section takes its content height instead of a 0-height row */
+@media (max-width: 860px), (max-height: 600px) {
+  .bx-body, .bx-guns, .bx-side, .bx-detail { min-height: auto; grid-template-rows: none; }
+  .bx-detail { overflow: visible; }
+  .bx { --card-h: 92px; } /* over the max-height:720px rule above */
+}

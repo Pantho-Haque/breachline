@@ -1,0 +1,229 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { MAPS, MODES, sideOf, type Difficulty, type Mode, type Side } from "@breachline/game";
+import { LocalGame, botNames, type HudState } from "@/client/game";
+import { keyLabel } from "@/client/objective";
+import { callsign, load, save, type Settings } from "@/lib/storage";
+import { teamVars } from "@/lib/team";
+import { BuyMenu } from "./BuyMenu";
+import { HowToPlay } from "./HowToPlay";
+import { SettingsPanel } from "./SettingsPanel";
+import { PracticePanel } from "./PracticePanel";
+import { CrosshairMarks } from "./CrosshairMarks";
+import { Hud } from "./Hud";
+import { MatchSummary } from "./MatchSummary";
+import { Scoreboard } from "./Scoreboard";
+import { sharedAssets } from "./HeroStage";
+import { Versus } from "./Versus";
+
+const INTRO_MS = 4000; // the versus screen stays at least this long
+
+export interface MatchSetup { hero: string; difficulty: Difficulty; map: keyof typeof MAPS; allies: string[]; enemies: string[]; mode?: Mode }
+
+export default function Game({ hero, difficulty, map, allies, enemies, mode }: MatchSetup) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const blind = useRef<HTMLDivElement>(null);
+  const stoke = useRef<HTMLDivElement>(null);
+  const crosshair = useRef<HTMLDivElement>(null);
+  const perf = useRef<HTMLDivElement>(null);
+  const game = useRef<LocalGame | null>(null);
+  const [hud, setHud] = useState<HudState | null>(null);
+  const [progress, setProgress] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
+  const [name, setName] = useState("Player");
+  const [cross, setCross] = useState(() => load("settings").crosshair);
+  const liveSettings = useRef<Settings | null>(null); // the object the running match reads (pause menu edits it in place)
+  const [keys] = useState(() => load("settings").keys);
+  const [side, setSide] = useState<Side>();
+  const [run, setRun] = useState(0); // bumped by "Play again": a fresh match with the same setup
+  const [teamStyle] = useState(() => teamVars(load("settings"))); // --ally / --enemy for the HUD
+  const lineup = `${allies.join()}|${enemies.join()}`;
+  const [askLeave, setAskLeave] = useState(false); // the browser's Back during a match: the pause menu's leave confirm
+  const hudNow = useRef(hud);
+  hudNow.current = hud;
+  const [gpuLost, setGpuLost] = useState(false);
+
+  // The browser can drop the WebGL context (GPU reset, driver update, too many tabs): the picture freezes with no word
+  // why. Pause and say so; three.js rebuilds itself when the context comes back, and we re-bake the static shadows.
+  useEffect(() => {
+    const c = canvas.current!;
+    const lost = () => { setGpuLost(true); if (document.pointerLockElement) document.exitPointerLock(); };
+    const back = () => { game.current?.gpuRestored(); setGpuLost(false); };
+    c.addEventListener("webglcontextlost", lost);
+    c.addEventListener("webglcontextrestored", back);
+    return () => { c.removeEventListener("webglcontextlost", lost); c.removeEventListener("webglcontextrestored", back); };
+  }, []);
+
+  // Back / Alt+Left is a client-side navigation (popstate), not an unload, so the beforeunload guard never runs and the
+  // match would just end. A same-URL history entry absorbs it; Back then asks "Leave now?" instead. Before the first
+  // click, after the match and in practice it goes back as usual.
+  useEffect(() => {
+    if (!ready || mode === "practice") return;
+    history.pushState(null, "", location.href);
+    const onPop = () => {
+      const h = hudNow.current;
+      if (!h || h.over || (!h.locked && !h.paused)) { history.back(); return; }
+      history.pushState(null, "", location.href);
+      if (h.locked) document.exitPointerLock(); // pauses: the pause menu opens on the confirm
+      setAskLeave(true);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [ready, mode]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setReady(false);
+    const profile = load("profile"), settings = load("settings");
+    liveSettings.current = settings;
+    setName(callsign(profile.name));
+    const intro = new Promise((r) => setTimeout(r, INTRO_MS));
+    // Every hero can appear, so load them all once (shared with the menu and agent select).
+    const { assets, off } = sharedAssets(setProgress);
+    assets
+      .then((assets) => {
+        if (cancelled || !canvas.current) return;
+        const g = new LocalGame(canvas.current, assets, { hero, difficulty, name: profile.name, settings, map, allies, enemies, mode }, setHud, { blind: blind.current!, stoke: stoke.current!, crosshair: crosshair.current!, perf: perf.current! });
+        game.current = g;
+        setSide(sideOf(g.m, 0)); // you are team 0
+        if (process.env.NODE_ENV === "development" || process.env.NEXT_PUBLIC_PERF) (window as unknown as { __bl: LocalGame }).__bl = g; // NEXT_PUBLIC_PERF: a production build for e2e/profile.mjs
+        return Promise.all([g.warm(), intro]).then(() => { if (!cancelled) { g.start(); setReady(true); } });
+      })
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+    const onResize = () => game.current?.resize();
+    // fixed shortcuts give way to a key you bound to an action in Settings (one press must not do both)
+    const bound = new Set(Object.values(settings.keys));
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === "Backquote" && !bound.has("Backquote")) game.current?.togglePerf();
+      if (e.code === "KeyP" && !e.repeat && !bound.has("KeyP")) game.current?.togglePractice(); // practice range: agents and options (no-op elsewhere)
+    };
+    window.addEventListener("resize", onResize);
+    window.addEventListener("keydown", onKey);
+    return () => { cancelled = true; off(); window.removeEventListener("resize", onResize); window.removeEventListener("keydown", onKey); game.current?.stop(); game.current = null; }; // stop() also silences queued lines and the beep
+  }, [hero, difficulty, map, lineup, mode, run]); // `lineup` stands in for the two arrays
+
+  const g = game.current;
+  const clickStage = () => {
+    if (!g || !hud || hud.over || hud.buyOpen) return;
+    if (!hud.locked) g.lock();
+    else if (!hud.me.alive) g.nextSpectate();
+  };
+
+  return (
+    <div className="stage" style={teamStyle} onClick={clickStage}>
+      <canvas ref={canvas} />
+      <div className="blind" ref={blind} />
+      <div className="stoke" ref={stoke} />
+      <div className="perf panel" ref={perf} hidden />
+      <div className="crosshair" ref={crosshair} hidden={!hud || !!hud.over}><CrosshairMarks c={cross} /></div>
+      {hud && <Hud s={hud} />}
+      {hud && hud.boardOpen && !hud.over && !hud.paused && !hud.buyOpen && <Scoreboard s={hud} />}
+      {hud?.practiceOpts && g && <PracticePanel s={hud} keys={keys} act={{ hero: (id) => g.practiceHero(id), toggle: (k) => g.practiceToggle(k), reset: () => g.practiceReset(), close: () => g.togglePractice(false), open: () => g.togglePractice(true) }} />}
+      {hud && hud.buyOpen && !hud.over && g && <BuyMenu s={hud} onBuy={(i) => g.buy(i)} onSell={(i) => g.sell(i)} onRequest={(i) => g.request(i)} onClose={() => g.toggleBuy(false)} />}
+
+      {hud && hud.paused && !hud.over && !hud.buyOpen && !gpuLost && (
+        <PauseMenu s={hud} ask={askLeave} onAsked={() => setAskLeave(false)} onResume={() => g?.lock()} onSettings={(s) => {
+          save("settings", s);
+          const cur = liveSettings.current;
+          // live now: sensitivity, FOV, aim mode, flash, volume, voice, crosshair. Keys, graphics, highlight, minimap: next match.
+          if (cur) Object.assign(cur, s, { keys: cur.keys, preset: cur.preset, highlight: cur.highlight, minimapRotate: cur.minimapRotate });
+          const snd = g && (g as unknown as { sound: { volume: number; voice: boolean } }).sound; // LocalGame keeps it private
+          if (snd) { snd.volume = s.volume; snd.voice = s.voice; }
+          setCross(s.crosshair);
+        }} />
+      )}
+
+      {gpuLost && (
+        <div className="overlay gpu-lost" role="alert" onClick={(e) => e.stopPropagation()}>
+          <div className="panel sheet" style={{ width: 400, textAlign: "center" }}>
+            <b>Graphics paused</b>
+            <p className="muted">The browser reset the graphics. The match is paused and the picture should come back in a moment. If it doesn&apos;t, reload (this match won&apos;t be saved).</p>
+            <button type="button" className="btn" onClick={() => location.reload()}>Reload</button>
+          </div>
+        </div>
+      )}
+
+      {hud?.over && <MatchSummary s={hud} onAgain={() => { setHud(null); setRun((r) => r + 1); }} />}
+
+      {!ready && (
+        <Versus
+          map={MAPS[map]} progress={progress} error={error} mode={mode} side={side}
+          us={[{ name, hero, me: true }, ...[0, 1].map((i) => ({ name: botNames(name)[i]!, hero: allies[i] }))]}
+          them={[2, 3, 4].map((i, k) => ({ name: botNames(name)[i]!, hero: enemies[k] }))}
+        />
+      )}
+      {hud && !hud.locked && !hud.paused && !hud.buyOpen && !hud.over && !hud.practiceOpts?.open && (
+        <div className="overlay" style={{ background: "rgba(5,7,10,0.35)" }}>
+          <div className="panel sheet" style={{ width: 380, textAlign: "center" }}>
+            <b>Click to play</b>
+            <p className="muted" style={{ marginBottom: 0 }}><kbd>{[keys.forward, keys.left, keys.back, keys.right].map(keyLabel).join("")}</kbd> move · mouse aim · <kbd>{keyLabel(keys.buy)}</kbd> buy · <kbd>{keyLabel(keys.use)}</kbd> plant/defuse · {(["abilityC", "abilityQ", "abilityE", "abilityX"] as const).map((k) => <kbd key={k}>{keyLabel(keys[k])}</kbd>)} abilities · <kbd>{keyLabel(keys.scoreboard)}</kbd> scores</p>
+            {hud.practiceOpts && <p className="muted" style={{ margin: "8px 0 0" }}><kbd>P</kbd> or the <b>Change agent</b> button on the right switches agent and shows every ability in action</p>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Pause menu: resume, settings (applied live where the match can), how to play, and leaving with a confirm. */
+function PauseMenu({ s, ask, onAsked, onResume, onSettings }: { s: HudState; ask: boolean; onAsked: () => void; onResume: () => void; onSettings: (v: Settings) => void }) {
+  const [view, setView] = useState<"menu" | "settings" | "help" | "leave">("menu");
+  useEffect(() => { if (ask) { setView("leave"); onAsked(); } }, [ask, onAsked]);
+  // Esc steps back out of a sub-view, and resumes from the menu. (Chrome may refuse that lock: Esc grants no user
+  // activation. The menu then just stays up; Resume, or Enter on it, works.) While SettingsPanel waits for a key its
+  // capture-phase listener takes Esc first.
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.code !== "Escape" || e.defaultPrevented) return;
+      e.preventDefault();
+      if (view === "menu") onResume(); else setView("menu");
+    };
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, [view, onResume]);
+  const [value, setValue] = useState(() => load("settings"));
+  const free = s.mode === "deathmatch" || s.mode === "practice";
+  const back = <button type="button" className="pn-back" onClick={() => setView("menu")}>‹ Back</button>;
+  return (
+    <div className="pn-layer" onClick={(e) => e.stopPropagation()}>
+      {view === "menu" && (
+        <div className="pn pn-pause pn-fadein">
+          <header className="pn-head">
+            <div><div className="pn-eyebrow">{s.mapName} · {MODES[s.mode].name}{free ? "" : ` · Round ${s.round}`}</div><h2 className="pn-title">Paused</h2></div>
+            {s.mode !== "practice" && <span className="pn-score"><b className="ally-c">{s.us}</b><span>:</span><b className="enemy-c">{s.them}</b></span>}
+          </header>
+          <div className="pn-menu">
+            <button type="button" className="pn-btn primary" autoFocus onClick={onResume}>Resume</button>
+            <button type="button" className="pn-btn" onClick={() => setView("settings")}>Settings<small>Mouse, audio, crosshair, keys</small></button>
+            <button type="button" className="pn-btn" onClick={() => setView("help")}>How to Play<small>Rules and controls</small></button>
+            <button type="button" className="pn-btn danger" onClick={() => setView("leave")}>Leave match</button>
+          </div>
+          <p className="pn-sub" style={{ margin: "12px 0 0" }}>The match is paused while the mouse is free.</p>
+        </div>
+      )}
+      {view === "leave" && (
+        <div className="pn pn-pause pn-confirm pn-fadein" role="alertdialog" aria-label="Leave match">
+          <header className="pn-head"><div><div className="pn-eyebrow">Leave match</div><h2 className="pn-title">Leave now?</h2></div></header>
+          <p>The match ends here and won&apos;t be saved to your match history.</p>
+          <div className="pn-row2">
+            <button type="button" className="pn-btn inline" autoFocus onClick={() => setView("menu")}>Stay</button>
+            <Link className="pn-btn inline danger solid" href="/">Leave match</Link>
+          </div>
+        </div>
+      )}
+      {(view === "settings" || view === "help") && (
+        <div className="pn pn-wide pn-fadein">
+          <header className="pn-head">
+            <div>{back}<h2 className="pn-title">{view === "settings" ? "Settings" : "How to Play"}</h2></div>
+            <button type="button" className="pn-btn inline primary" onClick={onResume}>Resume</button>
+          </header>
+          <div className="pn-body">
+            {view === "settings" ? <SettingsPanel live value={value} onChange={(v) => { setValue(v); onSettings(v); }} /> : <HowToPlay />}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

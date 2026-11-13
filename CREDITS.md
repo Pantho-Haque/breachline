@@ -1,0 +1,65 @@
+# Credits
+
+## Characters (Mixamo, Adobe)
+Used in-game under the Mixamo licence (royalty-free in games; raw files are not redistributed, `assets-src/` stays out of git).
+
+| Hero | Source character (Mixamo) |
+| --- | --- |
+| Kestrel | Arissa |
+| Ember | Survivor (A. Lusth) |
+| Murk | Medea (M. Arrebola) |
+| Lumen | Eve (J. Gonzales) |
+| Anvil | Dreyar (M. Aure) |
+| Mend | Paladin (J. Nordstrom) |
+
+## Animations (Mixamo, Adobe)
+31 clips from Mixamo in `assets-src/animations/` (idle, walk, run, strafe, crouch, jump, fire, reload, hit, 4 deaths, throw, kneel, knife), shared by all six heroes.
+
+## Map textures (Poly Haven, CC0)
+All CC0 1.0 (public domain, https://polyhaven.com/license). The 1K JPG originals are in `assets-src/textures/<asset>/`;
+the game ships WebP copies (colour, OpenGL normal, packed AO/roughness/metal) in `apps/web/public/textures/`.
+
+| Used for | Asset | Authors | Source |
+| --- | --- | --- | --- |
+| Walls, chimneys (`textures/brick`) | Red Brick | Rob Tuytel | https://polyhaven.com/a/red_brick |
+| Plinths, string course, caps (`textures/cap`) | Brushed Concrete | Dimitrios Savva, Dario Barresi | https://polyhaven.com/a/brushed_concrete |
+| Courtyard floor (`textures/concrete`) | Concrete Floor 02 | Rob Tuytel | https://polyhaven.com/a/concrete_floor_02 |
+| Site A/B floors (`textures/tiles`) | Patio Tiles | Dario Barresi | https://polyhaven.com/a/patio_tiles |
+| Crates, low cover (`textures/planks`, 512 px) | Weathered Brown Planks | Dimitrios Savva, Rico Cilliers | https://polyhaven.com/a/weathered_brown_planks |
+| Sheds, high cover (`textures/metal`, 512 px) | Corrugated Iron | Dimitrios Savva, Jenelle van Heerden | https://polyhaven.com/a/corrugated_iron |
+| Sky and image-based light (`textures/sky.hdr`, 1K) | Kloofendal 48d Partly Cloudy (Pure Sky) | Greg Zaal, Jarod Guest | https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky |
+| Driftyard container walls and cover, cranes, ship (`textures/container`, colour made greyscale for paint tints) | Container Side | Dimitrios Savva | https://polyhaven.com/a/container_side |
+| Driftyard quay floor (`textures/asphalt`) | Asphalt 02 | Rob Tuytel | https://polyhaven.com/a/asphalt_02 |
+| Driftyard site floors (`textures/plate`, 512 px) | Metal Plate | Rob Tuytel | https://polyhaven.com/a/metal_plate |
+| Saltworks salt-crust floor, salt heaps (`textures/salt`, colour made greyscale and lifted) | Mud Cracked Dry 03 | Dario Barresi, Dimitrios Savva | https://polyhaven.com/a/mud_cracked_dry_03 |
+| Saltworks whitewashed walls (`textures/plaster`) | Plastered Wall 02 | Charlotte Baglioni | https://polyhaven.com/a/plastered_wall_02 |
+
+## Guns (Quaternius, CC0)
+"Ultimate Guns Pack" by Quaternius (https://quaternius.com/packs/ultimategun.html), CC0 1.0 (public domain,
+https://creativecommons.org/publicdomain/zero/1.0/). The GLB files came from the pack's mirror on Poly Pizza
+(https://poly.pizza/bundle/Ultimate-Guns-Pack-cpgUfI4t2F) and are in `assets-src/guns/glb/<pack name>.glb`
+(`SOURCE.txt` there lists each file's Poly Pizza id). The game copies them to `public/assets/guns/` (local) or ships
+meshopt-compressed copies (deploy); `apps/web/client/guns.ts` maps them to weapons:
+
+| Weapon (class) | Pack model |
+| --- | --- |
+| Pip (Sidearm) | Pistol_5 |
+| Needle (Sidearm) | Revolver_1 |
+| Hornet (SMG) | SubmachineGun_3 |
+| Wasp (SMG) | SubmachineGun_2 |
+| Brute (Shotgun) | Shotgun_2 |
+| Ranger (Rifle) | AssaultRifle2_1 |
+| Lancer (Rifle) | AssaultRifle_4 |
+| Halberd (Rifle) | AssaultRifle_2 |
+| Kite (Sniper) | SniperRifle_4 |
+| Longbow (Sniper) | SniperRifle_3 |
+| Gale (Heavy) | Bullpup_1 |
+| Mauler (Heavy) | AssaultRifle_2 + Bipod |
+| Knife | Bayonet |
+
+## Announcer voice (Kokoro TTS, Apache-2.0)
+
+`apps/web/public/voice/{af_heart,am_michael}/*.mp3`: the 10 announcer lines, recorded once with
+[Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache-2.0) through `kokoro-js`, voices `af_heart` and
+`am_michael`, then trimmed and loudness-normalised with ffmpeg. The game plays `af_heart`; change `ANNOUNCER` in
+`apps/web/client/audio.ts` to switch. Lines are in our own words.

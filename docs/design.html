@@ -1,0 +1,1219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Breachline Design Doc</title>
+<meta name="description" content="Breachline (codename): an original 3v3 tactical hero shooter for the browser (Next.js, Vercel, Cloudflare). Interactive demo, requirements, architecture, deployment and player guide.">
+<style>
+:root{
+  --bg:#f3f4f6; --surface:#ffffff; --surface-2:#eceff3; --text:#14171c; --muted:#596270;
+  --line:#d8dce3; --accent:#0b8f71; --accent-ink:#ffffff; --atk:#c46f1c; --def:#1b7fa3; --bad:#c0362c;
+  --code:#eef1f5; --shadow:0 1px 2px rgba(0,0,0,.06),0 4px 16px rgba(0,0,0,.05);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0c0f14; --surface:#141920; --surface-2:#1b212a; --text:#e7ebf1; --muted:#8e98a7;
+    --line:#29303b; --accent:#3be0aa; --accent-ink:#06261d; --atk:#ffb24a; --def:#4cc2ea; --bad:#ff6b5e;
+    --code:#10151b; --shadow:none;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0c0f14; --surface:#141920; --surface-2:#1b212a; --text:#e7ebf1; --muted:#8e98a7;
+  --line:#29303b; --accent:#3be0aa; --accent-ink:#06261d; --atk:#ffb24a; --def:#4cc2ea; --bad:#ff6b5e;
+  --code:#10151b; --shadow:none;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:64px}
+@media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.6 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--accent)}
+code,pre,kbd{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:.88em}
+code{background:var(--code);padding:.1em .35em;border-radius:4px}
+pre{background:var(--code);padding:14px 16px;border-radius:8px;overflow:auto;border:1px solid var(--line);line-height:1.5;margin:0}
+kbd{display:inline-block;min-width:1.8em;text-align:center;padding:.05em .45em;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;background:var(--surface);font-weight:600}
+h1,h2,h3{line-height:1.2;margin:0}
+h2{font-size:1.6rem;letter-spacing:-.01em}
+h3{font-size:1.05rem;margin-bottom:6px}
+p{margin:0 0 10px}
+.muted{color:var(--muted)}
+.wrap{max-width:1140px;margin:0 auto;padding:0 16px}
+
+/* header */
+header.top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;gap:14px;height:56px}
+.brand{font-weight:800;letter-spacing:.14em;font-size:.95rem;white-space:nowrap}
+.brand span{color:var(--accent)}
+nav.links{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;flex:1}
+nav.links::-webkit-scrollbar{display:none}
+nav.links a{color:var(--muted);text-decoration:none;padding:6px 10px;border-radius:6px;white-space:nowrap;font-size:.9rem}
+nav.links a:hover,nav.links a:focus-visible{color:var(--text);background:var(--surface-2)}
+.icon-btn{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:8px;height:34px;padding:0 10px;cursor:pointer;font:inherit;font-size:.85rem;white-space:nowrap}
+
+section.block{padding:56px 0;border-bottom:1px solid var(--line)}
+.eyebrow{font-size:.75rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-bottom:6px}
+.lead{font-size:1.05rem;color:var(--muted);max-width:760px;margin:10px 0 24px}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px;box-shadow:var(--shadow);min-width:0}
+.tag{display:inline-block;font-size:.72rem;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--surface-2);color:var(--muted);border:1px solid var(--line);margin-left:4px;vertical-align:middle;white-space:nowrap}
+.tag.atk{color:var(--atk)} .tag.def{color:var(--def)} .tag.acc{color:var(--accent)}
+table{border-collapse:collapse;width:100%;font-size:.92rem}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:.8rem;text-transform:uppercase;letter-spacing:.06em}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.tbl table th:first-child,.tbl table td:first-child{padding-left:14px}
+ul.clean{margin:0;padding-left:18px} ul.clean li{margin:3px 0}
+.req{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:baseline}
+.req>b{color:var(--accent);font-family:ui-monospace,Menlo,monospace;font-size:.85rem}
+.note{border-left:3px solid var(--atk);background:var(--surface);padding:10px 14px;border-radius:0 8px 8px 0;margin:14px 0;font-size:.93rem}
+.steps{counter-reset:s;display:grid;gap:10px}
+.steps>div{counter-increment:s;position:relative;padding-left:44px}
+.steps>div::before{content:counter(s);position:absolute;left:0;top:0;width:30px;height:30px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-weight:800;font-size:.9rem}
+svg.diag{width:100%;height:auto;display:block}
+svg.diag .box{fill:var(--surface);stroke:var(--line);stroke-width:1.5}
+svg.diag .box.acc{stroke:var(--accent)} svg.diag .box.atk{stroke:var(--atk)} svg.diag .box.def{stroke:var(--def)}
+svg.diag .zone{fill:var(--surface-2);stroke:var(--line);stroke-dasharray:5 4}
+svg.diag text{fill:var(--text);font:13px ui-sans-serif,system-ui,sans-serif}
+svg.diag text.sm{font-size:11px;fill:var(--muted)}
+svg.diag text.h{font-weight:700;font-size:12px;letter-spacing:.08em;fill:var(--muted)}
+svg.diag .ln{stroke:var(--muted);stroke-width:1.5;fill:none}
+svg.diag .ln.acc{stroke:var(--accent)} svg.diag .ln.dash{stroke-dasharray:5 4}
+svg.diag .lane{stroke:var(--line);stroke-width:1.5;stroke-dasharray:4 4}
+.diag-card{padding:12px}
+.milestones{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
+.ms{position:relative}
+.ms .n{font-family:ui-monospace,Menlo,monospace;font-weight:800;color:var(--accent);font-size:1.1rem}
+footer{padding:40px 0 60px;color:var(--muted);font-size:.88rem}
+
+/* ============ GAME DEMO (always dark: it is the game's own UI) ============ */
+.demo-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
+.demo-tabs button{font:inherit;font-size:.85rem;border:1px solid var(--line);background:var(--surface);color:var(--muted);padding:6px 12px;border-radius:999px;cursor:pointer}
+.demo-tabs button[aria-selected="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
+.frame-wrap{overflow-x:auto;border-radius:14px;border:1px solid var(--line);background:#07090c}
+.frame{
+  --g-bg:#0b0e13; --g-panel:rgba(14,18,25,.82); --g-line:rgba(255,255,255,.12); --g-text:#eef2f7; --g-muted:#94a0b2;
+  --g-acc:#3be0aa; --g-atk:#ffb24a; --g-def:#4cc2ea; --g-bad:#ff5a4e; --enemy:#ff3b6b;
+  position:relative;aspect-ratio:16/9;min-width:760px;container-type:inline-size;overflow:hidden;color:var(--g-text);
+  font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;user-select:none
+}
+.scr{position:absolute;inset:0;display:none;font-size:1.25cqw}
+.scr.on{display:block}
+.g-btn{font:inherit;cursor:pointer;border:1px solid var(--g-line);background:rgba(255,255,255,.04);color:var(--g-text);padding:.55em 1.1em;border-radius:.35em;letter-spacing:.06em;font-weight:700;text-transform:uppercase;font-size:.85em}
+.g-btn:hover,.g-btn:focus-visible{border-color:var(--g-acc);color:var(--g-acc);outline:none}
+.g-btn.pri{background:var(--g-acc);color:#06261d;border-color:var(--g-acc)}
+.g-btn.pri:hover{filter:brightness(1.08);color:#06261d}
+.g-btn:disabled{opacity:.4;cursor:not-allowed}
+.g-panel{background:var(--g-panel);border:1px solid var(--g-line);border-radius:.5em;backdrop-filter:blur(6px)}
+.bgsvg{position:absolute;inset:0;width:100%;height:100%}
+
+/* menu */
+.menu-left{position:absolute;left:5%;top:14%;display:flex;flex-direction:column;gap:.35em}
+.logo{font-weight:900;letter-spacing:.22em;font-size:3.4em;line-height:1;margin-bottom:.15em}
+.logo span{color:var(--g-acc)}
+.sub{color:var(--g-muted);letter-spacing:.3em;font-size:.75em;margin-bottom:1.6em}
+.menu-item{all:unset;cursor:pointer;font-weight:800;font-size:1.65em;letter-spacing:.05em;color:var(--g-muted);text-transform:uppercase;padding:.08em 0;transition:color .15s,transform .15s}
+.menu-item:hover,.menu-item:focus-visible{color:var(--g-text);transform:translateX(.3em)}
+.menu-item.big{font-size:2.6em;color:var(--g-text)}
+.menu-item.big:hover{color:var(--g-acc)}
+.party{position:absolute;right:4%;top:6%;width:26%;padding:1em}
+.party h4,.news h4{margin:0 0 .6em;font-size:.75em;letter-spacing:.16em;color:var(--g-muted)}
+.slot{display:flex;align-items:center;gap:.6em;padding:.45em .5em;border-radius:.35em;background:rgba(255,255,255,.04);margin-bottom:.35em;font-size:.9em}
+.av{width:2em;height:2em;border-radius:.3em;display:grid;place-items:center;font-weight:800;font-size:.85em;color:#0b0e13;flex:none}
+.slot.empty{border:1px dashed var(--g-line);background:none;color:var(--g-muted)}
+.mode{display:grid;grid-template-columns:1fr 1fr;gap:.35em;margin-top:.8em}
+.mode button{font:inherit;font-size:.78em;cursor:pointer;text-align:left;padding:.5em .6em;border-radius:.35em;border:1px solid var(--g-line);background:none;color:var(--g-text)}
+.mode button[aria-pressed="true"]{border-color:var(--g-acc);background:rgba(59,224,170,.1)}
+.mode small{display:block;color:var(--g-muted);font-size:.85em}
+.news{position:absolute;right:4%;bottom:7%;width:26%;padding:1em}
+.news .img{height:5.5em;border-radius:.35em;margin-bottom:.6em;background:linear-gradient(135deg,#2a3b4f,#6b4b3a 60%,#d29a4f)}
+
+/* character select */
+.cs-top{position:absolute;top:4%;left:0;right:0;text-align:center}
+.cs-top .t{font-size:.8em;letter-spacing:.3em;color:var(--g-muted)}
+.cs-top .clock{font-size:2.6em;font-weight:900;font-variant-numeric:tabular-nums}
+.team-strip{position:absolute;left:3%;top:18%;display:flex;flex-direction:column;gap:.5em;width:15%}
+.team-strip .slot{font-size:.85em}
+.cs-hero{position:absolute;left:22%;top:12%;width:36%;height:66%}
+.cs-info{position:absolute;right:4%;top:16%;width:32%}
+.cs-info .role{color:var(--g-acc);letter-spacing:.2em;font-size:.8em;font-weight:700}
+.cs-info h3{font-size:3.2em;font-weight:900;letter-spacing:.04em;margin:.05em 0 .2em;line-height:1}
+.cs-info p{color:var(--g-muted);font-size:.95em}
+.ab{display:flex;gap:.7em;align-items:flex-start;padding:.5em 0;border-top:1px solid var(--g-line)}
+.key{flex:none;width:2.1em;height:2.1em;border:1px solid var(--g-line);border-radius:.3em;display:grid;place-items:center;font-weight:800;font-size:.85em;background:rgba(255,255,255,.05)}
+.ab b{display:block;font-size:.92em}
+.ab span{color:var(--g-muted);font-size:.8em;line-height:1.35;display:block}
+.roster{position:absolute;left:50%;transform:translateX(-50%);bottom:5%;display:flex;gap:.6em;align-items:center}
+.tile{all:unset;cursor:pointer;width:4.6em;height:4.6em;border-radius:.45em;border:2px solid var(--g-line);display:grid;place-items:center;position:relative;background:rgba(255,255,255,.04)}
+.tile[aria-pressed="true"]{border-color:var(--g-acc);box-shadow:0 0 0 .2em rgba(59,224,170,.2)}
+.tile:focus-visible{outline:2px solid var(--g-acc)}
+.tile svg{width:62%;height:62%}
+.tile small{position:absolute;bottom:-1.5em;font-size:.65em;color:var(--g-muted);letter-spacing:.08em}
+
+/* buy */
+.buy-head{position:absolute;top:4%;left:4%;right:4%;display:flex;justify-content:space-between;align-items:flex-end}
+.buy-head h3{font-size:1.8em;letter-spacing:.12em;font-weight:900}
+.funds{font-size:1.9em;font-weight:900;font-variant-numeric:tabular-nums;color:var(--g-acc)}
+.funds small{font-size:.45em;color:var(--g-muted);letter-spacing:.2em;display:block;text-align:right}
+.buy-grid{position:absolute;top:16%;left:4%;width:64%;bottom:6%;display:grid;grid-template-columns:repeat(3,1fr);gap:.6em;align-content:start}
+.cat h5{margin:0 0 .35em;font-size:.7em;letter-spacing:.2em;color:var(--g-muted)}
+.gun{all:unset;cursor:pointer;display:block;width:100%;box-sizing:border-box;padding:.5em .6em;border-radius:.35em;border:1px solid var(--g-line);background:rgba(255,255,255,.035);margin-bottom:.4em;position:relative}
+.gun:hover,.gun:focus-visible{border-color:var(--g-acc)}
+.gun[aria-pressed="true"]{border-color:var(--g-acc);background:rgba(59,224,170,.12)}
+.gun.cant{opacity:.45}
+.gun .nm{font-weight:800;font-size:.95em}
+.gun .pr{position:absolute;right:.6em;top:.5em;font-size:.8em;color:var(--g-muted);font-variant-numeric:tabular-nums}
+.gun svg{display:block;height:1.8em;width:100%;margin-top:.2em}
+.gun.shake{animation:shake .3s}
+@keyframes shake{25%{transform:translateX(-.3em)}75%{transform:translateX(.3em)}}
+.buy-side{position:absolute;top:16%;right:4%;width:27%;bottom:6%;display:flex;flex-direction:column;gap:.6em}
+.buy-side .g-panel{padding:.8em}
+.buy-side h5{margin:0 0 .5em;font-size:.7em;letter-spacing:.2em;color:var(--g-muted)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:.4em}
+.abbuy{display:flex;align-items:center;gap:.5em;margin-bottom:.35em;font-size:.85em}
+.abbuy .pips{margin-left:auto;display:flex;gap:.2em}
+.pip{width:.6em;height:.6em;border-radius:50%;border:1px solid var(--g-muted)}
+.pip.on{background:var(--g-acc);border-color:var(--g-acc)}
+.abbuy button{font:inherit;font-size:.8em;padding:.15em .5em;border-radius:.3em;border:1px solid var(--g-line);background:none;color:var(--g-text);cursor:pointer}
+.loadout{font-size:.85em;color:var(--g-muted)} .loadout b{color:var(--g-text)}
+
+/* hud */
+#hudScene{cursor:crosshair}
+#enemy{cursor:crosshair;animation:strafe 3.2s ease-in-out infinite alternate}
+@keyframes strafe{from{transform:translateX(-46px)}to{transform:translateX(46px)}}
+#enemy.dead{display:none}
+#enemy .hl{stroke:var(--enemy);stroke-width:3;paint-order:stroke}
+#flash{opacity:0}
+#flash.on{opacity:1}
+#vm{transition:transform .06s}
+#vm.kick{transform:translate(10px,14px) rotate(-1.2deg)}
+.xh{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none;--gap:.45em}
+.xh i{position:absolute;background:#7dffd0;box-shadow:0 0 0 1px rgba(0,0,0,.6)}
+.xh .d{width:.22em;height:.22em;left:-.11em;top:-.11em}
+.xh .l,.xh .r{height:.16em;width:.75em;top:-.08em} .xh .l{right:var(--gap)} .xh .r{left:var(--gap)}
+.xh .u,.xh .b{width:.16em;height:.75em;left:-.08em} .xh .u{bottom:var(--gap)} .xh .b{top:var(--gap)}
+.xh.bloom{--gap:1.1em}
+.xh i{transition:all .12s}
+.hitnum{position:absolute;pointer-events:none;font-weight:900;font-size:1.2em;color:#fff;text-shadow:0 0 .3em #000;animation:rise .7s forwards}
+.hitnum.hs{color:#ffe169}
+@keyframes rise{to{transform:translateY(-2.2em);opacity:0}}
+.hud-top{position:absolute;top:2.2%;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:.6em}
+.hud-team{display:flex;gap:.25em}
+.hud-team .av{width:2.1em;height:2.1em}
+.hud-team .av.dead{opacity:.3;filter:grayscale(1)}
+.hud-score{display:flex;align-items:center;gap:.4em;font-weight:900}
+.hud-score .s{font-size:1.6em;width:1.5em;text-align:center}
+.hud-score .s.a{color:var(--g-atk)} .hud-score .s.d{color:var(--g-def)}
+.timer{background:var(--g-panel);border:1px solid var(--g-line);padding:.15em .7em;border-radius:.3em;font-size:1.5em;font-variant-numeric:tabular-nums;min-width:3.6em;text-align:center}
+.mclock{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:.4em;background:var(--g-panel);border:1px solid var(--g-line);padding:.1em .7em;border-radius:.3em;white-space:nowrap;font-size:.72em;letter-spacing:.18em;color:var(--g-text);font-variant-numeric:tabular-nums}
+.mclock.low{color:var(--g-bad)}
+.timer.planted{color:var(--g-atk);border-color:var(--g-atk);animation:pulse 1s infinite}
+@keyframes pulse{50%{box-shadow:0 0 1em var(--g-atk)}}
+.banner{position:absolute;top:17%;left:50%;transform:translateX(-50%);font-weight:900;letter-spacing:.2em;font-size:1.8em;text-transform:uppercase;text-shadow:0 .1em .6em #000;white-space:nowrap;opacity:0;transition:opacity .25s;pointer-events:none}
+.banner.on{opacity:1}
+.minimap{position:absolute;left:1.5%;top:3%;width:16%;aspect-ratio:1;padding:.3em}
+.minimap svg{width:100%;height:100%}
+.killfeed{position:absolute;right:1.5%;top:3%;display:flex;flex-direction:column;gap:.3em;align-items:flex-end;width:30%}
+.kf{background:var(--g-panel);border:1px solid var(--g-line);padding:.25em .6em;border-radius:.3em;font-size:.8em;display:flex;gap:.5em;align-items:center;animation:kfin .25s}
+.kf.me{border-color:var(--g-acc)}
+.kf .w{color:var(--g-muted);font-size:.85em}
+@keyframes kfin{from{transform:translateX(1em);opacity:0}}
+.hud-bl{position:absolute;left:2%;bottom:5%;display:flex;gap:1.4em;align-items:flex-end}
+.vital{font-weight:900;font-size:2.4em;line-height:1;font-variant-numeric:tabular-nums}
+.vital small{display:block;font-size:.3em;color:var(--g-muted);letter-spacing:.14em;font-weight:700;margin-top:.3em}
+.vital.arm small{font-size:.48em}
+.vital.arm{font-size:1.5em;color:var(--g-def)}
+.abar{position:absolute;left:50%;bottom:4%;transform:translateX(-50%);display:flex;gap:.45em}
+.abar .a{width:5em;height:4em;border-radius:.35em;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:.85em;position:relative;overflow:hidden}
+.abar .a b{font-size:.7em;color:var(--g-muted);white-space:nowrap;max-width:92%;overflow:hidden;text-overflow:ellipsis}
+.abar .a .c{display:flex;gap:.15em;margin-top:.25em}
+.abar .a.ult{border-color:var(--g-atk)}
+.hud-br{position:absolute;right:2%;bottom:4%;text-align:right}
+.ammo{font-weight:900;font-size:2.6em;line-height:1;font-variant-numeric:tabular-nums}
+.ammo small{font-size:.45em;color:var(--g-muted)}
+.gunname{color:var(--g-muted);font-size:.8em;letter-spacing:.2em}
+.hud-actions{position:absolute;right:2%;bottom:17%;display:flex;flex-direction:column;gap:.35em;align-items:flex-end}
+.plantbar{position:absolute;left:50%;top:60%;transform:translateX(-50%);width:22%;display:none}
+.plantbar.on{display:block}
+.plantbar .t{text-align:center;font-size:.8em;letter-spacing:.2em;margin-bottom:.3em;color:var(--g-atk)}
+.plantbar .bar{height:.5em;background:rgba(255,255,255,.12);border-radius:1em;overflow:hidden}
+.plantbar .bar i{display:block;height:100%;width:0;background:var(--g-atk)}
+.hint{position:absolute;left:50%;bottom:16%;transform:translateX(-50%);font-size:.75em;color:var(--g-muted);background:var(--g-panel);padding:.25em .7em;border-radius:1em;white-space:nowrap}
+.hl-pick{position:absolute;left:1.5%;bottom:22%;font-size:.7em;color:var(--g-muted);display:flex;gap:.3em;align-items:center}
+.hl-pick button{font:inherit;width:1.5em;height:1.5em;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0}
+.hl-pick button[aria-pressed="true"]{border-color:#fff}
+
+/* scoreboard + end */
+.sb{position:absolute;inset:6% 6%;padding:1.2em 1.4em}
+.sb h3{font-size:1.4em;letter-spacing:.14em;font-weight:900;margin-bottom:.4em;display:flex;justify-content:space-between}
+.sb table{font-size:.85em;color:var(--g-text)}
+.sb th{color:var(--g-muted);border-color:var(--g-line);padding:.35em .6em;font-size:.75em}
+.sb td{border-color:var(--g-line);padding:.38em .6em;font-variant-numeric:tabular-nums}
+.sb tr.me td{background:rgba(59,224,170,.1)}
+.sb .teamrow td{font-weight:800;letter-spacing:.16em;font-size:.75em;padding-top:.9em}
+.end{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:.6em}
+.end .res{font-size:6em;font-weight:900;letter-spacing:.18em;line-height:1;color:var(--g-acc)}
+.end .sc{font-size:2em;font-weight:900}
+.end .stats{display:flex;gap:1em;margin:.8em 0}
+.end .stat{padding:.7em 1.2em;min-width:7em}
+.end .stat b{display:block;font-size:1.7em}
+.end .stat span{color:var(--g-muted);font-size:.75em;letter-spacing:.14em}
+.rank{width:40%;text-align:left}
+.rank .bar{height:.55em;background:rgba(255,255,255,.12);border-radius:1em;overflow:hidden;margin-top:.3em}
+.rank .bar i{display:block;height:100%;width:62%;background:linear-gradient(90deg,var(--g-def),var(--g-acc))}
+.demo-caption{font-size:.88rem;color:var(--muted);margin-top:10px}
+@media (max-width:800px){.demo-caption::before{content:"Swipe sideways inside the frame to see the whole screen. ";font-weight:600;color:var(--text)}}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <div class="brand">BREACH<span>LINE</span></div>
+    <nav class="links" aria-label="Sections">
+      <a href="#demo">Demo</a><a href="#overview">Overview</a><a href="#assets">Characters</a><a href="#requirements">Requirements</a>
+      <a href="#architecture">Architecture</a><a href="#roadmap">Roadmap</a><a href="#deployment">Deployment</a><a href="#players">For players</a>
+    </nav>
+    <button class="icon-btn" id="themeBtn" type="button" aria-label="Toggle colour theme">◐ Theme</button>
+  </div>
+</header>
+
+<main>
+<!-- ======================= HERO + DEMO ======================= -->
+<section class="block" id="demo">
+  <div class="wrap">
+    <div class="eyebrow">Design doc · v0.1 · codename</div>
+    <h1 style="font-size:clamp(1.9rem,4vw,2.8rem);letter-spacing:-.02em">Breachline: a 3v3 tactical hero shooter in the browser</h1>
+    <p class="lead">Rounds of attack and defend: plant or defuse the Charge, spend funds in the buy phase, and win fights with precise guns and character abilities. It's three against three, matches never run over 15 minutes, and you play from a link: Next.js on Vercel, with Cloudflare for online play with friends. Every name, character, map and ability is original.</p>
+
+    <div class="demo-tabs" role="tablist" aria-label="Demo screens">
+      <button role="tab" data-go="menu" aria-selected="true">1 · Main menu</button>
+      <button role="tab" data-go="select" aria-selected="false">2 · Character select</button>
+      <button role="tab" data-go="buy" aria-selected="false">3 · Buy phase</button>
+      <button role="tab" data-go="hud" aria-selected="false">4 · In match</button>
+      <button role="tab" data-go="board" aria-selected="false">5 · Scoreboard</button>
+      <button role="tab" data-go="end" aria-selected="false">6 · Match end</button>
+    </div>
+
+    <div class="frame-wrap">
+    <div class="frame" id="frame">
+
+      <!-- 1 MENU -->
+      <div class="scr on" id="scr-menu">
+        <svg class="bgsvg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <defs><linearGradient id="mSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#121a26"/><stop offset=".55" stop-color="#3a3348"/><stop offset="1" stop-color="#c7774a"/></linearGradient></defs>
+          <rect width="1600" height="900" fill="url(#mSky)"/>
+          <circle cx="800" cy="560" r="120" fill="#f2b465" opacity=".55"/>
+          <polygon points="0,700 220,520 380,610 560,470 760,640 900,560 1100,650 1300,500 1600,640 1600,900 0,900" fill="#1d2230"/>
+          <polygon points="0,780 300,640 520,740 760,660 1000,760 1240,670 1600,780 1600,900 0,900" fill="#141824"/>
+          <polygon points="560,470 640,540 600,560" fill="#2a3042"/><polygon points="1300,500 1380,560 1330,580" fill="#2a3042"/>
+          <!-- silhouette -->
+          <g transform="translate(700,330)" fill="#0d1018">
+            <circle cx="90" cy="60" r="46"/>
+            <polygon points="20,120 160,120 200,330 230,570 -40,570 -10,330"/>
+            <polygon points="160,140 260,260 240,290 150,200"/>
+          </g>
+          <polygon points="770,410 820,395 825,405" fill="#3be0aa"/>
+        </svg>
+        <div class="menu-left">
+          <div class="logo">BREACH<span>LINE</span></div>
+          <div class="sub">3V3 · TACTICAL · HEROES</div>
+          <button class="menu-item big" data-go="select">Play</button>
+          <button class="menu-item" data-go="hud">Practice range</button>
+          <button class="menu-item">Custom game</button>
+          <button class="menu-item">Career</button>
+          <button class="menu-item">Arsenal</button>
+          <button class="menu-item">Settings</button>
+        </div>
+        <div class="party g-panel">
+          <h4>PARTY · CODE K7Q-29F</h4>
+          <div class="slot"><div class="av" style="background:#3be0aa">YO</div>You <span style="margin-left:auto;color:var(--g-muted);font-size:.8em">Cobalt II</span></div>
+          <div class="slot"><div class="av" style="background:#ffb24a">RK</div>Rook <span style="margin-left:auto;color:var(--g-muted);font-size:.8em">ready</span></div>
+          <div class="slot empty">+ Invite (bot fills if empty)</div>
+          <div class="mode" id="modes">
+            <button aria-pressed="true">3v3 vs bots<small>offline · free</small></button>
+            <button aria-pressed="false">Practice<small>range</small></button>
+            <button aria-pressed="false">With friends<small>party code · M5</small></button>
+            <button aria-pressed="false">Leaderboard<small>profiles · M6</small></button>
+          </div>
+          <button class="g-btn pri" style="width:100%;margin-top:.8em" data-go="select">Start ▸</button>
+        </div>
+        <div class="news g-panel">
+          <div class="img"></div>
+          <h4>PATCH 0.4</h4>
+          <div style="font-size:.9em">New map <b>Saltworks</b>. Longbow scope sway reduced. Bots now rotate on sound.</div>
+        </div>
+      </div>
+
+      <!-- 2 CHARACTER SELECT -->
+      <div class="scr" id="scr-select">
+        <svg class="bgsvg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <defs><radialGradient id="csBg" cx=".45" cy=".45" r=".7"><stop offset="0" id="csGlow" stop-color="#1e3a33"/><stop offset="1" stop-color="#090c11"/></radialGradient></defs>
+          <rect width="1600" height="900" fill="url(#csBg)"/>
+          <g opacity=".07" stroke="#fff"><path d="M0 700 L1600 520 M0 760 L1600 600 M0 820 L1600 680"/></g>
+        </svg>
+        <div class="cs-top"><div class="t">CHOOSE YOUR CHARACTER</div><div class="clock" id="csClock">0:28</div></div>
+        <div class="team-strip" id="teamStrip"></div>
+        <svg class="cs-hero" id="csHero" viewBox="0 0 400 520" aria-hidden="true"></svg>
+        <div class="cs-info">
+          <div class="role" id="csRole">ENTRY</div>
+          <h3 id="csName">KESTREL</h3>
+          <p id="csBlurb"></p>
+          <div id="csAbs"></div>
+          <button class="g-btn pri" style="margin-top:.8em" data-go="buy">Lock in</button>
+        </div>
+        <div class="roster" id="roster"></div>
+      </div>
+
+      <!-- 3 BUY -->
+      <div class="scr" id="scr-buy" style="background:radial-gradient(ellipse at 30% 20%,#1a2430,#080a0e 70%)">
+        <div class="buy-head">
+          <div><div style="font-size:.75em;letter-spacing:.3em;color:var(--g-muted)">ROUND 6 · BUY PHASE · 0:<span id="buyClock">15</span></div><h3>ARMORY</h3></div>
+          <div class="funds"><small>FUNDS</small><span id="funds">3,900</span></div>
+        </div>
+        <div class="buy-grid" id="buyGrid"></div>
+        <div class="buy-side">
+          <div class="g-panel">
+            <h5>ARMOR</h5>
+            <div class="row2" id="armorRow"></div>
+          </div>
+          <div class="g-panel">
+            <h5>ABILITIES · <span id="buyChar">KESTREL</span></h5>
+            <div id="abBuy"></div>
+          </div>
+          <div class="g-panel loadout" id="loadout"></div>
+          <button class="g-btn pri" data-go="hud">Ready ▸</button>
+        </div>
+      </div>
+
+      <!-- 4 HUD -->
+      <div class="scr" id="scr-hud">
+        <svg class="bgsvg" id="hudScene" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-label="In-match scene: click to shoot, click the highlighted enemy to hit them">
+          <defs>
+            <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fb2cf"/><stop offset="1" stop-color="#f1dcb4"/></linearGradient>
+            <linearGradient id="door" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9c2"/><stop offset="1" stop-color="#f3c98b"/></linearGradient>
+          </defs>
+          <rect width="1600" height="900" fill="url(#sky)"/>
+          <polygon points="520,170 600,90 700,130 820,60 940,120 1060,80 1130,170" fill="#b08d74"/>
+          <polygon points="470,170 1130,170 1130,640 470,640" fill="#9a7d66"/>
+          <polygon points="470,170 1130,170 1130,215 470,215" fill="#b39278"/>
+          <rect x="720" y="330" width="160" height="310" fill="url(#door)"/>
+          <polygon points="720,330 880,330 868,342 732,342" fill="#7b6250"/>
+          <text x="545" y="500" font-size="170" font-weight="900" fill="#e8bd5c" opacity=".85" font-family="ui-sans-serif,system-ui">B</text>
+          <polygon points="0,0 470,170 470,640 0,900" fill="#6e5948"/>
+          <polygon points="0,0 470,170 470,250 0,150" fill="#836a56"/>
+          <polygon points="1600,0 1130,170 1130,640 1600,900" fill="#584739"/>
+          <polygon points="1600,0 1130,170 1130,250 1600,150" fill="#6a5545"/>
+          <polygon points="0,900 470,640 1130,640 1600,900" fill="#b89f82"/>
+          <g stroke="#a48b70" stroke-width="2" opacity=".7"><line x1="800" y1="640" x2="800" y2="900"/><line x1="640" y1="640" x2="420" y2="900"/><line x1="960" y1="640" x2="1180" y2="900"/><line x1="320" y1="740" x2="1280" y2="740"/></g>
+          <!-- enemy in doorway -->
+          <g id="enemy">
+            <g class="hl" fill="#353a45">
+              <circle id="eHead" cx="800" cy="468" r="19"/>
+              <polygon points="776,490 824,490 834,580 766,580"/>
+              <polygon points="768,580 796,580 792,640 772,640"/><polygon points="804,580 832,580 828,640 808,640"/>
+              <polygon points="824,505 870,520 868,532 822,522"/>
+            </g>
+          </g>
+          <!-- crates -->
+          <polygon points="330,560 500,560 500,720 330,720" fill="#a86f3c"/>
+          <polygon points="330,560 362,532 532,532 500,560" fill="#c98a50"/>
+          <polygon points="500,560 532,532 532,690 500,720" fill="#7d5130"/>
+          <polygon points="1060,610 1300,610 1300,830 1060,830" fill="#9c6636"/>
+          <polygon points="1060,610 1100,575 1340,575 1300,610" fill="#c08249"/>
+          <polygon points="1300,610 1340,575 1340,790 1300,830" fill="#714a2b"/>
+          <!-- viewmodel -->
+          <g id="vm">
+            <polygon points="1010,770 1235,700 1258,742 1042,812" fill="#2b3038"/>
+            <polygon points="1140,720 1440,640 1600,690 1600,900 1250,900 1170,820" fill="#3a404a"/>
+            <polygon points="1240,690 1440,640 1470,660 1260,716" fill="#4c535f"/>
+            <polygon points="1300,700 1360,684 1366,700 1306,716" fill="#3be0aa"/>
+            <polygon points="1290,820 1400,780 1470,900 1280,900" fill="#c48d6b"/>
+            <polygon id="flash" points="1020,780 960,740 1000,770 930,790 1000,795 960,840 1030,800" fill="#ffe7a3"/>
+          </g>
+        </svg>
+        <div class="xh" id="xh"><i class="d"></i><i class="l"></i><i class="r"></i><i class="u"></i><i class="b"></i></div>
+        <div class="minimap g-panel" aria-label="Minimap">
+          <svg viewBox="0 0 100 100" aria-hidden="true">
+            <g fill="rgba(255,255,255,.12)" stroke="rgba(255,255,255,.25)" stroke-width=".6">
+              <rect x="8" y="10" width="30" height="24"/><rect x="62" y="12" width="30" height="26"/><rect x="38" y="40" width="24" height="18"/>
+              <rect x="10" y="62" width="22" height="28"/><rect x="58" y="64" width="34" height="26"/><rect x="18" y="34" width="8" height="28"/><rect x="72" y="38" width="8" height="26"/>
+            </g>
+            <text x="18" y="25" font-size="8" fill="#e8bd5c" font-weight="900">A</text><text x="73" y="28" font-size="8" fill="#e8bd5c" font-weight="900">B</text>
+            <circle cx="70" cy="74" r="2.2" fill="#ffb24a"/><circle cx="64" cy="80" r="2.2" fill="#ffb24a"/><circle cx="48" cy="50" r="2.2" fill="#ffb24a"/>
+            <polygon points="76,46 73,53 79,53" fill="#3be0aa"/>
+            <circle id="mmEnemy" cx="77" cy="24" r="2.2" fill="#ff3b6b"/>
+          </svg>
+        </div>
+        <div class="hud-top">
+          <div class="hud-team" id="hudAtk"></div>
+          <div class="hud-score"><span class="s a" id="scA">3</span><div class="timer" id="timer">1:10</div><span class="s d" id="scD">2</span></div>
+          <div class="mclock" id="mclock">MATCH 06:12</div>
+          <div class="hud-team" id="hudDef"></div>
+        </div>
+        <div class="banner" id="banner"></div>
+        <div class="killfeed" id="killfeed"></div>
+        <div class="plantbar" id="plantbar"><div class="t">PLANTING CHARGE</div><div class="bar"><i id="plantFill"></i></div></div>
+        <div class="hl-pick" id="hlPick">Enemy highlight
+          <button style="background:#ff3b6b" aria-pressed="true" aria-label="Red highlight" data-c="#ff3b6b"></button>
+          <button style="background:#ffe14a" aria-pressed="false" aria-label="Yellow highlight" data-c="#ffe14a"></button>
+          <button style="background:#b46bff" aria-pressed="false" aria-label="Purple highlight" data-c="#b46bff"></button>
+        </div>
+        <div class="hud-bl">
+          <div class="vital" id="hp">100<small>HEALTH</small></div>
+          <div class="vital arm" id="arm">50<small>ARMOR</small></div>
+        </div>
+        <div class="abar" id="abar"></div>
+        <div class="hud-actions">
+          <button class="g-btn" id="plantBtn">Plant Charge <span style="opacity:.6">[F]</span></button>
+          <button class="g-btn" data-go="board">Scoreboard <span style="opacity:.6">[Tab]</span></button>
+        </div>
+        <div class="hud-br">
+          <div class="ammo"><span id="mag">25</span><small> / <span id="res">75</span></small></div>
+          <div class="gunname" id="gunName">LANCER</div>
+        </div>
+        <div class="hint" id="hint">Click to shoot · aim for the head · R reload · F plant</div>
+      </div>
+
+      <!-- 5 SCOREBOARD -->
+      <div class="scr" id="scr-board" style="background:#0a0d12">
+        <div class="sb g-panel">
+          <h3><span>KILN · 3V3 · ROUND <span id="sbRound">6</span></span><span><span style="color:var(--g-atk)" id="sbA">3</span> : <span style="color:var(--g-def)" id="sbD">2</span></span></h3>
+          <table id="sbTable"></table>
+          <div style="margin-top:1em;display:flex;gap:.5em"><button class="g-btn" data-go="hud">Back to match</button><button class="g-btn pri" data-go="end">Skip to end ▸</button></div>
+        </div>
+      </div>
+
+      <!-- 6 END -->
+      <div class="scr" id="scr-end" style="background:radial-gradient(ellipse at 50% 40%,#16352c,#07090c 70%)">
+        <div class="end">
+          <div style="letter-spacing:.4em;color:var(--g-muted);font-size:.85em">KILN · 3V3 · 12:41</div>
+          <div class="res">VICTORY</div>
+          <div class="sc"><span style="color:var(--g-atk)">5</span> – <span style="color:var(--g-def)">3</span></div>
+          <div class="stats">
+            <div class="stat g-panel"><b>11 / 6 / 3</b><span>K / D / A</span></div>
+            <div class="stat g-panel"><b>27%</b><span>HEADSHOT</span></div>
+            <div class="stat g-panel"><b>241</b><span>COMBAT SCORE</span></div>
+            <div class="stat g-panel"><b>MVP</b><span>TEAM</span></div>
+          </div>
+          <div class="rank"><div style="display:flex;justify-content:space-between;font-size:.9em"><b>Cobalt II</b><span style="color:var(--g-acc)">+18 rating</span></div><div class="bar"><i></i></div></div>
+          <div style="display:flex;gap:.5em;margin-top:1.2em"><button class="g-btn" data-go="board">Scoreboard</button><button class="g-btn pri" data-go="menu">Play again</button></div>
+        </div>
+      </div>
+
+    </div>
+    </div>
+    <p class="demo-caption">This is a working mock of the planned UI, drawn in HTML and SVG. In the match screen you can click to fire, hit the enemy in the doorway (headshots kill), press <kbd>R</kbd> to reload and <kbd>F</kbd> to plant, and the round timer runs. The real game uses the same layout, rendered with Three.js and detailed animated heroes.</p>
+  </div>
+</section>
+
+<!-- ======================= OVERVIEW ======================= -->
+<section class="block" id="overview">
+  <div class="wrap">
+    <div class="eyebrow">Overview</div>
+    <h2>The game in one page</h2>
+    <p class="lead">It's three against three, mostly you and your friends, with bots filling any empty slot. Attackers carry the Charge and try to plant it on site A or B. Defenders hold the sites and defuse it. Each round you get one life, and the whole match is over in 15 minutes or less.</p>
+
+    <div class="grid g3">
+      <div class="card"><h3>Core loop</h3><ul class="clean"><li><b>Buy</b> guns, armor and abilities with funds (15 s)</li><li><b>Execute</b> a plan: take space, use utility, trade kills (70 s)</li><li><b>Plant / retake</b>: the Charge fuses in 30 s, and the defuse takes 6 s (half-way checkpoint at 3 s)</li><li><b>Earn</b> funds and ultimate points, then go again</li></ul></div>
+      <div class="card"><h3>Match rules</h3><ul class="clean"><li><b>3v3</b>, with bots filling empty slots</li><li>First to <b>5</b> rounds wins</li><li>Sides swap after round <b>4</b></li><li><b>15:00 hard match clock</b>: when it runs out, most rounds wins, and an equal score is a <b>draw</b></li><li>A typical match takes 9–13 minutes</li></ul></div>
+      <div class="card"><h3>Pillars</h3><ul class="clean"><li><b>Precision first</b>: learnable recoil, so moving costs accuracy</li><li><b>Abilities set up fights</b>, but guns win them</li><li><b>Looks smooth</b>: detailed animated characters and physically based lighting</li><li><b>Open a link and play</b>: nothing to install</li></ul></div>
+    </div>
+
+    <h3 style="margin:28px 0 10px">Economy <span class="tag acc">game/config/economy.ts</span></h3>
+    <div class="tbl"><table>
+      <thead><tr><th>Event</th><th>Funds</th><th>Notes</th></tr></thead>
+      <tbody>
+        <tr><td>Pistol round start</td><td>800</td><td>Rounds 1 and 5 (after the swap)</td></tr>
+        <tr><td>Round win</td><td>+2,800</td><td>Whole team</td></tr>
+        <tr><td>Round loss</td><td>+1,700 / +2,200 / +2,700</td><td>Loss streak 1 / 2 / 3+, resets on a win</td></tr>
+        <tr><td>Kill</td><td>+250</td><td>Per kill</td></tr>
+        <tr><td>Charge planted / defused</td><td>+300</td><td>Each attacker for a plant, each defender for a defuse</td></tr>
+        <tr><td>Cap</td><td>9,500</td><td>Money above the cap is lost</td></tr>
+      </tbody></table></div>
+
+    <h3 style="margin:28px 0 10px">Roster: 6 original characters, 4 roles</h3>
+    <div class="grid g3" id="rosterCards"></div>
+
+    <h3 style="margin:28px 0 10px">Arsenal <span class="tag acc">game/data/weapons.ts</span></h3>
+    <div class="tbl"><table id="arsenalTable"></table></div>
+    <p class="muted" style="margin-top:8px;font-size:.88rem">Damage is listed as head / body / leg at close range. Every gun has a fixed recoil pattern for its first 10 bullets, then random spread. All numbers are starting values to tune in playtests.</p>
+
+    <h3 style="margin:28px 0 10px">Maps (sized for 3v3)</h3>
+    <div class="grid g3">
+      <div class="card"><h3>Kiln <span class="tag">M2</span></h3><p class="muted">A brickworks courtyard with two sites, a short mid and one kiln tunnel for rotating.</p></div>
+      <div class="card"><h3>Driftyard <span class="tag">M4</span></h3><p class="muted">A container port. Stacked boxes create vertical angles, and a crane gantry sits over B.</p></div>
+      <div class="card"><h3>Saltworks <span class="tag">M4</span></h3><p class="muted">Salt flats and refinery halls. Long sightlines outside, tight rooms inside.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= CHARACTERS & ASSETS ======================= -->
+<section class="block" id="assets">
+  <div class="wrap">
+    <div class="eyebrow">Characters and assets</div>
+    <h2>Detailed, animated characters in the browser</h2>
+    <p class="lead">Heroes are real 3D models: about 20–30k triangles each, smooth shading, physically based materials and a full skeletal animation set. The first versions come from Mixamo, or from Quaternius if you'd rather not sign in. Unique hero models can be swapped in later without code changes.</p>
+
+    <div class="card diag-card">
+      <svg class="diag" viewBox="0 0 1000 170" role="img" aria-label="Asset pipeline: Mixamo or Quaternius files go into assets-src, a Blender script converts them to GLB, gltf-transform compresses them, they are uploaded to Cloudflare R2, and the game loads them with GLTFLoader">
+        <defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker></defs>
+        <rect class="box atk" x="10" y="45" width="160" height="80" rx="8"/><text x="26" y="72">Mixamo / Quaternius</text><text class="sm" x="26" y="92">model.fbx per hero</text><text class="sm" x="26" y="108">shared animations</text>
+        <rect class="box" x="210" y="45" width="160" height="80" rx="8"/><text x="226" y="72">assets-src/</text><text class="sm" x="226" y="92">gitignored, never</text><text class="sm" x="226" y="108">published raw</text>
+        <rect class="box" x="410" y="45" width="160" height="80" rx="8"/><text x="426" y="72">Blender (headless)</text><text class="sm" x="426" y="92">merge rig + animations</text><text class="sm" x="426" y="108">→ hero.glb, arms.glb</text>
+        <rect class="box" x="610" y="45" width="160" height="80" rx="8"/><text x="626" y="72">gltf-transform</text><text class="sm" x="626" y="92">meshopt, WebP, LOD</text><text class="sm" x="626" y="108">5–10× smaller</text>
+        <rect class="box acc" x="810" y="45" width="180" height="80" rx="8"/><text x="826" y="72">Cloudflare R2</text><text class="sm" x="826" y="92">free downloads</text><text class="sm" x="826" y="108">→ GLTFLoader in game</text>
+        <path class="ln" d="M170 85 H206" marker-end="url(#ar3)"/><path class="ln" d="M370 85 H406" marker-end="url(#ar3)"/><path class="ln" d="M570 85 H606" marker-end="url(#ar3)"/><path class="ln" d="M770 85 H806" marker-end="url(#ar3)"/>
+        <text class="sm" x="10" y="155">you provide the files (or I download Quaternius)</text><text class="sm" x="610" y="155">automated: tools/convert + tools/optimize</text>
+      </svg>
+    </div>
+
+    <div class="grid g2" style="margin-top:14px">
+      <div class="card">
+        <h3>Route A: Mixamo <span class="tag">free Adobe ID (Google or Apple sign-in works)</span></h3>
+        <div class="steps">
+          <div>Open <b>mixamo.com</b> and sign in.</div>
+          <div><b>Characters</b> tab: pick <b>6 characters</b> with distinct silhouettes. Each becomes one of our heroes through a recolour, attachments and a name.</div>
+          <div>For each character: <b>Download → FBX Binary, With Skin, T-pose</b>. Save it as <code>assets-src/characters/&lt;hero&gt;/model.fbx</code>.</div>
+          <div>With any one character selected, open the <b>Animations</b> tab and download each animation once: <b>FBX Binary, Without Skin, 30 FPS</b>, with <b>In Place</b> ticked for movement. Save them to <code>assets-src/animations/</code>.</div>
+          <div>Tell me when they're in. The conversion, compression and in-game setup are automatic.</div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Animation list</h3>
+        <div class="tbl" style="border:0"><table>
+          <tr><td>Idle</td><td><code>Rifle Idle</code>, <code>Rifle Aiming Idle</code>, <code>Pistol Idle</code></td></tr>
+          <tr><td>Move</td><td><code>Rifle Walk</code> (forward, back, strafe left, strafe right), <code>Rifle Run</code></td></tr>
+          <tr><td>Crouch / jump</td><td><code>Rifle Crouch Idle</code>, <code>Rifle Crouch Walk</code>, <code>Rifle Jump</code></td></tr>
+          <tr><td>Combat</td><td><code>Firing Rifle</code>, <code>Rifle Reload</code>, <code>Hit Reaction</code>, <code>Rifle Death</code>, <code>Throw</code></td></tr>
+        </table></div>
+        <p class="muted" style="font-size:.88rem;margin-top:8px">If an exact name isn't there, the closest match works. Total size is about 100–200 MB.</p>
+        <h3 style="margin-top:14px">Route B: no account <span class="tag">CC0</span></h3>
+        <p class="muted">The Quaternius animated character packs are free, need no account and can be used for anything. They look more stylised than Mixamo but are still smooth. I can download them myself.</p>
+      </div>
+    </div>
+
+    <div class="grid g2" style="margin-top:14px">
+      <div class="card">
+        <h3>Budgets <span class="tag acc">checked by tools/optimize</span></h3>
+        <div class="tbl" style="border:0"><table>
+          <tr><td>Hero body</td><td>20–30k triangles, 2K WebP textures, ≤ 6 MB with animations</td></tr>
+          <tr><td>First-person arms + gun</td><td>≤ 15k triangles, ≤ 3 MB</td></tr>
+          <tr><td>Distance model (LOD)</td><td>~5k triangles, used past 25 m</td></tr>
+          <tr><td>Map</td><td>150–300k triangles, baked lighting, ≤ 25 MB</td></tr>
+          <tr><td>Before the menu works</td><td>≤ 15 MB. Everything else streams in and is cached</td></tr>
+        </table></div>
+      </div>
+      <div class="card">
+        <h3>What makes it look smooth</h3>
+        <ul class="clean">
+          <li><b>Animation blending</b> (walk ↔ run ↔ crouch), and aim offsets so the upper body follows where the player looks</li>
+          <li><b>Physically based materials</b>, an environment map for reflections, and <b>baked lighting</b> on maps</li>
+          <li><b>Post-processing:</b> light bloom, ambient occlusion and anti-aliasing, all in low/medium/high presets</li>
+          <li><b>Hero identity:</b> a material tint, an accent colour, small attachments and original ability effects drawn in code</li>
+          <li><b>Licence:</b> Mixamo files may be used in a game but not redistributed as files, so only the optimised in-game files are published, and every source is listed in <code>CREDITS.md</code></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= REQUIREMENTS ======================= -->
+<section class="block" id="requirements">
+  <div class="wrap">
+    <div class="eyebrow">Requirements</div>
+    <h2>Functional and non-functional</h2>
+    <p class="lead">Each requirement shows the milestone where it first ships. The non-functional targets are numbers that the automated checks in <a href="#roadmap">each milestone</a> test.</p>
+    <div class="grid g2">
+      <div class="card">
+        <h3>Functional</h3>
+        <div class="req">
+          <b>FR1</b><div><b>Movement and camera.</b> Walk, run, crouch and jump. Moving costs accuracy, and counter-strafing restores it. Footstep audio, mouse capture, sensitivity and FOV. <span class="tag">M1</span></div>
+          <b>FR2</b><div><b>Gunplay.</b> Hitscan with head, body and leg multipliers and falloff with range. Recoil patterns, spread, reload and swap. 4 guns in M1, 12 by M4. <span class="tag">M1–M4</span></div>
+          <b>FR3</b><div><b>Economy and buy phase.</b> Buy guns, armor and abilities, with a bonus that grows on a losing streak. <span class="tag">M2</span></div>
+          <b>FR4</b><div><b>Rounds.</b> Round flow plus the <b>15:00 match clock</b>, first to 5, the side swap, the draw rule, and plant/defuse. <span class="tag">M2</span></div>
+          <b>FR5</b><div><b>Characters.</b> 6 heroes with 4 abilities each, and character select with no duplicates on a team. <span class="tag">M3</span></div>
+          <b>FR6</b><div><b>Bots.</b> They patrol, pick a site, plant, hold, retake, buy and use abilities. 3 difficulties. They fill empty 3v3 slots. <span class="tag">M2–M3</span></div>
+          <b>FR7</b><div><b>Maps.</b> 3 maps built from text layout files, plus a practice range. <span class="tag">M2–M4</span></div>
+          <b>FR8</b><div><b>Modes.</b> Vs bots (offline), practice and custom, then online with friends using a party code. <span class="tag">M2 / M5</span></div>
+          <b>FR9</b><div><b>UI.</b> HUD, minimap, killfeed, scoreboard, buy menu, match summary, settings and a crosshair editor. <span class="tag">M2–M4</span></div>
+          <b>FR10</b><div><b>Online.</b> Lobby code, a 3v3 match run by a Durable Object, reconnect, and a bot takes over for AFK players. <span class="tag">M5</span></div>
+          <b>FR11</b><div><b>Profiles.</b> Match history, leaderboard and a simple rating, stored in D1. <span class="tag">M6</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Non-functional</h3>
+        <div class="req">
+          <b>NFR1</b><div><b>Frame rate.</b> 60 fps on an M1 or mid-range laptop and 120 fps on an M2, at 1080p with medium settings. No memory allocations per frame in hot paths.</div>
+          <b>NFR2</b><div><b>Load.</b> ≤ 15 MB before the menu works. Heroes and maps stream in afterwards and are cached.</div>
+          <b>NFR3</b><div><b>Visuals.</b> Animated heroes of 20–30k triangles, physically based materials, baked lighting, bloom and ambient occlusion. Low/medium/high presets.</div>
+          <b>NFR4</b><div><b>Netcode.</b> Players send input 20 times a second. The server simulates 30 times a second and sends state 20 times a second. Playable at 150 ms and 2% packet loss, with hit checks rewound up to 200 ms.</div>
+          <b>NFR5</b><div><b>Cost.</b> Online play uses ≤ 60% of the Durable Objects free tier, which is about <b>11 matches a day</b> (~5,400 requests each). Offline play costs $0.</div>
+          <b>NFR6</b><div><b>Fairness.</b> The server decides hits, money, rounds and abilities. Every client message is checked and rate-limited.</div>
+          <b>NFR7</b><div><b>Testability.</b> <code>game/</code> is pure TypeScript with unit tests, and a headless bots-vs-bots match runs in Node.</div>
+          <b>NFR8</b><div><b>Match length.</b> ≤ 15:00 is guaranteed by the clock, and a test covers it.</div>
+          <b>NFR9</b><div><b>Browsers.</b> Latest desktop Chrome, Edge, Firefox and Safari, with keyboard and mouse. Phones get a "desktop only" notice.</div>
+          <b>NFR10</b><div><b>Accessibility.</b> Remappable keys, 3 enemy highlight colours, visual cues for key sounds, and a reduced-flash option.</div>
+          <b>NFR11</b><div><b>IP and licences.</b> Original names, abilities and maps. Licences are logged, and raw Mixamo files are never published.</div>
+          <b>NFR12</b><div><b>Observability.</b> A match event log, a debug overlay showing fps, ping, loss and tick, and Worker request counts so cost can be watched.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= ARCHITECTURE ======================= -->
+<section class="block" id="architecture">
+  <div class="wrap">
+    <div class="eyebrow">Architecture</div>
+    <h2>One rules engine in the browser and on the server</h2>
+    <p class="lead">The rules of the game (movement, guns, money, rounds, bots) live in plain TypeScript in <code>game/</code>. The browser runs that code for offline matches and to predict your own movement online. A Cloudflare Durable Object runs the same code as the authority for online matches, so the two never disagree.</p>
+
+    <div class="card diag-card">
+      <svg class="diag" viewBox="0 0 1000 470" role="img" aria-label="Architecture: the browser loads the Next.js app from Vercel and models from R2; for online play it connects to a Cloudflare Worker that routes to Lobby and Match Durable Objects and stores results in D1">
+        <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker>
+        <marker id="arA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/></marker></defs>
+        <rect class="zone" x="10" y="10" width="330" height="450" rx="12"/><text class="h" x="28" y="36">PLAYER'S BROWSER</text>
+        <rect class="box" x="30" y="56" width="290" height="54" rx="8"/><text x="46" y="80">Next.js UI (React)</text><text class="sm" x="46" y="98">menus, select, buy, HUD, scoreboard</text>
+        <rect class="box" x="30" y="128" width="290" height="54" rx="8"/><text x="46" y="152">Renderer (Three.js)</text><text class="sm" x="46" y="170">heroes, map, effects, post-processing</text>
+        <rect class="box def" x="30" y="200" width="290" height="70" rx="8"/><text x="46" y="224">game/ — pure TypeScript</text><text class="sm" x="46" y="242">movement · guns · economy · rounds · bots</text><text class="sm" x="46" y="258">Rapier physics · offline matches · prediction</text>
+        <rect class="box" x="30" y="288" width="290" height="54" rx="8"/><text x="46" y="312">Net client (M5)</text><text class="sm" x="46" y="330">WebSocket, input 20/s, interpolation</text>
+        <text class="sm" x="30" y="380">desktop browser · keyboard + mouse</text>
+
+        <rect class="box acc" x="380" y="56" width="200" height="54" rx="8"/><text x="396" y="80">Vercel</text><text class="sm" x="396" y="98">Next.js app, previews per PR</text>
+        <rect class="box acc" x="380" y="128" width="200" height="54" rx="8"/><text x="396" y="152">Cloudflare R2</text><text class="sm" x="396" y="170">models, textures, audio</text>
+
+        <rect class="zone" x="620" y="10" width="370" height="450" rx="12"/><text class="h" x="638" y="36">CLOUDFLARE · separate account</text>
+        <rect class="box" x="640" y="56" width="330" height="54" rx="8"/><text x="656" y="80">Worker</text><text class="sm" x="656" y="98">routes /api, /lobby/:code, /match/:id</text>
+        <rect class="box" x="640" y="128" width="155" height="70" rx="8"/><text x="654" y="152">Lobby DO</text><text class="sm" x="654" y="170">party code,</text><text class="sm" x="654" y="186">ready-up</text>
+        <rect class="box def" x="815" y="128" width="155" height="70" rx="8"/><text x="829" y="152">Match DO</text><text class="sm" x="829" y="170">one per match,</text><text class="sm" x="829" y="186">runs game/ 30/s</text>
+        <rect class="box" x="640" y="216" width="330" height="54" rx="8"/><text x="656" y="240">D1 (SQLite)</text><text class="sm" x="656" y="258">players, matches, ratings, leaderboard</text>
+        <rect class="box" x="640" y="288" width="330" height="90" rx="8"/><text x="656" y="312">Cost guard</text><text class="sm" x="656" y="332">6 players × 20 msgs/s ÷ 20 = 6 billed req/s</text><text class="sm" x="656" y="350">15 min ≈ 5,400 req per match</text><text class="sm" x="656" y="368">60% of 100k/day ≈ 11 matches</text>
+
+        <path class="ln" d="M380 83 H324" marker-end="url(#ar)"/><path class="ln" d="M380 155 H324" marker-end="url(#ar)"/>
+        <path class="ln acc" d="M320 315 H600 C620 315 620 83 636 83" marker-end="url(#arA)"/><text class="sm" x="400" y="305">online: WebSocket / HTTPS</text>
+        <path class="ln" d="M720 110 V124" marker-end="url(#ar)"/><path class="ln" d="M890 110 V124" marker-end="url(#ar)"/>
+        <path class="ln dash" d="M892 198 V212" marker-end="url(#ar)"/>
+      </svg>
+    </div>
+
+    <div class="grid g2" style="margin-top:14px">
+      <div class="card diag-card">
+        <h3 style="padding:4px 6px">A shot online, from click to confirmed hit</h3>
+        <svg class="diag" viewBox="0 0 520 380" role="img" aria-label="Sequence: the client fires and shows local effects, sends a fire command, the Match Durable Object validates, rewinds hitboxes, raycasts, applies damage, confirms the hit and broadcasts">
+          <text class="h" x="40" y="22">BROWSER</text><text class="h" x="220" y="22">MATCH DO</text><text class="h" x="400" y="22">OTHERS</text>
+          <line class="lane" x1="70" y1="32" x2="70" y2="370"/><line class="lane" x1="260" y1="32" x2="260" y2="370"/><line class="lane" x1="430" y1="32" x2="430" y2="370"/>
+          <rect class="box acc" x="10" y="44" width="120" height="44" rx="6"/><text class="sm" x="20" y="62">click: muzzle flash,</text><text class="sm" x="20" y="78">recoil, tracer (local)</text>
+          <path class="ln acc" d="M70 104 H256" marker-end="url(#arA)"/><text class="sm" x="84" y="98">input batch {tick, fire, aim}</text>
+          <rect class="box" x="190" y="116" width="150" height="44" rx="6"/><text class="sm" x="200" y="134">validate: alive, ammo,</text><text class="sm" x="200" y="150">fire rate, aim change</text>
+          <rect class="box" x="190" y="170" width="150" height="44" rx="6"/><text class="sm" x="200" y="188">rewind hitboxes to</text><text class="sm" x="200" y="204">the client's tick</text>
+          <rect class="box def" x="190" y="224" width="150" height="44" rx="6"/><text class="sm" x="200" y="242">raycast → damage</text><text class="sm" x="200" y="258">(game/ rules)</text>
+          <path class="ln dash" d="M260 290 H74" marker-end="url(#ar)"/><text class="sm" x="96" y="284">hit confirm {dmg, head}</text>
+          <path class="ln dash" d="M260 320 H426" marker-end="url(#ar)"/><text class="sm" x="276" y="314">snapshot + killfeed</text>
+          <text class="sm" x="10" y="352">server → players messages are not billed</text>
+        </svg>
+      </div>
+      <div class="card diag-card">
+        <h3 style="padding:4px 6px">Round and match flow</h3>
+        <svg class="diag" viewBox="0 0 520 380" role="img" aria-label="Round flow: Buy to Combat; Combat to Planted on plant; Combat or Planted to RoundEnd; RoundEnd to next Buy, side swap after round 4, or match end at 5 wins or when the 15 minute clock runs out">
+          <rect class="box acc" x="20" y="40" width="120" height="50" rx="25"/><text x="52" y="70">Buy · 15s</text>
+          <rect class="box" x="200" y="40" width="130" height="50" rx="25"/><text x="226" y="70">Combat · 70s</text>
+          <rect class="box atk" x="380" y="40" width="125" height="50" rx="25"/><text x="398" y="70">Planted · 30s</text>
+          <rect class="box" x="200" y="170" width="130" height="50" rx="25"/><text x="218" y="200">RoundEnd · 5s</text>
+          <rect class="box def" x="20" y="290" width="140" height="50" rx="25"/><text x="36" y="320">Swap after rd 4</text>
+          <rect class="box acc" x="340" y="290" width="165" height="50" rx="25"/><text x="356" y="320">Match end: 5 wins</text>
+          <path class="ln" d="M140 65 H196" marker-end="url(#ar)"/>
+          <path class="ln" d="M330 65 H376" marker-end="url(#ar)"/><text class="sm" x="336" y="56">plant</text>
+          <path class="ln" d="M265 90 V166" marker-end="url(#ar)"/><text class="sm" x="272" y="134">elim · time</text>
+          <path class="ln" d="M440 90 C440 150 380 195 334 195" marker-end="url(#ar)"/><text class="sm" x="452" y="122">defuse /</text><text class="sm" x="452" y="136">detonate</text>
+          <path class="ln" d="M200 195 C110 195 80 150 80 94" marker-end="url(#ar)"/><text class="sm" x="14" y="200">next round</text>
+          <path class="ln" d="M230 220 C200 260 160 280 140 288" marker-end="url(#ar)"/>
+          <path class="ln" d="M300 220 C330 260 360 280 392 288" marker-end="url(#ar)"/>
+          <path class="ln dash" d="M90 290 V94" marker-end="url(#ar)"/>
+          <text class="sm" x="150" y="372">15:00 clock out → most rounds wins · tie = draw</text>
+        </svg>
+      </div>
+    </div>
+
+    <div class="grid g2" style="margin-top:14px">
+      <div class="card">
+        <h3>Key decisions</h3>
+        <ul class="clean">
+          <li><b>Shared <code>game/</code> package.</b> The same TypeScript runs offline matches in the browser and online matches in the Match Durable Object.</li>
+          <li><b>Online for free.</b> One Durable Object per live match holds 6 WebSockets. Only messages from players are billed, at 1 request per 20 messages, so they're bundled and sent 20 times a second.</li>
+          <li><b>React only draws the UI.</b> The game loop and Three.js run outside React. The HUD reads a small store about 10 times a second.</li>
+          <li><b>3D files on R2, not Vercel.</b> R2 downloads are free, which keeps Vercel's 100 GB a month for the app.</li>
+          <li><b>A separate Cloudflare account,</b> so the game can't use up the quota of your existing Workers and Durable Objects.</li>
+          <li><b>Maps from text.</b> A layout file becomes walls, cover, sites, spawns and bot waypoints, so maps can be reviewed in git diffs.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Tech stack</h3>
+        <div class="tbl" style="border:0"><table>
+          <tr><td>App</td><td>Next.js (App Router) + TypeScript, on Vercel</td></tr>
+          <tr><td>3D</td><td>Three.js: GLTFLoader + meshopt decoder, skinned animation, post-processing</td></tr>
+          <tr><td>Physics</td><td>Rapier (<code>@dimforge/rapier3d-compat</code>), in the browser and in the Worker</td></tr>
+          <tr><td>Online</td><td>Cloudflare Worker + Durable Objects (WebSockets)</td></tr>
+          <tr><td>Database</td><td>Cloudflare D1 (SQLite)</td></tr>
+          <tr><td>Assets</td><td>Cloudflare R2. Pipeline: Blender (headless) + gltf-transform</td></tr>
+          <tr><td>State</td><td>Zustand store between the game and the React HUD</td></tr>
+          <tr><td>Tests</td><td>Vitest (rules), headless match in Node, Playwright (browser)</td></tr>
+          <tr><td>CI</td><td>GitHub Actions → Vercel and <code>wrangler deploy</code></td></tr>
+        </table></div>
+      </div>
+    </div>
+
+    <h3 style="margin:24px 0 10px">Project layout</h3>
+<pre>breachline/                 one repo · pnpm workspaces
+├─ web/                     Next.js → Vercel
+│  ├─ app/                  page.tsx (menu) · play/page.tsx (game, browser only)
+│  ├─ components/           hud/ buy/ select/ scoreboard/ settings/
+│  └─ render/               Three.js scene, hero + arms loaders, effects, audio
+├─ game/                    pure TypeScript, shared with the worker
+│  ├─ sim/                  fixed-step loop, movement, physics (Rapier)
+│  ├─ rules/                rounds + 15:00 clock, economy, damage, recoil, Charge
+│  ├─ heroes/ weapons/      data + ability effects
+│  ├─ bots/                 brain, aim, team tactics
+│  └─ maps/                 layouts/*.txt → map data
+├─ worker/                  Cloudflare Worker, Lobby + Match Durable Objects, D1 migrations
+├─ assets-src/              raw Mixamo / Quaternius files (gitignored)
+├─ tools/                   convert (Blender CLI) · optimize (gltf-transform) · upload (R2)
+├─ PLAN.md
+└─ CREDITS.md</pre>
+  </div>
+</section>
+
+<!-- ======================= ROADMAP ======================= -->
+<section class="block" id="roadmap">
+  <div class="wrap">
+    <div class="eyebrow">Roadmap</div>
+    <h2>Seven milestones, each one playable from a link</h2>
+    <p class="lead">Every milestone ends deployed on Vercel. You open the link, play, and send notes, and the numbers get tuned before the next milestone starts.</p>
+    <div class="milestones">
+      <div class="card ms"><div class="n">M0</div><h3>Scaffold</h3><p class="muted">The repo, the Next.js app, Three.js and Rapier running, the game loop, CI and the first Vercel deploy.</p><p><span class="tag atk">you: Vercel + GitHub login</span></p></div>
+      <div class="card ms"><div class="n">M1</div><h3>Gunfeel</h3><p class="muted">Movement, 4 guns, recoil and spread, crosshair and the practice range. The first hero goes through the asset pipeline and stands in as a target.</p><p><span class="tag">FR1/2</span><span class="tag atk">you: character files</span></p></div>
+      <div class="card ms"><div class="n">M2</div><h3>3v3 vs bots</h3><p class="muted">Kiln, the buy menu and economy, rounds and the 15:00 clock, plant/defuse, HUD and scoreboard, and bots.</p><p><span class="tag">FR3/4/6</span><span class="tag">NFR8</span></p></div>
+      <div class="card ms"><div class="n">M3</div><h3>Heroes</h3><p class="muted">All 6 heroes animated, abilities with original effects, character select, and bots using abilities.</p><p><span class="tag">FR5</span></p></div>
+      <div class="card ms"><div class="n">M4</div><h3>Content and polish</h3><p class="muted">Driftyard and Saltworks, 12 guns, settings, crosshair editor, accessibility, audio and graphics presets.</p><p><span class="tag">FR7/8/9</span><span class="tag">NFR3/10</span></p></div>
+      <div class="card ms"><div class="n">M5</div><h3>Online with friends</h3><p class="muted">The Worker plus Lobby and Match Durable Objects, party codes, prediction and lag compensation, and reconnect.</p><p><span class="tag">FR10</span><span class="tag">NFR4/5/6</span><span class="tag atk">you: new CF account</span></p></div>
+      <div class="card ms"><div class="n">M6</div><h3>Profiles</h3><p class="muted">D1 profiles (an anonymous token, with an optional email link), match history, a leaderboard and a rating.</p><p><span class="tag">FR11</span></p></div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h3>How each milestone is verified</h3>
+      <ul class="clean">
+        <li><b>Unit tests (Vitest)</b> on <code>game/</code>: payouts and the cap, damage and falloff, recoil identical across runs, every round transition, the draw rule, and the 15:00 clock ending a match mid-round.</li>
+        <li><b>Headless match:</b> a 3v3 bots-vs-bots match at 50× speed in Node, run in CI. It must end by 15:00 game time with a valid result and no exceptions.</li>
+        <li><b>Playwright</b> against the Vercel preview: the page loads, the mouse can be captured, the game renders, and screenshots are taken. Frame time is checked against NFR1.</li>
+        <li><b>Asset check:</b> fails if a hero is over 6 MB or the download before the menu is over 15 MB.</li>
+        <li><b>Online (M5):</b> 6 scripted clients play a 15-minute match against <code>wrangler dev</code>. Received messages ÷ 20 must be ≤ 5,400, and a hit must register at 150 ms of simulated lag.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= DEPLOYMENT ======================= -->
+<section class="block" id="deployment">
+  <div class="wrap">
+    <div class="eyebrow">Deployment</div>
+    <h2>Push to git, and it's live</h2>
+    <p class="lead">Every push runs the checks. Vercel builds the web app: a preview link for each pull request, and production on <code>main</code>. The Worker deploys with <code>wrangler</code> to a separate Cloudflare account, and 3D files are uploaded to R2 by the asset tools.</p>
+
+    <div class="card diag-card">
+      <svg class="diag" viewBox="0 0 1000 300" role="img" aria-label="Pipeline: git push runs GitHub Actions checks; web deploys to Vercel; worker deploys with wrangler to Cloudflare with D1 migrations; assets upload to R2; players open the Vercel URL">
+        <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker></defs>
+        <rect class="box acc" x="10" y="120" width="120" height="60" rx="8"/><text x="26" y="146">git push</text><text class="sm" x="26" y="164">PR or main</text>
+        <rect class="zone" x="160" y="20" width="400" height="260" rx="12"/><text class="h" x="176" y="44">GITHUB ACTIONS</text>
+        <rect class="box" x="180" y="120" width="140" height="60" rx="8"/><text x="196" y="146">checks</text><text class="sm" x="196" y="164">types, tests, headless</text>
+        <rect class="box" x="360" y="60" width="180" height="50" rx="8"/><text x="376" y="82">web/</text><text class="sm" x="376" y="98">Vercel Git integration</text>
+        <rect class="box" x="360" y="125" width="180" height="50" rx="8"/><text x="376" y="147">worker/</text><text class="sm" x="376" y="163">wrangler deploy + D1 migrate</text>
+        <rect class="box" x="360" y="190" width="180" height="50" rx="8"/><text x="376" y="212">assets</text><text class="sm" x="376" y="228">tools/upload → R2 (on change)</text>
+        <rect class="box acc" x="600" y="50" width="170" height="60" rx="8"/><text x="616" y="76">Vercel</text><text class="sm" x="616" y="94">preview per PR · prod</text>
+        <rect class="box def" x="600" y="120" width="170" height="60" rx="8"/><text x="616" y="146">CF Workers + DO + D1</text><text class="sm" x="616" y="164">game account</text>
+        <rect class="box def" x="600" y="190" width="170" height="60" rx="8"/><text x="616" y="216">CF R2</text><text class="sm" x="616" y="234">assets.yourdomain</text>
+        <rect class="box atk" x="810" y="110" width="180" height="80" rx="8"/><text x="826" y="136">Players</text><text class="sm" x="826" y="156">open the link</text><text class="sm" x="826" y="172">nothing to install</text>
+        <path class="ln" d="M130 150 H176" marker-end="url(#ar2)"/>
+        <path class="ln" d="M320 150 C340 150 340 85 356 85" marker-end="url(#ar2)"/><path class="ln" d="M320 150 H356" marker-end="url(#ar2)"/><path class="ln" d="M320 150 C340 150 340 215 356 215" marker-end="url(#ar2)"/>
+        <path class="ln" d="M540 85 H596" marker-end="url(#ar2)"/><path class="ln" d="M540 150 H596" marker-end="url(#ar2)"/><path class="ln" d="M540 215 H596" marker-end="url(#ar2)"/>
+        <path class="ln" d="M770 80 C790 80 790 140 806 140" marker-end="url(#ar2)"/><path class="ln" d="M770 150 H806" marker-end="url(#ar2)"/><path class="ln" d="M770 220 C790 220 790 160 806 160" marker-end="url(#ar2)"/>
+      </svg>
+    </div>
+
+    <div class="grid g2" style="margin-top:14px">
+      <div class="card">
+        <h3>Release steps</h3>
+        <div class="steps">
+          <div><b>Check.</b> Type checking, Vitest and the headless 3v3 match. A red run stops the deploy.</div>
+          <div><b>Web.</b> Vercel builds <code>web/</code>. Environment variables: <code>NEXT_PUBLIC_API_URL</code> (the Worker) and <code>NEXT_PUBLIC_ASSETS_URL</code> (R2).</div>
+          <div><b>Worker.</b> <code>wrangler d1 migrations apply</code>, then <code>wrangler deploy</code>, using a <code>CLOUDFLARE_API_TOKEN</code> from the game's own account stored in GitHub secrets.</div>
+          <div><b>Assets.</b> <code>tools/upload</code> only pushes changed files to R2. File names include a hash, so browsers cache them forever.</div>
+          <div><b>Version check.</b> The client sends its protocol version when it joins online play. A mismatch shows "refresh to update" instead of a broken match.</div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Costs: everything below is free</h3>
+        <div class="tbl" style="border:0"><table>
+          <tr><td>Vercel Hobby (non-commercial)</td><td>App hosting, 100 GB/month bandwidth</td><td><b>$0</b></td></tr>
+          <tr><td>Cloudflare R2</td><td>10 GB storage, downloads free</td><td><b>$0</b></td></tr>
+          <tr><td>Workers + Durable Objects</td><td>~100k requests/day. Using 60% gives about 11 3v3 matches a day</td><td><b>$0</b></td></tr>
+          <tr><td>D1</td><td>Profiles, history, leaderboard</td><td><b>$0</b></td></tr>
+          <tr><td>GitHub + Actions, Blender, gltf-transform</td><td></td><td><b>$0</b></td></tr>
+        </table></div>
+        <p class="muted" style="font-size:.88rem;margin-top:8px">Optional extras: a domain (~$10/yr), Workers Paid ($5/month for more than ~11 online matches a day), and Vercel Pro ($20/month, needed only if the game ever makes money). Offline matches against bots never cost anything.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= PLAYERS ======================= -->
+<section class="block" id="players">
+  <div class="wrap">
+    <div class="eyebrow">For players</div>
+    <h2>How someone gets it and plays it</h2>
+    <p class="lead">You send a link. They open it in a desktop browser, click once to capture the mouse, and play. There's nothing to download and no account to create.</p>
+
+    <div class="grid g2">
+      <div class="card">
+        <h3>First visit</h3>
+        <div class="steps">
+          <div><b>Open the link</b> (for example <code>breachline.vercel.app</code>) in Chrome, Edge, Firefox or Safari on a laptop or desktop.</div>
+          <div><b>Pick a name.</b> The game makes a guest profile automatically. Linking an email later is optional, and keeps your history on other devices.</div>
+          <div><b>Short tutorial</b> (about 3 min) in the practice range: moving, counter-strafing, recoil, buying, planting and defusing, and abilities.</div>
+          <div><b>Click the game</b> to capture the mouse, and press <kbd>Esc</kbd> to get it back.</div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Playing</h3>
+        <div class="steps">
+          <div><b>Vs bots:</b> Play → choose the map and difficulty → pick a hero → a 3v3 match. It works offline once loaded.</div>
+          <div><b>With friends (M5):</b> Create party → share the 6-letter code or link → up to 3 per team, with bots filling gaps → everyone readies up.</div>
+          <div><b>The match</b> is first to 5 rounds, or the 15:00 clock. You get a summary with K/D/A, headshot % and rating change.</div>
+          <div><b>Updates</b> just appear: a page refresh gets the newest version.</div>
+        </div>
+      </div>
+    </div>
+
+    <h3 style="margin:24px 0 10px">Controls (all rebindable)</h3>
+    <div class="tbl"><table>
+      <thead><tr><th>Action</th><th>Key</th><th>Action</th><th>Key</th></tr></thead>
+      <tbody>
+        <tr><td>Move</td><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td><td>Fire / scope</td><td>Mouse 1 / Mouse 2</td></tr>
+        <tr><td>Walk (silent)</td><td><kbd>Shift</kbd></td><td>Reload</td><td><kbd>R</kbd></td></tr>
+        <tr><td>Crouch</td><td><kbd>Ctrl</kbd> (or <kbd>C</kbd> if rebound)</td><td>Weapons</td><td><kbd>1</kbd> primary <kbd>2</kbd> sidearm <kbd>3</kbd> knife</td></tr>
+        <tr><td>Jump</td><td><kbd>Space</kbd></td><td>Equip Charge</td><td><kbd>4</kbd></td></tr>
+        <tr><td>Abilities</td><td><kbd>C</kbd> <kbd>Q</kbd> <kbd>E</kbd> (signature) <kbd>X</kbd> (ultimate)</td><td>Plant / defuse / use</td><td><kbd>F</kbd> (hold)</td></tr>
+        <tr><td>Buy menu</td><td><kbd>B</kbd></td><td>Scoreboard</td><td><kbd>Tab</kbd></td></tr>
+        <tr><td>Ping</td><td><kbd>Z</kbd></td><td>Release mouse</td><td><kbd>Esc</kbd></td></tr>
+      </tbody></table></div>
+
+    <div class="grid g2" style="margin-top:14px">
+      <div class="card">
+        <h3>What you need</h3>
+        <div class="tbl" style="border:0"><table>
+          <thead><tr><th></th><th>Minimum</th><th>Recommended</th></tr></thead>
+          <tr><td>Device</td><td>Laptop or desktop, keyboard + mouse</td><td>Same, with a separate mouse</td></tr>
+          <tr><td>Browser</td><td colspan="2">Latest Chrome, Edge, Firefox or Safari</td></tr>
+          <tr><td>GPU</td><td>Apple M1 / Intel Iris Xe (low preset, 60 fps)</td><td>Apple M2 / GTX 1650 or better (high, 120 fps)</td></tr>
+          <tr><td>RAM</td><td>8 GB</td><td>16 GB</td></tr>
+          <tr><td>Network</td><td colspan="2">About 15–40 MB on the first load, then cached. Online play needs a steady connection, ideally under 100 ms ping.</td></tr>
+        </table></div>
+      </div>
+      <div class="card">
+        <h3>FAQ</h3>
+        <p><b>Is it free?</b> Yes. There's no store and no ads.</p>
+        <p><b>Do I need an account?</b> No. A guest profile is made for you, and linking an email is optional.</p>
+        <p><b>Phone or tablet?</b> Not supported. The game needs a keyboard and a mouse you can capture.</p>
+        <p><b>How many players?</b> Up to 3v3. Empty slots get bots, so 1 friend and 4 bots works.</p>
+        <p><b>How long is a match?</b> Never more than 15 minutes.</p>
+        <p><b>Anti-cheat?</b> Online, the server decides every hit and purchase, so modifying the page doesn't help.</p>
+      </div>
+    </div>
+
+    <div class="note"><b>Name note:</b> "Breachline" is a codename only. "Breach" is also the name of a Valorant character, so the public title gets chosen before release. All heroes, abilities, guns and maps are original.</div>
+  </div>
+</section>
+</main>
+
+<footer><div class="wrap">Breachline design doc · original concept · all names, characters, maps and art are original or CC0 · updated 2026-11-04</div></footer>
+
+<script>
+(() => {
+  // ---------- theme ----------
+  const root = document.documentElement;
+  try { const t = localStorage.getItem('bl-theme'); if (t) root.dataset.theme = t; } catch (e) {}
+  document.getElementById('themeBtn').onclick = () => {
+    const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    root.dataset.theme = dark ? 'light' : 'dark';
+    try { localStorage.setItem('bl-theme', root.dataset.theme); } catch (e) {}
+  };
+
+  // ---------- data ----------
+  const CHARS = [
+    {id:'kestrel', name:'Kestrel', role:'Entry', color:'#3be0aa', blurb:'Takes space first. Fast, loud, and hard to pin down.',
+     abs:[['C','Kick Plate','Thrown disc that knocks back and dazes enemies nearby.',200],['Q','Glint','Bouncing flash that blinds anyone looking at it.',250],['E','Overdrive','Signature: 4 s of faster movement and reloads. Recharges.',0],['X','Pinion','Ultimate: reveals enemies within 20 m through walls for 3 s.',7]]},
+    {id:'ember', name:'Ember', role:'Entry', color:'#ff8a3d', blurb:'Burns people out of corners, then wins the fight that follows.',
+     abs:[['C','Heat Haze','Throwable that blurs the vision of anyone inside it.',200],['Q','Cinder Step','Short burst of speed that leaves a thin trail of fire.',150],['E','Kindling','Signature: a firepot that denies an area for 6 s.',0],['X','Furnace','Ultimate: for 8 s, every kill refills health and ammo.',7]]},
+    {id:'murk', name:'Murk', role:'Control', color:'#8f8cff', blurb:'Cuts sightlines and makes the map smaller for the enemy.',
+     abs:[['C','Drizzle','A puddle that slows anyone walking through it.',150],['Q','Static','A burst that blocks enemy minimaps and abilities for 4 s.',250],['E','Fog Bank','Signature: place up to 2 smokes from the tactical map.',0],['X','Blackout','Ultimate: darkens one site for defenders for 8 s.',8]]},
+    {id:'lumen', name:'Lumen', role:'Intel', color:'#ffe14a', blurb:'Finds enemies before anyone peeks, so the team never guesses.',
+     abs:[['C','Prism Mine','Hidden trap that reveals the first enemy to step on it.',200],['Q','Echo','Sound pulse that reveals enemy footsteps nearby.',250],['E','Lantern','Signature: a light that reveals enemies in a cone for 12 s.',0],['X','Daybreak','Ultimate: one map-wide scan that reveals everyone.',7]]},
+    {id:'anvil', name:'Anvil', role:'Anchor', color:'#4cc2ea', blurb:'Holds a site alone and buys time for the rotate.',
+     abs:[['C','Rivet','Tripwire that tethers and reveals whoever crosses it.',200],['Q','Bulwark','Deployable half-height shield to peek over.',300],['E','Forge Wall','Signature: a 3-segment wall that can be broken.',0],['X','Lockdown','Ultimate: seals both site entrances for 10 s.',8]]},
+    {id:'mend', name:'Mend', role:'Anchor', color:'#7be36b', blurb:'Keeps the team in the round with heals and shields.',
+     abs:[['C','Thornbed','Brambles that slow and reveal anyone inside them.',200],['Q','Salve','Heal yourself or an ally for 60 over 3 s.',200],['E','Graft','Signature: give an ally a 50-point overshield for 8 s.',0],['X','Sanctum','Ultimate: a dome where allies regenerate 10 hp/s.',7]]},
+  ];
+  const GUNS = [
+    {n:'Pip',     c:'Sidearms', p:0,    d:'78 / 26 / 22',   rate:'6.75', mag:12, note:'Free every round, burst alt-fire'},
+    {n:'Needle',  c:'Sidearms', p:600,  d:'145 / 42 / 36',  rate:'3.5',  mag:8,  note:'Precise semi-auto'},
+    {n:'Wasp',    c:'SMGs',     p:1500, d:'72 / 25 / 21',   rate:'13',   mag:30, note:'Accurate while moving'},
+    {n:'Hornet',  c:'SMGs',     p:1100, d:'66 / 23 / 19',   rate:'16',   mag:22, note:'Eco spray'},
+    {n:'Brute',   c:'Shotguns', p:1700, d:'11 × 22 pellets', rate:'1.1', mag:6,  note:'Close range'},
+    {n:'Ranger',  c:'Rifles',   p:2100, d:'150 / 38 / 32',  rate:'9.0',  mag:20, note:'3-round burst, cheap rifle'},
+    {n:'Lancer',  c:'Rifles',   p:2900, d:'156 / 39 / 33',  rate:'10.5', mag:25, note:'Main rifle'},
+    {n:'Halberd', c:'Rifles',   p:3100, d:'148 / 37 / 31',  rate:'11.5', mag:30, note:'Faster, softer kick'},
+    {n:'Kite',    c:'Snipers',  p:1000, d:'190 / 90 / 76',  rate:'1.6',  mag:7,  note:'Light scoped'},
+    {n:'Longbow', c:'Snipers',  p:4600, d:'255 / 150 / 128',rate:'0.7',  mag:5,  note:'One-shot to the body'},
+    {n:'Mauler',  c:'Heavy',    p:3200, d:'64 / 32 / 27',   rate:'12',   mag:60, note:'Wall penetration'},
+    {n:'Gale',    c:'Heavy',    p:1800, d:'72 / 30 / 25',   rate:'10',   mag:40, note:'Spins up'},
+  ];
+  const ARMOR = [{n:'Light', p:400, v:25},{n:'Heavy', p:1000, v:50}];
+  const fmt = n => n.toLocaleString('en-US');
+
+  // ---------- state ----------
+  const S = { screen:'menu', char:CHARS[0], funds:3900, gun:null, armor:null, ab:{C:0,Q:0}, score:[3,2], round:6, mclock:372 };
+
+  // ---------- navigation ----------
+  const tabs = [...document.querySelectorAll('.demo-tabs button')];
+  function go(id){
+    S.screen = id;
+    document.querySelectorAll('.scr').forEach(s => s.classList.toggle('on', s.id === 'scr-' + id));
+    tabs.forEach(t => t.setAttribute('aria-selected', t.dataset.go === id));
+    if (id === 'hud') enterHud(); else leaveHud();
+    if (id === 'board') renderBoard();
+  }
+  document.addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g) { e.preventDefault(); go(g.dataset.go); } });
+  document.getElementById('modes').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    [...b.parentNode.children].forEach(x => x.setAttribute('aria-pressed', x === b));
+  });
+
+  // ---------- shapes ----------
+  const glyph = c => `<svg viewBox="0 0 40 40" aria-hidden="true"><polygon points="20,2 37,11 37,29 20,38 3,29 3,11" fill="none" stroke="${c.color}" stroke-width="2.5"/><text x="20" y="26" text-anchor="middle" font-size="16" font-weight="900" fill="${c.color}" font-family="ui-sans-serif,system-ui">${c.name[0]}</text></svg>`;
+  const figure = col => `
+    <polygon points="200,520 120,520 140,330 260,330 280,520" fill="#0e1218"/>
+    <polygon points="140,330 260,330 290,150 110,150" fill="${col}" opacity=".9"/>
+    <polygon points="110,150 200,120 290,150 200,175" fill="#ffffff" opacity=".18"/>
+    <polygon points="110,150 140,330 60,300 70,180" fill="${col}" opacity=".55"/>
+    <polygon points="290,150 260,330 340,300 330,180" fill="${col}" opacity=".7"/>
+    <polygon points="160,30 240,30 255,90 200,125 145,90" fill="#d7dde6"/>
+    <polygon points="160,60 240,60 236,78 164,78" fill="${col}"/>
+    <polygon points="200,175 240,330 160,330" fill="#000" opacity=".25"/>`;
+  const gunSil = cls => {
+    const L = {Sidearms:60,SMGs:90,Shotguns:120,Rifles:140,Snipers:170,Heavy:150}[cls] || 120;
+    return `<svg viewBox="0 0 180 30" preserveAspectRatio="xMinYMid meet" aria-hidden="true"><polygon points="4,10 ${L},10 ${L},16 ${L*.55},16 ${L*.5},27 ${L*.38},27 ${L*.4},16 4,16" fill="#c9d2de" opacity=".75"/><rect x="${L*.25}" y="6" width="${L*.25}" height="4" fill="#3be0aa" opacity=".8"/></svg>`;
+  };
+
+  // ---------- character select ----------
+  const roster = document.getElementById('roster');
+  CHARS.forEach(c => {
+    const b = document.createElement('button');
+    b.className = 'tile'; b.setAttribute('aria-pressed', c === S.char); b.setAttribute('aria-label', c.name + ', ' + c.role);
+    b.innerHTML = glyph(c) + `<small>${c.name.toUpperCase()}</small>`;
+    b.onclick = () => { S.char = c; S.ab = {C:0,Q:0}; [...roster.children].forEach(x => x.setAttribute('aria-pressed', x === b)); renderChar(); renderBuy(); };
+    roster.appendChild(b);
+  });
+  const mates = [['Rook','anvil'],['Sable','murk']];
+  function renderChar(){
+    const c = S.char;
+    document.getElementById('csRole').textContent = c.role.toUpperCase();
+    document.getElementById('csName').textContent = c.name.toUpperCase();
+    document.getElementById('csBlurb').textContent = c.blurb;
+    document.getElementById('csHero').innerHTML = figure(c.color);
+    document.getElementById('csGlow').setAttribute('stop-color', c.color + '40');
+    document.getElementById('csAbs').innerHTML = c.abs.map(a => `<div class="ab"><div class="key">${a[0]}</div><div><b>${a[1]}</b><span>${a[2]}</span></div></div>`).join('');
+    document.getElementById('teamStrip').innerHTML =
+      `<div class="slot" style="border:1px solid ${c.color}"><div class="av" style="background:${c.color}">YO</div>You · ${c.name}</div>` +
+      mates.map(([n,id]) => { const m = CHARS.find(x => x.id === id); return `<div class="slot"><div class="av" style="background:${m.color}">${n.slice(0,2).toUpperCase()}</div>${n} · ${m.name}</div>`; }).join('');
+  }
+  let csT = 28; setInterval(() => { if (S.screen === 'select') { csT = csT > 0 ? csT - 1 : 28; document.getElementById('csClock').textContent = '0:' + String(csT).padStart(2,'0'); } }, 1000);
+
+  // ---------- buy ----------
+  function renderBuy(){
+    document.getElementById('funds').textContent = fmt(S.funds);
+    const cats = ['Sidearms','SMGs','Shotguns','Rifles','Snipers','Heavy'];
+    document.getElementById('buyGrid').innerHTML = cats.map(cat => `<div class="cat"><h5>${cat.toUpperCase()}</h5>` +
+      GUNS.filter(g => g.c === cat).map(g => `<button class="gun ${g.p > S.funds && S.gun !== g ? 'cant' : ''}" data-gun="${g.n}" aria-pressed="${S.gun === g}"><span class="nm">${g.n}</span><span class="pr">${g.p ? fmt(g.p) : 'FREE'}</span>${gunSil(g.c)}</button>`).join('') + `</div>`).join('');
+    document.getElementById('armorRow').innerHTML = ARMOR.map(a => `<button class="gun ${a.p > S.funds && S.armor !== a ? 'cant' : ''}" data-armor="${a.n}" aria-pressed="${S.armor === a}"><span class="nm">${a.n}</span><span class="pr">${fmt(a.p)}</span><div style="font-size:.75em;color:var(--g-muted)">+${a.v} armor</div></button>`).join('');
+    document.getElementById('buyChar').textContent = S.char.name.toUpperCase();
+    document.getElementById('abBuy').innerHTML = S.char.abs.map(a => {
+      const k = a[0];
+      if (k === 'E') return `<div class="abbuy"><span class="key">E</span>${a[1]} <span class="pips"><span class="pip on"></span></span><small style="color:var(--g-muted)">free</small></div>`;
+      if (k === 'X') return `<div class="abbuy"><span class="key">X</span>${a[1]} <span class="pips">${Array.from({length:a[3]},(_,i)=>`<span class="pip ${i<4?'on':''}"></span>`).join('')}</span></div>`;
+      const max = k === 'C' ? 2 : 1;
+      return `<div class="abbuy"><span class="key">${k}</span>${a[1]} <span class="pips">${Array.from({length:max},(_,i)=>`<span class="pip ${i<S.ab[k]?'on':''}"></span>`).join('')}</span><button data-ab="${k}" data-cost="${a[3]}" data-max="${max}">${a[3]}</button></div>`;
+    }).join('');
+    const g = S.gun || GUNS[0];
+    document.getElementById('loadout').innerHTML = `Loadout: <b>${g.n}</b> · <b>${S.armor ? S.armor.n + ' armor' : 'no armor'}</b> · abilities <b>C×${S.ab.C} Q×${S.ab.Q}</b>`;
+  }
+  document.getElementById('scr-buy').addEventListener('click', e => {
+    const gb = e.target.closest('[data-gun]'), ab = e.target.closest('[data-armor]'), ak = e.target.closest('[data-ab]');
+    const deny = el => { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); };
+    if (gb){ const g = GUNS.find(x => x.n === gb.dataset.gun);
+      if (S.gun === g){ S.funds += g.p; S.gun = null; }                       // click again = sell back
+      else { const refund = S.gun ? S.gun.p : 0; if (g.p > S.funds + refund) return deny(gb); S.funds += refund - g.p; S.gun = g; } }
+    if (ab){ const a = ARMOR.find(x => x.n === ab.dataset.armor);
+      if (S.armor === a){ S.funds += a.p; S.armor = null; }
+      else { const refund = S.armor ? S.armor.p : 0; if (a.p > S.funds + refund) return deny(ab); S.funds += refund - a.p; S.armor = a; } }
+    if (ak){ const k = ak.dataset.ab, cost = +ak.dataset.cost, max = +ak.dataset.max;
+      if (S.ab[k] >= max || cost > S.funds) return deny(ak); S.ab[k]++; S.funds -= cost; }
+    if (gb || ab || ak) renderBuy();
+  });
+  setInterval(() => { if (S.screen === 'buy') { const el = document.getElementById('buyClock'); const v = +el.textContent; el.textContent = String(v > 0 ? v - 1 : 15).padStart(2,'0'); } }, 1000);
+
+  // ---------- HUD ----------
+  const H = { time:70, phase:'combat', hp:100, armor:50, mag:25, res:75, enemyHp:100, reloading:false, planting:null, tick:null };
+  const $ = id => document.getElementById(id);
+  const atkTeam = () => [S.char, ...mates.map(m => CHARS.find(c => c.id === m[1]))];
+  const defTeam = ['ember','lumen','murk'].map(id => CHARS.find(c => c.id === id));
+  let defAlive = 3;
+  function renderTeams(){
+    $('hudAtk').innerHTML = atkTeam().map(c => `<div class="av" style="background:${c.color}">${c.name[0]}</div>`).join('');
+    $('hudDef').innerHTML = defTeam.map((c,i) => `<div class="av ${i >= defAlive ? 'dead' : ''}" style="background:${c.color}">${c.name[0]}</div>`).join('');
+  }
+  function renderAbar(){
+    $('abar').innerHTML = S.char.abs.map(a => {
+      const k = a[0]; let pips;
+      if (k === 'E') pips = '<span class="pip on"></span>';
+      else if (k === 'X') pips = `<span style="font-size:.75em;color:var(--g-atk)">4/${a[3]}</span>`;
+      else { const max = k === 'C' ? 2 : 1, have = Math.max(S.ab[k], k === 'C' ? 1 : 0); pips = Array.from({length:max},(_,i)=>`<span class="pip ${i<have?'on':''}"></span>`).join(''); }
+      return `<div class="a g-panel ${k === 'X' ? 'ult' : ''}" title="${a[1]}"><span>${k}</span><b>${a[1]}</b><div class="c">${pips}</div></div>`;
+    }).join('');
+  }
+  const gun = () => S.gun || GUNS.find(g => g.n === 'Lancer');
+  const fmtT = t => Math.floor(t/60) + ':' + String(t%60).padStart(2,'0');
+  function banner(txt, col){ const b = $('banner'); b.textContent = txt; b.style.color = col || '#fff'; b.classList.add('on'); clearTimeout(banner.t); banner.t = setTimeout(() => b.classList.remove('on'), 2200); }
+  function feed(killer, victim, weapon, me){
+    const k = document.createElement('div'); k.className = 'kf' + (me ? ' me' : '');
+    k.innerHTML = `<b style="color:var(--g-atk)">${killer}</b><span class="w">${weapon}</span><b style="color:var(--g-def)">${victim}</b>`;
+    const f = $('killfeed'); f.prepend(k); while (f.children.length > 5) f.lastChild.remove();
+  }
+  function resetRound(){
+    Object.assign(H, { time:70, phase:'combat', mag:gun().mag, res:gun().mag*3, enemyHp:100, planting:null });
+    H.armor = S.armor ? S.armor.v : 50;
+    defAlive = 3; $('enemy').classList.remove('dead'); $('timer').classList.remove('planted'); $('plantBtn').disabled = false;
+    $('plantbar').classList.remove('on'); renderTeams(); drawHud();
+  }
+  function drawHud(){
+    $('timer').textContent = fmtT(H.time); $('hp').firstChild.nodeValue = H.hp; $('arm').firstChild.nodeValue = H.armor;
+    $('mag').textContent = H.mag; $('res').textContent = H.res; $('gunName').textContent = gun().n.toUpperCase();
+    $('scA').textContent = S.score[0]; $('scD').textContent = S.score[1];
+    const m = Math.max(0, S.mclock); $('mclock').textContent = 'MATCH ' + String(Math.floor(m/60)).padStart(2,'0') + ':' + String(m%60).padStart(2,'0'); $('mclock').classList.toggle('low', m < 60);
+  }
+  function endRound(win, why){
+    clearInterval(H.tick); H.tick = null;
+    S.score[win ? 0 : 1]++; S.round++; drawHud();
+    banner(why, win ? 'var(--g-acc)' : 'var(--g-bad)');
+    setTimeout(() => { if (S.screen !== 'hud') return; if (S.score[0] >= 5 || S.score[1] >= 5) { H.started = false; go('end'); S.score = [3,2]; S.round = 6; S.mclock = 372; return; } resetRound(); startTick(); banner('Round ' + S.round, '#fff'); }, 2600);
+  }
+  function startTick(){
+    clearInterval(H.tick);
+    H.tick = setInterval(() => {
+      H.time--; S.mclock--; drawHud();
+      if (S.mclock <= 0) { clearInterval(H.tick); H.tick = null; H.started = false; banner(S.score[0] === S.score[1] ? 'Time — draw' : 'Match clock expired', 'var(--g-atk)'); setTimeout(() => { if (S.screen === 'hud') { go('end'); S.score = [3,2]; S.round = 6; S.mclock = 372; } }, 2000); return; }
+      if (H.time <= 0) H.phase === 'planted' ? endRound(true, 'Charge detonated') : endRound(false, 'Time expired');
+    }, 1000);
+  }
+  function enterHud(){
+    renderTeams(); renderAbar();
+    if (!H.started) { H.started = true; resetRound(); }
+    if (!H.tick) startTick();
+    drawHud();
+  }
+  function leaveHud(){ clearInterval(H.tick); H.tick = null; }
+
+  // shooting
+  const xh = $('xh'), scene = $('hudScene'), frame = $('frame');
+  function fire(e){
+    if (H.reloading) return;
+    if (H.mag <= 0) { banner('Reload [R]', 'var(--g-muted)'); return; }
+    H.mag--; drawHud();
+    $('flash').classList.add('on'); $('vm').classList.add('kick'); xh.classList.add('bloom');
+    setTimeout(() => { $('flash').classList.remove('on'); $('vm').classList.remove('kick'); }, 60);
+    clearTimeout(fire.t); fire.t = setTimeout(() => xh.classList.remove('bloom'), 180);
+    const hitEnemy = e.target.closest && e.target.closest('#enemy');
+    if (hitEnemy && !$('enemy').classList.contains('dead')) {
+      const head = e.target.id === 'eHead', dmg = head ? 156 : 39;
+      H.enemyHp -= dmg;
+      const r = frame.getBoundingClientRect(), n = document.createElement('div');
+      n.className = 'hitnum' + (head ? ' hs' : ''); n.textContent = dmg;
+      n.style.left = (e.clientX - r.left) + 'px'; n.style.top = (e.clientY - r.top - 20) + 'px';
+      $('scr-hud').appendChild(n); setTimeout(() => n.remove(), 700);
+      if (H.enemyHp <= 0) {
+        $('enemy').classList.add('dead'); defAlive--; renderTeams();
+        feed('You', defTeam[2 - defAlive].name, gun().n + (head ? ' ◎' : ''), true);
+        S.funds += 250;
+        if (defAlive <= 0) { endRound(true, 'Team eliminated'); return; }
+        setTimeout(() => { if (S.screen === 'hud') { H.enemyHp = 100; $('enemy').classList.remove('dead'); } }, 1400);
+      }
+    }
+  }
+  scene.addEventListener('mousedown', fire);
+  function reload(){
+    if (H.reloading || H.mag === gun().mag || H.res <= 0) return;
+    H.reloading = true; $('gunName').textContent = 'RELOADING…';
+    setTimeout(() => { const need = gun().mag - H.mag, take = Math.min(need, H.res); H.mag += take; H.res -= take; H.reloading = false; drawHud(); }, 1100);
+  }
+  function plant(){
+    if (H.phase !== 'combat' || H.planting) return;
+    $('plantbar').classList.add('on'); const start = performance.now();
+    H.planting = requestAnimationFrame(function step(t){
+      const p = Math.min(1, (t - start) / 2500); $('plantFill').style.width = (p * 100) + '%';
+      if (S.screen !== 'hud') { H.planting = null; $('plantbar').classList.remove('on'); return; }
+      if (p < 1) { H.planting = requestAnimationFrame(step); return; }
+      H.planting = null; $('plantbar').classList.remove('on'); H.phase = 'planted'; H.time = 30; S.funds += 300;
+      $('timer').classList.add('planted'); $('plantBtn').disabled = true; drawHud(); banner('Charge planted', 'var(--g-atk)');
+    });
+  }
+  $('plantBtn').addEventListener('click', plant);
+  document.addEventListener('keydown', e => {
+    if (S.screen !== 'hud' || e.target.closest('input,textarea')) return;
+    const k = e.key.toLowerCase();
+    if (k === 'r') reload(); else if (k === 'f') plant();
+    else if (e.key === 'Tab') { e.preventDefault(); go('board'); }
+  });
+  // occasional teammate kills so the feed feels alive
+  setInterval(() => {
+    if (S.screen !== 'hud' || !H.tick || defAlive <= 1 || Math.random() > .25) return;
+    defAlive--; renderTeams(); const m = mates[Math.floor(Math.random()*mates.length)][0];
+    feed(m, defTeam[2 - defAlive].name, ['Lancer','Wasp','Halberd','Ranger'][Math.floor(Math.random()*4)], false);
+  }, 3000);
+  // enemy highlight colour (NFR10)
+  $('hlPick').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    frame.style.setProperty('--enemy', b.dataset.c); $('mmEnemy').setAttribute('fill', b.dataset.c);
+    [...$('hlPick').querySelectorAll('button')].forEach(x => x.setAttribute('aria-pressed', x === b));
+  });
+
+  // ---------- scoreboard ----------
+  function renderBoard(){
+    $('sbA').textContent = S.score[0]; $('sbD').textContent = S.score[1]; $('sbRound').textContent = S.round;
+    const row = (n, c, k, d, a, f, me) => `<tr class="${me ? 'me' : ''}"><td><span class="av" style="display:inline-grid;width:1.6em;height:1.6em;margin-right:.5em;vertical-align:middle;background:${c.color}">${c.name[0]}</span>${n}</td><td>${c.name}</td><td>${k} / ${d} / ${a}</td><td>${Math.round((k*150+a*50)/Math.max(1,S.round-1))}</td><td>${fmt(f)}</td></tr>`;
+    const atk = [['You',S.char,14,9,4,S.funds,true],['Rook',CHARS[4],9,10,6,2650],['Sable',CHARS[2],7,8,11,4100]];
+    const def = [['Vane',CHARS[1],12,10,3,1900],['Fen',CHARS[3],8,10,5,3100],['Iris',CHARS[2],6,9,9,800]];
+    $('sbTable').innerHTML = `<thead><tr><th>Player</th><th>Character</th><th>K / D / A</th><th>Combat score</th><th>Funds</th></tr></thead><tbody>
+      <tr class="teamrow"><td colspan="5" style="color:var(--g-atk)">ATTACKERS</td></tr>${atk.map(r => row(...r)).join('')}
+      <tr class="teamrow"><td colspan="5" style="color:var(--g-def)">DEFENDERS</td></tr>${def.map(r => row(...r)).join('')}</tbody>`;
+  }
+
+  // ---------- overview tables (same data as the demo) ----------
+  $('rosterCards').innerHTML = CHARS.map(c => `<div class="card"><div style="display:flex;gap:10px;align-items:center;margin-bottom:6px"><div style="width:34px;height:34px">${glyph(c)}</div><div><h3 style="margin:0">${c.name}</h3><span class="tag">${c.role}</span></div></div><p class="muted" style="font-size:.9rem">${c.blurb}</p><ul class="clean" style="font-size:.88rem">${c.abs.map(a => `<li><kbd>${a[0]}</kbd> <b>${a[1]}</b>: ${a[2]}</li>`).join('')}</ul></div>`).join('');
+  $('arsenalTable').innerHTML = `<thead><tr><th>Gun</th><th>Class</th><th>Price</th><th>Damage H/B/L</th><th>Rate /s</th><th>Mag</th><th>Role</th></tr></thead><tbody>` +
+    GUNS.map(g => `<tr><td><b>${g.n}</b></td><td>${g.c}</td><td>${g.p ? fmt(g.p) : 'free'}</td><td>${g.d}</td><td>${g.rate}</td><td>${g.mag}</td><td class="muted">${g.note}</td></tr>`).join('') + `</tbody>`;
+
+  renderChar(); renderBuy();
+  const q = new URLSearchParams(location.search).get('screen');
+  if (q && document.getElementById('scr-' + q)) go(q);
+})();
+</script>
+</body>
+</html>

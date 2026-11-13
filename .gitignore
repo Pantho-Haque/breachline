@@ -1,0 +1,22 @@
+node_modules/
+dist/
+.next/
+.next-*/
+.wrangler/
+.dev.vars
+*.tsbuildinfo
+next-env.d.ts
+# local D1 exports: may hold player data
+backups/
+# Vercel CLI link + local build output
+.vercel/
+# Mixamo source files may not be redistributed; built game files are made locally by `pnpm assets`
+assets-src/
+apps/web/public/assets/
+apps/web/public/assets-glb/
+.assets-raw/
+.assets-manifest.json
+.DS_Store
+
+# graft's local graph cache — regenerable, not committed (run `graft build`).
+/graft/

@@ -1,0 +1,60 @@
+/* ---------- practice range: ability card (always on) and the agent sheet (P) ---------- */
+.pr-card { position: absolute; pointer-events: none; right: 12px; top: 50%; transform: translateY(-50%); width: 290px; padding: 10px 12px; font-size: 13px; border-left: 3px solid var(--hero); backdrop-filter: none; }
+.pr-card header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.pr-card .pr-who { display: flex; flex-direction: column; line-height: 1.15; flex: 1; }
+.pr-card header small, .pr-txt small { color: var(--muted); font-size: 12px; }
+.pr-card ul, .pr-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.pr-card li { display: grid; grid-template-columns: 22px 26px 1fr auto; align-items: center; gap: 6px; transition: opacity 0.2s; }
+.pr-card li.off { opacity: 0.45; }
+.pr-card li em { font-style: normal; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; }
+.pr-ic { display: grid; place-items: center; color: var(--hero); }
+.pr-card kbd, .pr-list kbd { text-align: center; color: var(--hero); border-color: color-mix(in srgb, var(--hero) 50%, transparent); }
+.pr-txt { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
+.pr-card footer { display: flex; gap: 10px; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 11px; color: var(--muted); }
+.pr-card footer .on { color: var(--accent); }
+.pr-fx { margin-top: 8px; display: grid; gap: 4px; }
+.pr-fx div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.pr-fx small { color: var(--muted); margin-right: 2px; }
+.pr-fx .eyebrow { font-size: 10px; }
+.pr-fx i { font-style: normal; font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 4px; background: rgba(255, 255, 255, 0.08); }
+.pr-fx .fx-slowed { color: #7fd4ff; } .pr-fx .fx-blind { color: #fff3b0; } .pr-fx .fx-revealed { color: #ff6b8a; }
+.pr-fx .fx-burning { color: #ff9a3c; } .pr-fx .fx-detained { color: #ff6a6a; } .pr-fx .fx-exposed, .pr-fx .fx-dazed { color: #ffd04a; }
+.pr-fx .fx-pinned { color: #d6dde6; } .pr-fx .fx-dragged { color: #a9a6ff; }
+
+.pr-sheet { pointer-events: auto; }
+.pr-sheet .sheet { width: min(760px, calc(100vw - 32px)); }
+.pr-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.pr-head h2 { margin: 0 0 12px; }
+.pr-roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.pr-agent { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; background: rgba(255, 255, 255, 0.03); border: 1px solid var(--line); border-radius: var(--radius); color: var(--text); cursor: pointer; font: inherit; }
+.pr-agent small { color: var(--muted); font-size: 11px; }
+.pr-agent .pr-num { position: absolute; top: 6px; left: 6px; font-size: 10px; opacity: 0.7; }
+.pr-agent:hover, .pr-agent:focus-visible { border-color: var(--hero); outline: none; }
+.pr-agent[aria-checked="true"] { border-color: var(--hero); box-shadow: inset 0 -3px 0 var(--hero); background: color-mix(in srgb, var(--hero) 14%, transparent); }
+.pr-list { margin: 16px 0 12px; }
+.pr-list li { display: grid; grid-template-columns: 26px 32px 1fr; align-items: center; gap: 8px; }
+.pr-opts { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; padding-top: 12px; border-top: 1px solid var(--line); }
+.pr-opts label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.pr-opts small { color: var(--muted); }
+.pr-tip { margin: 10px 0 0; font-size: 13px; }
+
+/* ---------- practice: "Change agent" on the card, and the sheet's ability demo stage (as in agent select) ---------- */
+.pr-card { z-index: 3; } /* above the Click to play dim, so its button can be clicked */
+.pr-card .pr-change { pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; font: 700 11px / 1 inherit; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text); background: color-mix(in srgb, var(--hero) 18%, transparent); border: 1px solid var(--hero); border-radius: 4px; cursor: pointer; }
+.pr-card .pr-change:hover, .pr-card .pr-change:focus-visible { background: color-mix(in srgb, var(--hero) 32%, transparent); outline: none; }
+.pr-sheet .sheet { width: min(980px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; }
+.pr-demo { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(260px, 1fr); gap: 14px; margin: 14px 0 12px; }
+.pr-stage { position: relative; min-height: 300px; background: #0b0f15; border: 1px solid var(--line); overflow: hidden; }
+.pr-canvas { position: absolute; inset: 0; }
+.pr-stage .ap-caption { width: calc(100% - 16px); bottom: 8px; padding: 8px 10px; }
+.pr-stage .ap-caption p { font-size: 0.78rem; }
+.pr-demo .pr-list { margin: 0; align-content: start; }
+.pr-ab { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 26px 32px 1fr auto; align-items: center; gap: 8px; padding: 6px 8px; cursor: pointer; border-left: 2px solid transparent; }
+.pr-ab:hover { background: rgba(255, 255, 255, 0.04); }
+.pr-ab:focus-visible { outline: 1px solid var(--hero); }
+.pr-ab[aria-pressed="true"] { background: color-mix(in srgb, var(--hero) 12%, transparent); border-left-color: var(--hero); }
+.pr-play { color: var(--muted); font-size: 12px; }
+.pr-ab[aria-pressed="true"] .pr-play { color: var(--hero); }
+@media (max-width: 760px) { .pr-demo { grid-template-columns: 1fr; } }
+.pr-demo .pr-list li { display: block; }
+body:has(.pr-sheet) .pr-card { visibility: hidden; } /* the sheet has its own agent list */

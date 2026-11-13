@@ -1,0 +1,28 @@
+/* HUD legibility on bright floors (Saltworks): a static dark wash behind the bottom corners (no backdrop-filter),
+   brighter labels; one toast at a time (the hint pill steps aside while a coach tip shows); gun silhouettes in the
+   weapon stack. */
+.hud { isolation: isolate; } /* so the washes below sit under every HUD element */
+.hud::before, .hud::after { content: ""; position: absolute; z-index: -1; bottom: 0; width: 420px; height: 150px; pointer-events: none; }
+.hud::before { left: 0; background: radial-gradient(ellipse at 0% 100%, rgba(4, 6, 10, 0.55), transparent 70%); }
+.hud::after { right: 0; background: radial-gradient(ellipse at 100% 100%, rgba(4, 6, 10, 0.55), transparent 70%); }
+.vitals .big small, .ammo .big small { color: rgba(255, 255, 255, 0.72); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
+.hud:has(.coach) .hint { opacity: 0; }
+.stack .gun .gun-ic { height: 14px; width: 44px; object-fit: contain; margin: 0 6px 0 2px; vertical-align: middle; opacity: 0.9; }
+
+/* pause header: "Round 1" stays on one line beside the score */
+.pn-pause .pn-eyebrow { white-space: nowrap; }
+/* scoreboard: loadout as the gun silhouette + armor icon; ult pips in the hero's colour, lit when ready */
+.pn-kit .pn-gun { width: 56px; height: 18px; object-fit: contain; }
+.pn-kit .pn-armor { width: 16px; height: 16px; opacity: 0.9; }
+.pn-ult i.on { background: var(--hero, var(--atk)); }
+.pn-ult.full i { background: var(--hero, var(--atk)); box-shadow: 0 0 6px var(--hero, var(--atk)); }
+/* the round's goal in one line under the tracker (Objective.tsx goalLine): buy phase + first 8 s of rounds 1 and 5 */
+.obj-goal { position: absolute; top: 158px; left: 50%; transform: translateX(-50%); padding: 5px 14px; border-radius: 6px; white-space: nowrap; font-size: 0.86rem; font-weight: 700; letter-spacing: 0.02em; color: #fff; background: rgba(10, 13, 18, 0.78); text-shadow: 0 1px 3px #000; opacity: 0; transition: opacity 0.4s; pointer-events: none; }
+.obj-goal:empty { padding: 0; }
+.obj-goal.on { opacity: 1; }
+
+/* short screens (720p and under): percentage tops landed on the fixed-px rows above them (tracker row at 124 px, goal
+   line 158-188 px). Keep the centre banners below those rows; on 900 px and up the percentages still win. */
+.banner, .rend { top: max(18%, 164px); }
+.obj-banner { top: max(24%, 200px); }
+.overlay.gpu-lost { z-index: 10; background: rgba(5, 7, 10, 0.94); } /* a lost canvas goes blank white */

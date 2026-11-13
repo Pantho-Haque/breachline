@@ -1,0 +1,1205 @@
+#!/usr/bin/env node
+// Breachline browser end-to-end suite: plain Node + playwright-core against a running dev server.
+//
+//   pnpm dev                       # or any `next dev` (the game exposes window.__bl only in development)
+//   E2E_URL=http://localhost:3000 pnpm test:e2e
+//   E2E_ONLY=buy,pause pnpm test:e2e          # only scenarios whose name contains one of these
+//
+// Env: E2E_URL (default http://localhost:3200), E2E_CHROME (a chrome / chrome-headless-shell binary; default the one
+// playwright-core 1.64 downloads, revision 1248), E2E_PLAYWRIGHT (path to another playwright-core index.mjs),
+// E2E_LOCK (a directory used as a lock so only one headless browser runs on the machine; default
+// $TMPDIR/breachline-browser.lock, stale after 10 minutes), E2E_HEADED=1, E2E_SLOWMO, E2E_OUT (write results JSON).
+//
+// Every scenario fails on any console error, page error or unhandled rejection, except the headless
+// "pointer lock" one. Pointer lock itself is emulated (headless Chrome can't lock the mouse): requestPointerLock /
+// exitPointerLock / pointerLockElement behave like a browser that grants the lock at once, so the real input path runs.
+// Software rendering is slow (a few fps): every wait is in game time (window.__bl.m.time), never in frames or fps.
+import assert from "node:assert/strict";
+import { mkdirSync, rmdirSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const { chromium } = await import(process.env.E2E_PLAYWRIGHT ?? "playwright-core");
+const BASE = (process.env.E2E_URL ?? "http://localhost:3200").replace(/\/$/, "");
+const LOCK = process.env.E2E_LOCK ?? join(tmpdir(), "breachline-browser.lock");
+const ONLY = (process.env.E2E_ONLY ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+const VIEW = { width: 800, height: 500 };
+const LOAD = 300_000; // a match load in software GL (assets, warm-up, the 4 s versus screen)
+const ALLOWED = [/pointer ?lock/i];
+const HEROES = ["kestrel", "ember", "murk", "lumen", "anvil", "mend"];
+const MAPS = ["kiln", "driftyard", "saltworks"];
+
+// ---------- the one-browser-at-a-time lock ----------
+function takeLock() {
+  for (;;) {
+    try { mkdirSync(LOCK); return; } catch {
+      try { if (Date.now() - statSync(LOCK).mtimeMs > 10 * 60_000) { rmdirSync(LOCK); continue; } } catch { continue; }
+    }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000);
+  }
+}
+const freeLock = () => { try { rmdirSync(LOCK); } catch { /* already gone */ } };
+// the suite runs longer than the 10-minute stale window: keep the lock fresh while it runs
+const beat = setInterval(() => { try { const n = new Date(); utimesSync(LOCK, n, n); } catch { /* lost it */ } }, 60_000);
+
+// ---------- page instrumentation (runs before any page script) ----------
+const INIT = () => {
+  // pointer lock: granted at once, like a desktop browser after a click
+  let locked = null;
+  Object.defineProperty(Document.prototype, "pointerLockElement", { configurable: true, get() { return locked; } });
+  const change = () => queueMicrotask(() => document.dispatchEvent(new Event("pointerlockchange")));
+  Element.prototype.requestPointerLock = function () { if (locked !== this) { locked = this; change(); } return Promise.resolve(); };
+  Document.prototype.exitPointerLock = function () { if (locked) { locked = null; change(); } };
+  // audio probes: decoded buffers are the announcer's recorded lines; every start of one is logged on the audio clock
+  const probe = (window.__probe = { lineBufs: new WeakSet(), lines: [], speech: [], osc: 0, ctxs: [] });
+  const decode = BaseAudioContext.prototype.decodeAudioData;
+  BaseAudioContext.prototype.decodeAudioData = function (...a) {
+    return decode.apply(this, a).then((b) => { probe.lineBufs.add(b); return b; });
+  };
+  const start = AudioBufferSourceNode.prototype.start;
+  AudioBufferSourceNode.prototype.start = function (when = 0, ...rest) {
+    if (this.buffer && probe.lineBufs.has(this.buffer)) probe.lines.push({ at: Math.max(when, this.context.currentTime), dur: this.buffer.duration, now: this.context.currentTime });
+    return start.call(this, when, ...rest);
+  };
+  const ostart = OscillatorNode.prototype.start;
+  OscillatorNode.prototype.start = function (...a) { probe.osc++; return ostart.apply(this, a); };
+  if (globalThis.speechSynthesis) {
+    const speak = speechSynthesis.speak.bind(speechSynthesis);
+    speechSynthesis.speak = (u) => { probe.speech.push({ text: u.text, at: performance.now() }); return speak(u); };
+  }
+  const AC = window.AudioContext;
+  if (AC) window.AudioContext = class extends AC { constructor(...a) { super(...a); probe.ctxs.push(this); } };
+};
+
+// ---------- harness ----------
+const results = [];
+let browser, context;
+
+async function scenario(name, fn, { allow = [] } = {}) {
+  if (ONLY.length && !ONLY.some((o) => name.includes(o))) return;
+  const page = await context.newPage();
+  const errors = [], notes = [], ok = [...ALLOWED, ...allow];
+  page.on("console", (m) => { if (m.type() === "error" && !ok.some((r) => r.test(`${m.text()} ${m.location()?.url ?? ""}`))) errors.push(`console: ${m.text().slice(0, 400)}${m.location()?.url ? ` @ ${m.location().url}` : ""}`); });
+  page.on("pageerror", (e) => { if (!ok.some((r) => r.test(e.message))) errors.push(`pageerror: ${e.message.slice(0, 400)}`); });
+  page.on("dialog", (d) => d.accept().catch(() => {})); // the match's "Leave site?" guard
+  const t0 = Date.now();
+  let failure = null;
+  try {
+    await fn(page, (s) => notes.push(s));
+    await page.waitForTimeout(300); // late errors from the last action
+  } catch (e) { failure = e instanceof Error ? e.message.split("\n").slice(0, 6).join("\n") : String(e); }
+  if (!failure && errors.length) failure = `console/page errors:\n  ${[...new Set(errors)].slice(0, 6).join("\n  ")}`;
+  else if (failure && errors.length) failure += `\n  (also: ${[...new Set(errors)].slice(0, 3).join(" | ")})`;
+  const r = { name, ok: !failure, ms: Date.now() - t0, failure, notes };
+  results.push(r);
+  console.log(`${r.ok ? "PASS" : "FAIL"}  ${name}  (${(r.ms / 1000).toFixed(1)} s)`);
+  for (const n of notes) console.log(`      · ${n}`);
+  if (failure) console.log(`      ✗ ${failure.replace(/\n/g, "\n        ")}`);
+  await page.close().catch(() => {});
+}
+
+/** Fresh storage, then optional saved settings/profile, before the app reads them. */
+async function fresh(page, { settings, profile } = {}) {
+  await page.goto(`${BASE}/how-to-play`);
+  await page.evaluate(([s, p]) => {
+    localStorage.clear();
+    if (s) localStorage.setItem("breachline:v1:settings", JSON.stringify(s));
+    if (p) localStorage.setItem("breachline:v1:profile", JSON.stringify({ name: "Tester", hero: "kestrel", difficulty: "normal", mode: "standard", ...p }));
+  }, [settings, profile]);
+}
+
+/** Opens /play and waits until the match runs (versus screen gone). */
+async function match(page, q = {}, opts = {}) {
+  await fresh(page, opts);
+  const query = new URLSearchParams({ map: "kiln", hero: "kestrel", allies: "ember,murk", enemies: "lumen,anvil,mend", difficulty: "normal", mode: "standard", ...q });
+  await page.goto(`${BASE}/play?${query}`);
+  await page.locator(".versus").waitFor({ state: "visible", timeout: LOAD });
+  await page.waitForFunction(() => window.__bl?.m, null, { timeout: LOAD });
+  await page.locator(".versus").waitFor({ state: "detached", timeout: LOAD });
+  await page.waitForFunction(() => window.__bl.m.time > 0, null, { timeout: 60_000 });
+}
+
+const bl = (page, fn, arg) => page.evaluate(fn, arg);
+/** Waits until `sec` more seconds of game time have run. */
+async function sim(page, sec, timeout = 240_000) {
+  const until = (await bl(page, () => window.__bl.m.time)) + sec;
+  await page.waitForFunction((u) => window.__bl.m.time >= u, until, { timeout, polling: 100 });
+}
+/** Waits for a game-state predicate, polling. */
+const until = (page, fn, arg, timeout = 240_000) => page.waitForFunction(fn, arg, { timeout, polling: 100 });
+async function clickToPlay(page) {
+  await page.getByText("Click to play").waitFor({ timeout: 60_000 });
+  await page.mouse.click(VIEW.width / 2, VIEW.height / 2);
+  await until(page, () => window.__bl.controls.locked, null, 10_000);
+}
+/** All bots stand still (deterministic flows: nobody shoots, nobody plants). */
+const freezeBots = (page) => bl(page, () => { window.__bl.bots.think = () => ({}); });
+/** Ends the buy phase now. */
+async function toCombat(page) {
+  await bl(page, () => { const m = window.__bl.m; if (m.phase === "buy") m.phaseT = 0.02; });
+  await until(page, () => window.__bl.m.phase === "combat");
+}
+/** Ends the current round's end phase now (next round starts, or the match ends). */
+const skipEnd = (page) => bl(page, () => { const m = window.__bl.m; if (m.phase === "end") m.phaseT = 0.02; });
+/** Fakes the local player's death the way the rules leave it (no shooter needed). */
+const killMe = (page) => bl(page, () => {
+  const g = window.__bl, m = g.m, me = g.me;
+  me.hp = 0; me.alive = false; me.diedAt = m.time; me.deaths++;
+  m.events.push({ t: "kill", killer: m.players.find((p) => p.team !== me.team).id, victim: me.id, weapon: "pip", head: false });
+});
+const hud = (page) => page.locator(".hud");
+
+// ---------- scenarios ----------
+async function main() {
+  // Menu: loads, sound switch, settings and profile survive a reload, music starts only after a click.
+  await scenario("menu: load, sound toggle, settings persist across reload", async (page, note) => {
+    await fresh(page);
+    await page.goto(`${BASE}/`);
+    await page.locator(".home-logo").waitFor();
+    const sound = page.locator('button[role="switch"]').filter({ hasText: /Sound/ });
+    assert.equal(await sound.getAttribute("aria-checked"), "true", "sound starts on");
+    await page.mouse.click(5, 5); // the first gesture starts the music
+    await page.waitForTimeout(1500);
+    const on = await bl(page, () => ({ osc: window.__probe.osc, ctx: window.__probe.ctxs.map((c) => c.state) }));
+    assert.ok(on.ctx.includes("running"), `audio running after a click (contexts: ${on.ctx})`);
+    assert.ok(on.osc > 0, "music/UI notes scheduled once sound is on");
+    await sound.click();
+    assert.equal(await sound.getAttribute("aria-checked"), "false");
+    await expectText(sound, "Sound off");
+    await page.getByRole("radio", { name: "hard" }).click();
+    await page.locator(".home-form input").fill("Rook9");
+    await page.locator(".home-tab", { hasText: "Settings" }).click();
+    await page.getByRole("radio", { name: "Toggle" }).first().click();
+    await page.reload();
+    await page.locator(".home-logo").waitFor();
+    assert.equal(await sound.getAttribute("aria-checked"), "false", "sound off survives reload");
+    assert.equal(await page.getByRole("radio", { name: "hard" }).getAttribute("aria-checked"), "true", "difficulty survives reload");
+    assert.equal(await page.locator(".home-form input").inputValue(), "Rook9", "callsign survives reload");
+    const saved = await bl(page, () => JSON.parse(localStorage.getItem("breachline:v1:settings")));
+    assert.equal(saved.aimToggle, true, "aim mode survives reload");
+    // master mute: with sound off, a click starts nothing
+    const before = await bl(page, () => window.__probe.osc);
+    await page.mouse.click(5, 5);
+    await page.locator(".home-tab", { hasText: "Career" }).hover();
+    await page.waitForTimeout(1200);
+    const after = await bl(page, () => window.__probe.osc);
+    note(`oscillator starts after a muted click: ${after - before}`);
+    assert.equal(after - before, 0, "sound off must silence music and UI blips");
+  });
+
+  // Agent select (practice: no clock) — every hero opens and each of the 24 ability demos runs.
+  await scenario("agent select: every hero clickable, all 24 ability previews start", async (page, note) => {
+    await fresh(page, { profile: { mode: "practice" } });
+    await page.goto(`${BASE}/select`);
+    await page.locator(".sel-roster .sel-tile").first().waitFor();
+    // the 3D stage is a dynamic import: wait for it, then count the demo's writes (tags, HP readout, flash) on it
+    await page.locator(".sel-canvas canvas").waitFor({ timeout: LOAD });
+    await bl(page, () => {
+      window.__demoWrites = 0;
+      new MutationObserver(() => { window.__demoWrites++; }).observe(document.querySelector(".sel-canvas"), { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["style"] });
+    });
+    const silent = [];
+    for (let i = 0; i < HEROES.length; i++) {
+      const tile = page.locator(".sel-roster .sel-tile").nth(i);
+      await tile.click();
+      assert.equal(await tile.getAttribute("aria-pressed"), "true", `hero ${HEROES[i]} selected`);
+      const rows = page.locator(".sel-abilities .ap-row");
+      assert.equal(await rows.count(), 4);
+      for (let k = 0; k < 4; k++) {
+        const row = rows.nth(k), name = (await row.locator("b").first().textContent()).trim();
+        await row.click();
+        assert.equal(await row.getAttribute("aria-pressed"), "true", `${HEROES[i]} ${name} pressed`);
+        await page.locator(".ap-caption", { hasText: name }).waitFor({ timeout: 5000 });
+        assert.ok(await page.locator(".sel-stage.ap-on").count(), "stage switches to the demo");
+        await page.waitForTimeout(400);
+        await bl(page, () => { window.__demoWrites = 0; });
+        const ok = await page.waitForFunction(() => window.__demoWrites > 0, null, { timeout: 15_000, polling: 100 }).then(() => true, () => false);
+        if (!ok) silent.push(`${HEROES[i]}/${"CQEX"[k]} ${name}`);
+      }
+    }
+    note(`24 previews opened; demos with no stage output in 15 s: ${silent.length ? silent.join(", ") : "none"}`);
+    assert.deepEqual(silent, [], "every ability demo shows something on the stage");
+    await page.keyboard.press("q"); // keyboard toggle works too (Q on the last hero)
+  });
+
+  await scenario("agent select: lock-in path goes to the match with the pick", async (page) => {
+    await fresh(page);
+    await page.goto(`${BASE}/select`);
+    await page.locator(".sel-roster .sel-tile").first().waitFor();
+    await page.locator(".sel-timer b").waitFor();
+    const free = page.locator(".sel-roster .sel-tile:not([data-taken])").nth(1);
+    await free.click();
+    const pick = (await free.locator("small").textContent()).trim().toLowerCase();
+    await page.locator(".sel-lock").click();
+    await expectText(page.locator(".sel-timer b"), "LOCKED");
+    assert.ok(await page.locator(".sel-roster .sel-tile").first().isDisabled(), "roster frozen after lock-in");
+    await page.waitForURL(/\/play\?/, { timeout: 60_000 });
+    const q = new URL(page.url()).searchParams;
+    assert.equal(q.get("hero"), pick, "the locked hero goes to the match");
+    const allies = q.get("allies").split(",");
+    assert.equal(allies.length, 2, "both bot teammates locked");
+    assert.ok(!allies.includes(pick), "no duplicate agent on the team");
+    assert.equal(q.get("enemies").split(",").length, 3);
+  });
+
+  await scenario("agent select: timer runs out and locks the current pick", async (page) => {
+    await fresh(page, { profile: { hero: "murk" } });
+    await page.goto(`${BASE}/select`);
+    await page.locator(".sel-timer b").waitFor();
+    const first = Number(await page.locator(".sel-timer b").textContent());
+    assert.ok(first > 20 && first <= 30, `timer starts near 30 (got ${first})`);
+    await page.waitForURL(/\/play\?/, { timeout: 60_000 });
+    assert.equal(new URL(page.url()).searchParams.get("hero"), "murk");
+  });
+
+  for (const map of MAPS) {
+    await scenario(`versus → match on ${map}`, async (page) => {
+      await fresh(page);
+      await page.goto(`${BASE}/play?map=${map}&hero=anvil&difficulty=easy&mode=standard`);
+      await page.locator(".versus").waitFor({ timeout: LOAD });
+      await page.locator(".vs-card.me").waitFor();
+      await page.waitForFunction(() => window.__bl?.m, null, { timeout: LOAD });
+      await page.locator(".versus").waitFor({ state: "detached", timeout: LOAD });
+      const s = await bl(page, () => ({ map: window.__bl.m.map.id, hero: window.__bl.me.hero, n: window.__bl.m.players.length }));
+      assert.deepEqual(s, { map, hero: "anvil", n: 6 });
+      await clickToPlay(page);
+      const f0 = await bl(page, () => window.__bl.renderer.renderer.info.render.frame);
+      await sim(page, 1);
+      assert.ok((await bl(page, () => window.__bl.renderer.renderer.info.render.frame)) > f0, "frames render");
+      assert.ok(await bl(page, () => window.__bl.renderer.renderer.info.render.calls > 0), "draw calls issued");
+    });
+  }
+
+  await scenario("buy menu: layout has no overlaps at 1280×720 and 1024×640", async (page, note) => {
+    await match(page);
+    await bl(page, () => window.__bl.toggleBuy(true));
+    await page.locator('[data-buy="hornet"]').waitFor();
+    const bad = [];
+    for (const [width, height] of [[1280, 720], [1024, 640], [800, 500]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(800);
+      // the detail pane never hides stats: they fit, or it scrolls (at 800×500 the whole Armory scrolls instead)
+      const d = await bl(page, () => { const e = document.querySelector(".bx-detail"); return { sh: e.scrollHeight, ch: e.clientHeight, y: getComputedStyle(e).overflowY }; });
+      if (d.sh > d.ch + 1 && d.y !== "auto" && d.y !== "scroll") bad.push(`${width}×${height}: detail pane cut off (${d.sh}/${d.ch}, overflow ${d.y})`);
+      if (width === 1280 && d.sh > d.ch + 1) bad.push(`1280×720: detail pane needs a scrollbar (${d.sh}/${d.ch})`);
+      // every gun card can be clicked: nothing is drawn over it
+      const covered = await bl(page, () => [...document.querySelectorAll(".bx-gun[data-buy]")].filter((e) => {
+        e.scrollIntoView({ block: "nearest" });
+        const b = e.getBoundingClientRect(), hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+        return !e.contains(hit);
+      }).map((e) => e.dataset.buy));
+      if (covered.length) bad.push(`${width}×${height}: covered cards ${covered.join(", ")}`);
+      if (width === 800) { // scrolling layout: overlaps only, cards below the fold are expected
+        const r = await bl(page, () => {
+          const box = (e) => e.getBoundingClientRect(), all = [...document.querySelectorAll(".bx-body .bx-card, .bx-bottom .bx-card")];
+          let n = 0;
+          for (const a of all) for (const b of all) if (a !== b && !a.contains(b) && !b.contains(a)) {
+            const p = box(a), q = box(b), x = Math.min(p.right, q.right) - Math.max(p.left, q.left), y = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
+            if (x > 2 && y > 2) n++;
+          }
+          return n;
+        });
+        if (r) bad.push(`800×500: ${r / 2} overlapping card pairs`);
+        continue;
+      }
+      const r = await bl(page, () => {
+        const box = (e) => e.getBoundingClientRect();
+        const top = [...document.querySelectorAll(".bx-body .bx-card, .bx-body h4, .bx-detail")].map((e) => ({ e, r: box(e) }));
+        const bottom = [...document.querySelectorAll(".bx-bottom .bx-card, .bx-bottom h4")].map((e) => ({ e, r: box(e) }));
+        const name = (e) => (e.dataset.buy ?? e.textContent).trim().slice(0, 20);
+        const hits = [];
+        for (const a of top) for (const b of bottom) {
+          const x = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), y = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+          if (x > 2 && y > 2) hits.push(`${name(a.e)} × ${name(b.e)} (${Math.round(y)} px)`);
+        }
+        const off = [...document.querySelectorAll(".bx [data-buy]")].filter((e) => box(e).bottom > innerHeight + 1 || box(e).right > innerWidth + 1).map(name);
+        return { hits, off };
+      });
+      if (r.hits.length || r.off.length) bad.push(`${width}×${height}: overlaps ${r.hits.slice(0, 4).join(", ") || "none"}; off screen ${r.off.join(", ") || "none"}`);
+    }
+    for (const b of bad) note(b);
+    assert.deepEqual(bad, [], "armory sections overlap or cards fall off screen");
+  });
+
+  await scenario("buy menu: every class, sell by right-click, unaffordable blocked, armor, abilities", async (page, note) => {
+    await page.setViewportSize({ width: 1280, height: 720 }); // the armory's desktop layout (smaller: see the layout scenario)
+    await match(page);
+    await clickToPlay(page);
+    await freezeBots(page);
+    await bl(page, () => { window.__bl.me.funds = 9000; });
+    await page.keyboard.press("b");
+    const menu = page.locator('.bx[role="dialog"]');
+    await menu.waitFor({ timeout: 10_000 });
+    const me = () => bl(page, () => { const p = window.__bl.me; return { primary: p.primary, sidearm: p.sidearm, funds: p.funds, armor: p.armor, C: p.charges.C, Q: p.charges.Q, slot: p.slot }; });
+    const card = (id) => page.locator(`[data-buy="${id}"]`);
+    for (const [id, cls] of [["hornet", "SMG"], ["brute", "Shotgun"], ["ranger", "Rifle"], ["kite", "Sniper"], ["gale", "Heavy"], ["lancer", "Rifle"]]) {
+      await card(id).click();
+      const s = await me();
+      assert.equal(s.primary, id, `bought ${cls} ${id}`);
+      assert.equal(s.funds, 9000 - PRICES[id], `${id}: a primary over one bought this phase refunds it (funds ${s.funds})`);
+    }
+    await card("needle").click();
+    assert.equal((await me()).sidearm, "needle", "bought a sidearm");
+    await card("lancer").click({ button: "right" });
+    let s = await me();
+    assert.equal(s.primary, null, "right-click sells the primary");
+    assert.equal(s.funds, 9000 - 600, "sale refunds in full");
+    await card("light").click();
+    assert.equal((await me()).armor, 25, "light armor");
+    await card("heavy").click();
+    s = await me();
+    assert.equal(s.armor, 50, "heavy armor");
+    assert.equal(s.funds, 9000 - 600 - 1000, "heavy over a fresh light costs the difference");
+    await card("heavy").click({ button: "right" });
+    assert.equal((await me()).armor, 25, "selling heavy goes back to the light");
+    await card("C").click();
+    s = await me();
+    assert.equal(s.C, 1, "bought ability C");
+    await card("C").click({ button: "right" });
+    assert.equal((await me()).C, 0, "sold ability C");
+    await card("Q").click();
+    assert.equal((await me()).Q, 1, "bought ability Q");
+    // unaffordable: nothing changes, card marked
+    await bl(page, () => { window.__bl.me.funds = 100; });
+    await page.waitForFunction(() => /\bno\b/.test(document.querySelector('[data-buy="longbow"]')?.className ?? ""), null, { timeout: 30_000 }); // next HUD tick
+    const fundsBefore = (await me()).funds;
+    await card("longbow").click();
+    s = await me();
+    assert.notEqual(s.primary, "longbow", "unaffordable buy blocked");
+    assert.equal(s.funds, fundsBefore);
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "detached", timeout: 5000 });
+    assert.ok(await bl(page, () => window.__bl.controls.locked), "closing the armory re-locks the mouse");
+    // the armory closes itself when the buy phase ends
+    await page.keyboard.press("b");
+    await menu.waitFor();
+    await toCombat(page);
+    await menu.waitFor({ state: "detached", timeout: 30_000 });
+    note("armory closed at combat start");
+  });
+
+  await scenario("HUD: minimap, compass, objective, weapon stack, vitals, timer", async (page) => {
+    await match(page);
+    await clickToPlay(page);
+    for (const sel of [".minimap", ".compass", ".obj-side", ".stack", ".vitals", ".top .timer", ".abar", ".ammo"]) {
+      assert.ok(await page.locator(sel).first().isVisible(), `${sel} visible`);
+    }
+    assert.ok(await page.locator(".compass .mark").count() > 0, "compass shows site marks");
+    assert.ok((await page.locator(".map-loc").textContent()).trim().length > 0, "minimap names where you are");
+  });
+
+  await scenario("weapons: 1/2/3, mouse wheel, ADS hold", async (page) => {
+    await match(page);
+    await clickToPlay(page);
+    await freezeBots(page);
+    await bl(page, () => { const g = window.__bl; g.me.funds = 5000; g.buy("lancer"); });
+    const slot = () => bl(page, () => window.__bl.me.slot);
+    await until(page, () => window.__bl.me.slot === "primary");
+    for (const [key, want] of [["2", "sidearm"], ["3", "knife"], ["1", "primary"]]) {
+      await page.keyboard.press(key);
+      await until(page, (w) => window.__bl.me.slot === w, want, 30_000).catch(() => {});
+      assert.equal(await slot(), want, `key ${key} → ${want}`);
+    }
+    await page.mouse.move(VIEW.width / 2, VIEW.height / 2);
+    for (const want of ["sidearm", "knife", "primary"]) {
+      await page.mouse.wheel(0, 120);
+      await until(page, (w) => window.__bl.me.slot === w, want, 30_000).catch(() => {});
+      assert.equal(await slot(), want, `wheel down → ${want}`);
+      await page.waitForTimeout(200); // one switch per notch (120 ms)
+    }
+    await page.mouse.wheel(0, -120);
+    await until(page, () => window.__bl.me.slot === "knife", null, 30_000).catch(() => {});
+    assert.equal(await slot(), "knife", "wheel up goes back");
+    await page.keyboard.press("1");
+    await until(page, () => window.__bl.me.slot === "primary", null, 30_000);
+    await page.mouse.down({ button: "right" });
+    await until(page, () => window.__bl.me.ads > 0, null, 30_000);
+    await page.mouse.up({ button: "right" });
+    await until(page, () => window.__bl.me.ads === 0 && window.__bl.controls.ads === 0, null, 30_000);
+    // switching drops the aim
+    await page.mouse.down({ button: "right" });
+    await until(page, () => window.__bl.controls.ads > 0, null, 10_000);
+    await page.keyboard.press("2");
+    await until(page, () => window.__bl.controls.ads === 0 && window.__bl.me.slot === "sidearm", null, 30_000);
+    await page.mouse.up({ button: "right" });
+  });
+
+  await scenario("pause: resume, leave confirm (stay, then leave)", async (page) => {
+    await match(page);
+    await clickToPlay(page);
+    await bl(page, () => document.exitPointerLock()); // what Esc does in a real browser
+    await page.locator(".pn-pause .pn-title", { hasText: "Paused" }).waitFor({ timeout: 10_000 });
+    const t = await bl(page, () => window.__bl.m.time);
+    await page.waitForTimeout(1500);
+    assert.equal(await bl(page, () => window.__bl.m.time), t, "the match is frozen while paused");
+    await page.getByRole("button", { name: "Resume" }).click();
+    await until(page, () => window.__bl.controls.locked, null, 10_000);
+    await page.locator(".pn-pause").waitFor({ state: "detached" });
+    await sim(page, 0.3, 60_000);
+    await bl(page, () => document.exitPointerLock());
+    await page.getByRole("button", { name: /^Settings/ }).click();
+    await page.locator(".pn-wide .pn-title", { hasText: "Settings" }).waitFor();
+    await page.locator(".pn-back").click();
+    await page.getByRole("button", { name: "Leave match" }).click();
+    await page.getByRole("alertdialog", { name: "Leave match" }).waitFor();
+    await page.getByRole("button", { name: "Stay" }).click();
+    await page.locator(".pn-pause .pn-title", { hasText: "Paused" }).waitFor();
+    await page.getByRole("button", { name: "Leave match" }).click();
+    await page.getByRole("alertdialog").getByRole("link", { name: "Leave match" }).click();
+    await page.waitForURL(`${BASE}/`, { timeout: 30_000 });
+    await page.locator(".home-logo").waitFor();
+    // the left match makes no more sound: no announcer line after leaving
+    const lines = await bl(page, () => window.__probe.lines.length);
+    await page.waitForTimeout(2000);
+    assert.equal(await bl(page, () => window.__probe.lines.length), lines, "no announcer line after leaving");
+  });
+
+  // Keys over the menus: the Armory takes Esc / arrows when opened with B; over the pause menu B, Tab and M do nothing
+  // (no frozen shop, no stacked scoreboard or map), Tab moves focus, Esc steps back then resumes; the browser's Back
+  // and the mouse's back button don't drop the match.
+  await scenario("menus: Armory keys, B/Tab/M over the pause menu, Esc, Back asks to leave", async (page) => {
+    await match(page);
+    await clickToPlay(page);
+    await page.keyboard.press("KeyB");
+    await page.locator(".bx").waitFor();
+    assert.equal(await bl(page, () => document.activeElement?.className), "bx", "the Armory has focus when opened with B");
+    await page.keyboard.press("ArrowRight");
+    assert.ok(await bl(page, () => !!document.activeElement?.dataset.buy), "arrows move onto a card");
+    await page.keyboard.press("Escape");
+    await page.locator(".bx").waitFor({ state: "detached", timeout: 5000 });
+    await until(page, () => window.__bl.controls.locked, null, 10_000);
+
+    await bl(page, () => document.exitPointerLock());
+    await page.locator(".pn-pause .pn-title", { hasText: "Paused" }).waitFor({ timeout: 10_000 });
+    const t = await bl(page, () => window.__bl.m.phaseT);
+    await page.keyboard.press("KeyB");
+    await page.waitForTimeout(600);
+    assert.equal(await page.locator(".bx").count(), 0, "B over the pause menu opens no Armory");
+    assert.equal(await bl(page, () => window.__bl.m.phaseT), t, "still paused");
+    await page.keyboard.down("Tab"); await page.keyboard.down("KeyM");
+    await page.waitForTimeout(400);
+    assert.equal(await page.locator(".stage table").count(), 0, "no scoreboard under the pause menu");
+    assert.ok(await bl(page, () => [...document.querySelectorAll(".tacmap")].every((e) => getComputedStyle(e).display === "none")), "no tactical map under the pause menu");
+    await page.keyboard.up("KeyM"); await page.keyboard.up("Tab");
+    assert.notEqual(await bl(page, () => document.activeElement?.tagName), "BODY", "Tab moves keyboard focus in the pause menu");
+
+    await page.getByRole("button", { name: /^Settings/ }).click();
+    await page.locator(".pn-wide .pn-title", { hasText: "Settings" }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.locator(".pn-pause .pn-title", { hasText: "Paused" }).waitFor({ timeout: 5000 });
+    await page.keyboard.press("Escape");
+    await until(page, () => window.__bl.controls.locked, null, 10_000);
+    await page.locator(".pn-pause").waitFor({ state: "detached" });
+
+    const cdp = await page.context().newCDPSession(page);
+    for (const type of ["mousePressed", "mouseReleased"]) await cdp.send("Input.dispatchMouseEvent", { type, x: VIEW.width / 2, y: VIEW.height / 2, button: "back", buttons: 0, clickCount: 1 });
+    await page.waitForTimeout(1500);
+    assert.ok(page.url().includes("/play"), `the mouse back button stays in the match (url ${page.url()})`);
+
+    await page.goBack();
+    await page.getByRole("alertdialog", { name: "Leave match" }).waitFor({ timeout: 10_000 });
+    assert.ok(page.url().includes("/play"), "Back asks first");
+    assert.ok(await bl(page, () => !!window.__bl.m && window.__bl.m.time > 0), "the same match is still running");
+    await page.getByRole("button", { name: "Stay" }).click();
+    await page.locator(".pn-pause .pn-title", { hasText: "Paused" }).waitFor();
+  });
+
+  // Hold M: the mouse moves a cursor over the tactical map; a click pings there (rules, minimap, compass, world), not a shot.
+  await scenario("tactical map: hold M, click to ping (vs bots and on the range)", async (page, note) => {
+    for (const mode of ["standard", "practice"]) {
+      await match(page, { mode });
+      await clickToPlay(page);
+      await freezeBots(page);
+      const before = await bl(page, () => { const me = window.__bl.me; return { x: me.pos.x, z: me.pos.z, shots: me.shots }; });
+      await page.keyboard.down("KeyM");
+      await page.locator(".tacmap").waitFor({ state: "visible", timeout: 10_000 });
+      await expectText(page.locator(".tac-hint"), "Click: ping");
+      await page.mouse.move(VIEW.width / 2 + 60, VIEW.height / 2, { steps: 3 });
+      await page.mouse.down(); await page.mouse.up();
+      await until(page, () => window.__bl.m.pings.some((g) => g.owner === window.__bl.me.id && g.kind === "mark"), null, 30_000);
+      const ping = await bl(page, () => window.__bl.m.pings.find((g) => g.owner === window.__bl.me.id && g.kind === "mark").pos);
+      note(`${mode}: you at (${before.x.toFixed(1)}, ${before.z.toFixed(1)}), ping at (${ping.x.toFixed(1)}, ${ping.z.toFixed(1)})`);
+      assert.ok(ping.x > before.x + 1 && Math.abs(ping.z - before.z) < 1, `${mode}: the ping is right of you, where the cursor went`);
+      assert.equal(await bl(page, () => window.__bl.me.shots), before.shots, `${mode}: the click didn't shoot`);
+      await page.locator(".compass .mark.ping").first().waitFor({ timeout: 10_000 });
+      await until(page, () => window.__bl.renderer.pingObjs.size > 0, null, 10_000);
+      await page.keyboard.up("KeyM");
+      await page.locator(".tacmap").waitFor({ state: "hidden", timeout: 10_000 });
+    }
+  });
+
+  // Aimed placements: E (Forge Wall) shows a ghost instead of casting; a left click puts the wall exactly there, no shot.
+  await scenario("abilities: Forge Wall aims with a ghost, a click places it (practice range, Anvil)", async (page, note) => {
+    await match(page, { mode: "practice", hero: "anvil" });
+    await clickToPlay(page);
+    await freezeBots(page);
+    await bl(page, () => {
+      const g = window.__bl, r = g.renderer, show = r.preview.bind(r);
+      r.preview = (p) => { window.__ghost = p && JSON.parse(JSON.stringify(p)); show(p); }; // what the ghost draws
+      g.controls.pitch = -0.3; // at the floor ~5 m ahead
+    });
+    const shots = await bl(page, () => window.__bl.me.shots);
+    await page.keyboard.press("KeyE");
+    await until(page, () => window.__bl.controls.aiming === "E" && window.__ghost?.kind === "wall", null, 30_000);
+    await expectText(hud(page).locator(".aim-hint"), "Click to place");
+    await sim(page, 0.3, 60_000);
+    assert.equal(await bl(page, () => window.__bl.me.cast), null, "the key alone doesn't cast");
+    const ghost = await bl(page, () => window.__ghost);
+    assert.ok(ghost.ok && ghost.box, "a box ghost");
+    await page.mouse.down(); await page.mouse.up();
+    await until(page, () => window.__bl.m.effects.some((e) => e.kind === "wall" && e.owner === window.__bl.me.id), null, 60_000);
+    const wall = await bl(page, () => window.__bl.m.effects.find((e) => e.kind === "wall" && e.owner === window.__bl.me.id).box);
+    note(`ghost ${JSON.stringify(ghost.box.min.map((v) => +v.toFixed(2)))}…${JSON.stringify(ghost.box.max.map((v) => +v.toFixed(2)))}`);
+    for (const k of ["min", "max"]) for (let i = 0; i < 3; i++) assert.ok(Math.abs(wall[k][i] - ghost.box[k][i]) < 1e-6, `the wall is the previewed box (${k}[${i}])`);
+    assert.equal(await bl(page, () => window.__bl.me.shots), shots, "the click didn't shoot");
+    assert.equal(await bl(page, () => window.__bl.controls.aiming), null, "aiming ends");
+    assert.equal(await bl(page, () => window.__ghost), null, "the ghost is hidden");
+    assert.equal(await hud(page).locator(".aim-hint").count(), 0, "the hint goes");
+  });
+
+  // The carrier's long objective line stays clear of the minimap on a small window.
+  await scenario("HUD: carrier objective line clears the minimap at 1024×640", async (page) => {
+    await page.setViewportSize({ width: 1024, height: 640 });
+    await match(page);
+    await bl(page, () => { const g = window.__bl; g.m.charge.state = "carried"; g.m.charge.carrier = g.me.id; });
+    await clickToPlay(page).catch(() => {});
+    await page.locator(".obj-line").waitFor();
+    await page.waitForTimeout(400);
+    const r = await bl(page, () => {
+      const a = document.querySelector(".minimap").getBoundingClientRect();
+      return [...document.querySelectorAll(".obj-row > *")].map((e) => e.getBoundingClientRect()).filter((b) => b.left < a.right && b.top < a.bottom).length;
+    });
+    assert.equal(r, 0, "objective row overlaps the minimap");
+  });
+
+  await scenario("death → spectate a teammate → next round", async (page) => {
+    await match(page);
+    await clickToPlay(page);
+    await freezeBots(page);
+    await toCombat(page);
+    await killMe(page);
+    const spec = page.locator(".spec.panel");
+    await spec.waitFor({ timeout: 30_000 });
+    await expectText(spec, "SPECTATING");
+    const first = (await spec.locator("b").textContent()).trim();
+    assert.ok(first.length > 0, "spectated teammate named");
+    await page.mouse.click(VIEW.width / 2, VIEW.height / 2); // next teammate
+    await page.waitForFunction((f) => document.querySelector(".spec.panel b")?.textContent.trim() !== f, first, { timeout: 30_000 });
+    assert.ok(!(await page.locator(".stack").count()), "no weapon stack of yours while spectating");
+    // round ends (time), next round: alive again, back in first person
+    await bl(page, () => { window.__bl.m.phaseT = 0.02; });
+    await until(page, () => window.__bl.m.phase === "end");
+    await skipEnd(page);
+    await until(page, () => window.__bl.m.round === 2 && window.__bl.me.alive);
+    await spec.waitFor({ state: "detached", timeout: 30_000 });
+    assert.equal(await bl(page, () => window.__bl.me.hp), 100);
+  });
+
+  await scenario("bomb cam: team dead after plant orbits the Charge", async (page, note) => {
+    await match(page);
+    await clickToPlay(page);
+    await freezeBots(page);
+    await toCombat(page);
+    // the Charge planted in the middle of site A, then my whole team down
+    await bl(page, () => {
+      const g = window.__bl, m = g.m, cell = m.map.size.x / m.map.w, at = (r, c) => m.map.rows[r]?.[c];
+      let spot = null;
+      m.map.rows.forEach((row, r) => [...row].forEach((ch, c) => {
+        if (!spot && ch === "a" && [-1, 0, 1].every((dr) => [-1, 0, 1].every((dc) => at(r + dr, c + dc) === "a"))) spot = { x: (c + 0.5) * cell, y: 0, z: (r + 0.5) * cell };
+      }));
+      Object.assign(m.charge, { state: "planted", carrier: null, site: "A", pos: spot, plantedAt: m.time });
+      m.phase = "planted"; m.phaseTotal = m.phaseT = 30;
+      for (const p of m.players) if (p.team === g.me.team && p.id !== g.me.id) { p.alive = false; p.hp = 0; p.diedAt = m.time; }
+    });
+    await killMe(page);
+    const label = page.locator(".charge-cam");
+    await label.waitFor({ timeout: 30_000 });
+    await expectText(label, "Watching the Charge");
+    assert.ok(await page.locator(".timer.planted").count(), "the fuse timer stays up");
+    assert.ok(!(await page.locator(".spec.panel").count()), "nobody to spectate");
+    await sim(page, 1.5); // the blend from the death view is done
+    const cam = () => bl(page, () => {
+      const g = window.__bl, c = g.renderer.camera, p = c.position, ch = g.m.charge.pos, y = c.rotation.y, x = c.rotation.x;
+      const f = { x: -Math.sin(y) * Math.cos(x), y: Math.sin(x), z: -Math.cos(y) * Math.cos(x) };
+      const v = { x: ch.x - p.x, y: ch.y + 0.5 - p.y, z: ch.z - p.z }, t = v.x * f.x + v.y * f.y + v.z * f.z;
+      return {
+        miss: Math.hypot(v.x - f.x * t, v.y - f.y * t, v.z - f.z * t), // how far the view's center line passes from the Charge
+        dist: Math.hypot(v.x, v.y, v.z), yaw: g.controls.yaw, camYaw: y, want: g.orbit.dist,
+        inBox: g.m.map.boxes.some((b) => p.x > b.min[0] && p.x < b.max[0] && p.y > b.min[1] && p.y < b.max[1] && p.z > b.min[2] && p.z < b.max[2]),
+        downDeg: -x * 180 / Math.PI,
+      };
+    });
+    const a = await cam();
+    note(`aim misses the Charge by ${a.miss.toFixed(3)} m, ${a.dist.toFixed(2)} m away, looking ${a.downDeg.toFixed(0)}° down`);
+    assert.ok(a.miss < 0.05, `camera centered on the Charge (${a.miss})`);
+    assert.ok(a.dist > 0.5 && a.dist <= 9.01, `orbit distance ${a.dist}`);
+    assert.ok(a.downDeg >= 9.9 && a.downDeg <= 70.1, `pitch clamped (${a.downDeg})`);
+    assert.ok(!a.inBox, "camera outside every box");
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: join(process.env.E2E_SHOTS, "bombcam-1.png") });
+    // the mouse turns the orbit (pointer-locked deltas), the wheel zooms out
+    const y0 = await bl(page, () => window.__bl.controls.yaw);
+    await bl(page, () => { for (let i = 0; i < 6; i++) document.dispatchEvent(new MouseEvent("mousemove", { movementX: 60, movementY: 25 })); });
+    const y1 = await bl(page, () => window.__bl.controls.yaw);
+    assert.ok(Math.abs(y1 - y0) > 0.3, `mouse turns the orbit (${y0} → ${y1})`);
+    await page.mouse.move(VIEW.width / 2, VIEW.height / 2);
+    for (let i = 0; i < 4; i++) await page.mouse.wheel(0, 200);
+    await sim(page, 1.2);
+    const b = await cam();
+    assert.ok(b.want > a.want + 1, `wheel zooms out (${a.want} → ${b.want})`);
+    assert.ok(Math.abs(Math.atan2(Math.sin(b.camYaw - b.yaw), Math.cos(b.camYaw - b.yaw))) < 0.01, "the camera follows the turn");
+    assert.ok(b.miss < 0.05 && !b.inBox, `still on the Charge, out of the boxes (${b.miss}, ${b.inBox})`);
+    note(`after turn + zoom: ${b.dist.toFixed(2)} m away (asked ${b.want.toFixed(2)})`);
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: join(process.env.E2E_SHOTS, "bombcam-2.png") });
+    // it goes off, the round-end pause still watches it; next round you're back in first person
+    await bl(page, () => { window.__bl.m.phaseT = 0.02; });
+    await until(page, () => window.__bl.m.phase === "end");
+    assert.ok(await label.count(), "still watching through the round end");
+    if (process.env.E2E_SHOTS) { await sim(page, 0.6); await page.screenshot({ path: join(process.env.E2E_SHOTS, "bombcam-3.png") }); }
+    await skipEnd(page);
+    await until(page, () => window.__bl.m.round === 2 && window.__bl.me.alive);
+    await label.waitFor({ state: "detached", timeout: 30_000 });
+  });
+
+  await scenario("plant → defuse flow (announcer: planted, defused)", async (page, note) => {
+    await match(page);
+    await clickToPlay(page);
+    await freezeBots(page);
+    await bl(page, () => { const g = window.__bl; g.cues = []; const s = g.sound, cue = s.cue.bind(s); s.cue = (c) => { g.cues.push(c); return cue(c); }; });
+    await toCombat(page);
+    // the Charge to me, standing in the middle of site A
+    await bl(page, () => {
+      const g = window.__bl, m = g.m, me = g.me, cell = m.map.size.x / m.map.w;
+      const at = (r, c) => m.map.rows[r]?.[c];
+      let spot = null;
+      m.map.rows.forEach((row, r) => [...row].forEach((ch, c) => {
+        if (!spot && ch === "a" && [-1, 0, 1].every((dr) => [-1, 0, 1].every((dc) => at(r + dr, c + dc) === "a"))) spot = { x: (c + 0.5) * cell, z: (r + 0.5) * cell };
+      }));
+      me.pos = { x: spot.x, y: 0, z: spot.z }; me.vel = { x: 0, y: 0, z: 0 };
+      m.charge.state = "carried"; m.charge.carrier = me.id;
+      const sample = g.controls.sample.bind(g.controls);
+      g.controls.sample = () => ({ ...sample(), use: true });
+    });
+    await page.locator(".ring").waitFor({ timeout: 60_000 });
+    await until(page, () => window.__bl.m.phase === "planted", null, 300_000);
+    assert.equal(await bl(page, () => window.__bl.m.charge.site), "A");
+    // a defender walks up and holds the use key
+    await bl(page, () => {
+      const g = window.__bl, m = g.m, c = m.charge.pos;
+      const d = m.players.find((p) => p.team !== g.me.team && p.alive);
+      d.pos = { x: c.x + 0.5, y: c.y, z: c.z }; d.vel = { x: 0, y: 0, z: 0 };
+      g.bots.think = () => ({ [d.id]: { mx: 0, mz: 0, yaw: d.yaw, pitch: 0, jump: false, crouch: false, walk: false, fire: false, reload: false, use: true, slot: d.slot, ability: null, ads: 0, ping: false, drop: false, reset: false, dropCharge: false } });
+    });
+    await until(page, () => window.__bl.m.phase === "end", null, 300_000);
+    const r = await bl(page, () => ({ state: window.__bl.m.charge.state, reason: window.__bl.m.rounds.at(-1).reason, cues: window.__bl.cues }));
+    note(`cues: ${r.cues.join(" ")}`);
+    assert.equal(r.state, "defused");
+    assert.equal(r.reason, "defused");
+    for (const c of ["planted", "defuseOn", "defused", "roundLost"]) assert.ok(r.cues.includes(c), `cue ${c}`);
+    await page.locator(".pn-rend-why, .hud").first().waitFor();
+  });
+
+  await scenario("plant/defuse animation: kneels with both hands on the Charge, first person holds it", async (page, note) => {
+    await match(page);
+    const programs = await bl(page, () => window.__bl.renderer.renderer.info.programs.length);
+    await clickToPlay(page);
+    await freezeBots(page);
+    await toCombat(page);
+    // first person: I plant in the middle of site A
+    await bl(page, () => {
+      const g = window.__bl, m = g.m, me = g.me, cell = m.map.size.x / m.map.w, at = (r, c) => m.map.rows[r]?.[c];
+      let spot = null;
+      m.map.rows.forEach((row, r) => [...row].forEach((ch, c) => {
+        if (!spot && ch === "a" && [-1, 0, 1].every((dr) => [-1, 0, 1].every((dc) => at(r + dr, c + dc) === "a"))) spot = { x: (c + 0.5) * cell, z: (r + 0.5) * cell };
+      }));
+      window.__spot = spot;
+      me.pos = { x: spot.x, y: 0, z: spot.z }; me.vel = { x: 0, y: 0, z: 0 };
+      m.charge.state = "carried"; m.charge.carrier = me.id;
+      const sample = g.controls.sample.bind(g.controls);
+      window.__use = true;
+      g.controls.sample = () => ({ ...sample(), mx: 0, mz: 0, use: window.__use });
+    });
+    await until(page, () => window.__bl.me.plant > 1.2);
+    const fp = await bl(page, () => {
+      const g = window.__bl, R = g.renderer, V = R.camera.position.constructor, held = R.charge.held, b = R.vmBody;
+      const ndc = held.localToWorld(new V(0, 0.2, 0)).project(R.vmCamera);
+      const grip = (s, hand) => hand.getWorldPosition(new V()).distanceTo(held.localToWorld(new V(0.2 * s, 0.2, 0.05)));
+      return { held: held.visible, ndc: [ndc.x, ndc.y], gun: R.vmGun.visible, eye: R.camera.position.y - g.me.pos.y, hands: [grip(1, b.right[2]), grip(-1, b.left[2])] };
+    });
+    note(`first person: Charge on screen at (${fp.ndc.map((v) => v.toFixed(2))}), eye ${fp.eye.toFixed(2)} m, hands ${fp.hands.map((v) => (v * 100).toFixed(1))} cm off the grips`);
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: join(process.env.E2E_SHOTS, "plant-1p.png") });
+    assert.ok(fp.held, "the Charge is in the planter's hands");
+    assert.ok(Math.abs(fp.ndc[0]) < 0.5 && fp.ndc[1] > -1 && fp.ndc[1] < 0, "…low in the middle of the view");
+    assert.equal(fp.gun, false, "the gun is lowered out of view");
+    assert.ok(fp.eye < 1.2, `the camera dips to kneeling height (${fp.eye.toFixed(2)} m)`);
+    for (const h of fp.hands) assert.ok(h < 0.03, "both hands on its grips");
+    // letting go cancels: the gun comes back, the Charge goes back on my back, the eye rises
+    await bl(page, () => { window.__use = false; });
+    await sim(page, 0.8);
+    const back = await bl(page, () => { const g = window.__bl, R = g.renderer; return { held: R.charge.held.visible, gun: R.vmGun.visible, eye: R.camera.position.y - g.me.pos.y, plant: g.me.plant }; });
+    assert.deepEqual([back.held, back.gun, back.plant], [false, true, 0], "cancelled cleanly");
+    assert.ok(back.eye > 1.5, "standing eye height again");
+
+    // third person: a teammate plants; I stand beside them, looking at them
+    await bl(page, () => {
+      const g = window.__bl, m = g.m, me = g.me, spot = window.__spot;
+      const mate = m.players.find((p) => p.team === me.team && p.id !== me.id);
+      window.__mate = mate.id;
+      mate.pos = { x: spot.x, y: 0, z: spot.z }; mate.vel = { x: 0, y: 0, z: 0 }; mate.yaw = 0.6;
+      m.charge.carrier = mate.id;
+      g.bots.think = () => ({ [mate.id]: { mx: 0, mz: 0, yaw: 0.6, pitch: 0, jump: false, crouch: false, walk: false, fire: false, reload: false, use: true, slot: mate.slot, ability: null, ads: 0, ping: false, drop: false, reset: false, dropCharge: false } });
+      me.pos = { x: spot.x - Math.sin(0.6 + 0.8) * 1.8, y: 0, z: spot.z - Math.cos(0.6 + 0.8) * 1.8 };
+      const dx = spot.x - me.pos.x, dz = spot.z - me.pos.z, yaw = Math.atan2(-dx, -dz), pitch = Math.atan2(0.55 - 1.62, Math.hypot(dx, dz));
+      g.controls.yaw = yaw; g.controls.pitch = pitch;
+      const sample = g.controls.sample;
+      g.controls.sample = () => ({ ...sample(), yaw, pitch });
+    });
+    await until(page, () => { const m = window.__bl.m; return m.players.find((p) => p.id === window.__mate).plant > 2.2; });
+    const tp = await bl(page, () => {
+      const g = window.__bl, m = g.m, R = g.renderer, V = R.camera.position.constructor, p = m.players.find((q) => q.id === window.__mate), a = R.avatars.get(p.id);
+      const bone = (re) => { let b; a.root.traverse((o) => { if (!b && re.test(o.name)) b = o; }); return b.getWorldPosition(new V()); };
+      const c = R.charge.group.position, mid = new V(c.x, c.y + 0.4, c.z);
+      const r = a.root.position, fwd = (c.x - r.x) * -Math.sin(p.yaw) + (c.z - r.z) * -Math.cos(p.yaw); // ahead of the kneeling body
+      window.__held = { x: c.x, z: c.z };
+      return { clip: a.current, hips: bone(/Hips$/).y - p.pos.y, hands: [bone(/RightHand$/).distanceTo(mid), bone(/LeftHand$/).distanceTo(mid)], gun: a.gun.visible, charge: { y: c.y - p.pos.y, fwd, visible: R.charge.group.visible }, w: a.workW };
+    });
+    note(`third person: ${tp.clip}, hips ${tp.hips.toFixed(2)} m, hands ${tp.hands.map((v) => v.toFixed(2))} m from the Charge, Charge ${tp.charge.fwd.toFixed(2)} m ahead`);
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: join(process.env.E2E_SHOTS, "plant-3p.png") });
+    assert.equal(tp.clip, "kneel-idle");
+    assert.equal(tp.w, 1);
+    assert.ok(tp.hips < 0.75, `kneeling: hips ${tp.hips.toFixed(2)} m up`);
+    for (const h of tp.hands) assert.ok(h < 0.3, `both hands on the Charge (${h.toFixed(2)} m)`);
+    assert.equal(tp.gun, false, "gun slung");
+    assert.ok(tp.charge.visible && tp.charge.fwd > 0.15 && tp.charge.y < 0.05, "the Charge on the floor in front of them");
+    // planted: it stays where the hands put it (where the rules have it)
+    await until(page, () => window.__bl.m.phase === "planted");
+    await sim(page, 0.3);
+    const after = await bl(page, () => { const g = window.__bl, R = g.renderer, h = window.__held, c = R.charge.group.position, q = g.m.charge.pos; return { off: Math.hypot(c.x - h.x, c.z - h.z), rules: Math.hypot(c.x - q.x, c.z - q.z), w: R.avatars.get(window.__mate).workW }; });
+    assert.ok(after.off < 0.01 && after.rules < 0.01, `planted Charge kept its spot (moved ${after.off.toFixed(2)} m)`);
+    assert.equal(after.w, 0, "the planter stood up");
+    // a defender kneels at it, turned to it, hands on it
+    await bl(page, () => {
+      const g = window.__bl, m = g.m, c = m.charge.pos;
+      const d = m.players.find((p) => p.team !== g.me.team && p.alive);
+      window.__def = d.id;
+      d.pos = { x: c.x + 0.7, y: c.y, z: c.z + 0.3 }; d.vel = { x: 0, y: 0, z: 0 };
+      const mate = m.players.find((p) => p.id === window.__mate); // the planter steps off the Charge, out of the shot
+      mate.pos = { x: c.x - 2.5, y: c.y, z: c.z - 2.5 };
+      g.bots.think = () => ({ [d.id]: { mx: 0, mz: 0, yaw: d.yaw, pitch: 0, jump: false, crouch: false, walk: false, fire: false, reload: false, use: true, slot: d.slot, ability: null, ads: 0, ping: false, drop: false, reset: false, dropCharge: false } });
+    });
+    await until(page, () => window.__bl.m.players.find((p) => p.id === window.__def).defuse > 1);
+    const def = await bl(page, () => {
+      const g = window.__bl, R = g.renderer, V = R.camera.position.constructor, p = g.m.players.find((q) => q.id === window.__def), a = R.avatars.get(p.id);
+      const bone = (re) => { let b; a.root.traverse((o) => { if (!b && re.test(o.name)) b = o; }); return b.getWorldPosition(new V()); };
+      const c = R.charge.group.position, mid = new V(c.x, c.y + 0.4, c.z), ry = a.root.rotation.y;
+      const dx = c.x - a.root.position.x, dz = c.z - a.root.position.z, l = Math.hypot(dx, dz);
+      return { clip: a.current, facing: (Math.sin(ry) * dx + Math.cos(ry) * dz) / l, hands: [bone(/RightHand$/).distanceTo(mid), bone(/LeftHand$/).distanceTo(mid)], gun: a.gun.visible };
+    });
+    note(`defusing: facing ${def.facing.toFixed(2)}, hands ${def.hands.map((v) => v.toFixed(2))} m from the Charge`);
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: join(process.env.E2E_SHOTS, "defuse-3p.png") });
+    assert.equal(def.clip, "kneel-idle");
+    assert.ok(def.facing > 0.95, "turned to the Charge");
+    for (const h of def.hands) assert.ok(h < 0.35, `both hands on the Charge (${h.toFixed(2)} m)`);
+    assert.equal(def.gun, false, "gun slung");
+    assert.equal(await bl(page, () => window.__bl.renderer.renderer.info.programs.length), programs, "no shader compiled for any of it (warm() has the held Charge)");
+  });
+
+  await scenario("rounds: transition, side swap after round 4", async (page) => {
+    await match(page);
+    await clickToPlay(page);
+    await freezeBots(page);
+    await expectText(page.locator(".obj-side"), "Attack");
+    await bl(page, () => { const m = window.__bl.m; m.round = 4; m.score = [2, 1]; m.rounds.push({ winner: 0, reason: "eliminated" }, { winner: 1, reason: "time" }, { winner: 0, reason: "detonated" }); });
+    await toCombat(page);
+    await bl(page, () => { window.__bl.m.phaseT = 0.02; }); // defenders win on time
+    await until(page, () => window.__bl.m.phase === "end");
+    await skipEnd(page);
+    await until(page, () => window.__bl.m.round === 5 && window.__bl.m.phase === "buy");
+    const s = await bl(page, () => {
+      const g = window.__bl, m = g.m, me = g.me;
+      return { score: m.score, funds: me.funds, primary: me.primary, attackers: m.players.filter((p) => (m.round <= 4) === (p.team === 0)).map((p) => p.team), carrier: m.players.find((p) => p.id === m.charge.carrier)?.team };
+    });
+    assert.deepEqual(s.attackers, [1, 1, 1], "team 1 attacks after the swap");
+    assert.equal(s.carrier, 1, "the Charge goes to the new attackers");
+    assert.equal(s.funds, 800, "pistol round after the swap resets funds");
+    await page.locator(".obj-banner").waitFor({ timeout: 60_000 });
+    const banner = (await page.locator(".obj-banner").textContent()) ?? "";
+    assert.match(banner, /swap|defend/i, `round-start banner says sides swapped (got "${banner}")`);
+    assert.ok(await page.locator(".chips .chip").count() >= 4, "round history chips");
+    await expectText(page.locator(".obj-side"), "Defend", 30_000);
+  });
+
+  await scenario("match end summary → Play again → Menu", async (page) => {
+    await match(page);
+    await clickToPlay(page);
+    await freezeBots(page);
+    const end = async () => {
+      await toCombat(page);
+      await bl(page, () => { const m = window.__bl.m; m.score = [4, 2]; m.players.filter((p) => p.team === 1).forEach((p) => { p.alive = false; p.hp = 0; }); });
+      await until(page, () => window.__bl.m.phase === "end");
+      await skipEnd(page);
+      await page.locator(".pn-ms").waitFor({ timeout: 120_000 });
+    };
+    await end();
+    await expectText(page.locator(".pn-ms"), /5\s*:?\s*2|win|victory/i);
+    const hist = await bl(page, () => JSON.parse(localStorage.getItem("breachline:v1:history") ?? "[]"));
+    assert.equal(hist.length, 1, "match saved to history");
+    assert.equal(hist[0].result, "win");
+    const g0 = await bl(page, () => (window.__bl.__id = 1));
+    assert.equal(g0, 1);
+    await page.getByRole("button", { name: "Play again" }).click();
+    await page.locator(".versus").waitFor({ timeout: 30_000 });
+    await page.locator(".versus").waitFor({ state: "detached", timeout: LOAD });
+    const s = await bl(page, () => ({ fresh: !window.__bl.__id, round: window.__bl.m.round, score: window.__bl.m.score, over: window.__bl.m.over }));
+    assert.deepEqual(s, { fresh: true, round: 1, score: [0, 0], over: false }, "Play again starts a fresh match");
+    await clickToPlay(page);
+    await freezeBots(page);
+    await end();
+    await page.getByRole("link", { name: "Menu" }).click();
+    await page.waitForURL(`${BASE}/`, { timeout: 30_000 });
+    await page.locator(".home-record").waitFor();
+    await expectText(page.locator(".home-record"), /2\s*matches/);
+  });
+
+  await scenario("practice: choose agent, switch with P, refill", async (page) => {
+    await fresh(page, { profile: { mode: "practice" } });
+    await page.goto(`${BASE}/select`);
+    await page.locator(".sel-roster .sel-tile").nth(4).click(); // Anvil
+    await expectText(page.locator(".sel-lock"), "Enter range");
+    await page.locator(".sel-lock").click();
+    await page.waitForURL(/mode=practice/, { timeout: 30_000 });
+    await page.waitForFunction(() => window.__bl?.m, null, { timeout: LOAD });
+    await page.locator(".versus").waitFor({ state: "detached", timeout: LOAD });
+    assert.equal(await bl(page, () => window.__bl.me.hero), "anvil");
+    await clickToPlay(page);
+    assert.ok(await bl(page, () => window.__bl.m.players.some((p) => p.dummy)), "target dummies in the range");
+    await page.keyboard.press("p");
+    const sheet = page.getByRole("dialog", { name: "Practice range" });
+    await sheet.waitFor({ timeout: 10_000 });
+    await sheet.getByRole("radio", { name: /Lumen/ }).click();
+    await until(page, () => window.__bl.me.hero === "lumen", null, 10_000);
+    await sheet.locator(".pr-ab").first().click(); // ability demo in the range sheet
+    await page.locator(".pr-sheet .ap-caption").waitFor({ timeout: 15_000 });
+    const refill = sheet.getByRole("checkbox").first();
+    if (!(await refill.isChecked())) await refill.click();
+    assert.equal(await bl(page, () => window.__bl.m.practice.refill), true);
+    await page.keyboard.press("p");
+    await sheet.waitFor({ state: "detached", timeout: 10_000 });
+    await until(page, () => window.__bl.controls.locked, null, 10_000);
+    await bl(page, () => { window.__bl.me.charges.C = 0; });
+    await sim(page, 0.2, 60_000);
+    assert.ok(await bl(page, () => window.__bl.me.charges.C > 0), "instant refill gives the charge back");
+    await page.locator(".pr-change").click();
+    await sheet.waitFor({ timeout: 10_000 });
+  });
+
+  await scenario("deathmatch: you and bots respawn", async (page) => {
+    await match(page, { mode: "deathmatch" });
+    await clickToPlay(page);
+    assert.equal(await bl(page, () => window.__bl.m.mode), "deathmatch");
+    await killMe(page);
+    await until(page, () => !window.__bl.me.alive, null, 10_000).catch(() => {});
+    await until(page, () => window.__bl.me.alive && window.__bl.me.hp === 100, null, 120_000);
+    const bot = await bl(page, () => { const b = window.__bl.m.players.find((p) => p.bot); b.alive = false; b.hp = 0; b.diedAt = window.__bl.m.time; return b.id; });
+    await until(page, (id) => window.__bl.m.players.find((p) => p.id === id).alive, bot, 120_000);
+    assert.ok(!(await page.locator(".spec.panel").count()), "no spectating in deathmatch");
+  });
+
+  await scenario("How to Play page and back", async (page) => {
+    await fresh(page);
+    await page.goto(`${BASE}/`);
+    await page.locator(".home-nav .home-tab", { hasText: "How to Play" }).click();
+    await page.waitForURL(/how-to-play/);
+    await page.locator(".htp h1", { hasText: "How to Play" }).waitFor();
+    assert.ok(await page.locator(".htp-card").count() >= 3, "rule cards");
+    await page.getByRole("link", { name: "Back to menu" }).click();
+    await page.waitForURL(`${BASE}/`);
+    await page.locator(".home-logo").waitFor();
+  });
+
+  await scenario("audio: unlocks on click, announcer lines never overlap", async (page, note) => {
+    await match(page);
+    await page.waitForFunction(() => window.__bl.sound.lines.size >= 10, null, { timeout: 60_000 });
+    await clickToPlay(page);
+    assert.equal(await bl(page, () => window.__bl.sound.ctx?.state), "running", "audio context running after the click");
+    await freezeBots(page);
+    // a burst that lands on one step: round won + sides swapped + match point + attack
+    await bl(page, () => { window.__probe.lines.length = 0; for (const c of ["roundWon", "swapped", "matchPoint", "attack"]) window.__bl.sound.cue(c); });
+    await page.waitForTimeout(500);
+    const burst = await bl(page, () => window.__probe.lines.map((l) => ({ ...l })));
+    note(`burst: ${burst.map((l) => `${l.at.toFixed(2)}+${l.dur.toFixed(2)}`).join(", ")}`);
+    assertNoOverlap(burst, "burst");
+    assert.ok(burst.length >= 3, `queued lines all play (got ${burst.length} of 4)`);
+    // the real flow: combat start, round end, next round
+    await page.waitForTimeout(6000);
+    await bl(page, () => { window.__probe.lines.length = 0; });
+    await toCombat(page);
+    await bl(page, () => { const m = window.__bl.m; m.score = [4, 0]; m.phaseT = 0.02; }); // round lost on time → match point next round
+    await until(page, () => window.__bl.m.phase === "end");
+    await skipEnd(page);
+    await until(page, () => window.__bl.m.round === 2 && window.__bl.m.phase === "buy");
+    await toCombat(page);
+    await sim(page, 0.5, 60_000);
+    const flow = await bl(page, () => window.__probe.lines.map((l) => ({ ...l })));
+    note(`flow: ${flow.map((l) => `${l.at.toFixed(2)}+${l.dur.toFixed(2)}`).join(", ")}`);
+    assert.ok(flow.length >= 3, `attack, round lost, match point, attack spoken (got ${flow.length})`);
+    assertNoOverlap(flow, "flow");
+    const speech = await bl(page, () => window.__probe.speech.length);
+    assert.equal(speech, 0, "recorded lines loaded: no browser speech on top");
+  });
+
+  await scenario("audio: browser-speech fallback is queued too (recordings missing)", async (page, note) => {
+    await page.route("**/voice/**", (r) => r.abort());
+    await match(page);
+    await clickToPlay(page);
+    await bl(page, () => {
+      window.__probe.speech.length = 0;
+      window.__spoken = [];
+      const s = globalThis.speechSynthesis;
+      if (!s) return;
+      // record when each utterance would start relative to the sting it belongs to
+      const ctx = window.__bl.sound.ctx;
+      s.speak = (u) => { window.__spoken.push({ text: u.text, ctxNow: ctx.currentTime, freeAt: window.__bl.sound.voiceFreeAt }); };
+    });
+    // the slot each call is queued into: call i may start once call i-1's sting and spoken line are done
+    const slots = await bl(page, () => ["roundWon", "swapped", "matchPoint"].map((c) => { const at = window.__bl.sound.voiceFreeAt; window.__bl.sound.cue(c); return at; }));
+    await page.waitForTimeout(4000); // every queued line is due within VOICE_MAX_WAIT (3 s)
+    const spoken = await bl(page, () => window.__spoken);
+    note(`speech calls: ${JSON.stringify(spoken)} slots ${JSON.stringify(slots)}`);
+    assert.deepEqual(spoken.map((s) => s.text), ["Round won", "Sides swapped", "Match point"], "every queued spoken line is said, in order");
+    // each spoken line must not be issued before its own slot: a line issued "now" while its sting is queued
+    // 1-2 s later talks over the previous call (timers may fire a frame late, never early)
+    const issuedEarly = spoken.filter((s, i) => i > 0 && slots[i] - s.ctxNow > 0.1);
+    assert.equal(issuedEarly.length, 0, `speech fallback ignores the queue: ${issuedEarly.length} of ${spoken.length} lines spoken before their slot`);
+    for (let i = 1; i < spoken.length; i++) assert.ok(spoken[i].ctxNow - spoken[i - 1].ctxNow >= 0.8, `spoken lines ${i - 1} and ${i} overlap`);
+  }, { allow: [/\/voice\/.*\.mp3/] }); // the recordings are blocked on purpose
+
+  await scenario("avatars: feet on the floor in every clip, Kestrel's cloak hangs, corpses stay put, no binding warnings", async (page, note) => {
+    const warnings = [];
+    page.on("console", (m) => { if (m.type() === "warning" && /PropertyBinding/.test(m.text())) warnings.push(m.text()); });
+    await match(page, { hero: "mend", allies: "kestrel,ember", enemies: "murk,lumen,anvil" });
+    const r = await bl(page, () => {
+      const g = window.__bl, m = g.m, R = g.renderer, V = R.camera.position.constructor;
+      // fixed steps, no drawing (software GL): only the poses matter
+      cancelAnimationFrame(g.raf); g.raf = 0;
+      let t = g.last || performance.now();
+      const run = (n) => { for (let i = 0; i < n; i++) g.frame((t += 1000 / 60)); };
+      R.renderer.render = () => {}; g.bots.think = () => ({}); R.overlay = () => null;
+      let pick = "rifle-aim-idle"; R.pickClip = () => pick;
+      const bad = [], me = m.players.find((p) => p.id === g.me.id);
+      for (const p of m.players) if (p.team !== me.team) R.avatars.get(p.id).root.traverse((o) => {
+        for (const x of o.isSkinnedMesh ? [o.material].flat() : []) if (x.emissiveMap || !(x.emissiveIntensity > 0)) bad.push(`enemy ${p.hero} ${o.name}: emissiveMap ${!!x.emissiveMap}, intensity ${x.emissiveIntensity}`);
+      });
+      // lowest point and horizontal reach of the body and of a cloak, relative to the player's position
+      const measure = (a) => {
+        const r = a.root.position, v = new V(), o = { body: [9, 0], cloak: [9, 0] };
+        a.root.updateMatrixWorld(true);
+        a.root.traverse((mesh) => {
+          if (!mesh.isSkinnedMesh) return;
+          const k = /Cloak/.test(mesh.name) ? "cloak" : "body";
+          for (let i = 0, n = mesh.geometry.getAttribute("position").count; i < n; i++) {
+            mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld);
+            o[k][0] = Math.min(o[k][0], v.y - r.y); o[k][1] = Math.max(o[k][1], Math.hypot(v.x - r.x, v.z - r.z));
+          }
+        });
+        return o;
+      };
+      const GROUNDED = ["rifle-idle", "rifle-aim-idle", "pistol-idle", "walk-forward", "walk-back", "strafe-left", "strafe-right", "run-forward", "crouch-idle", "crouch-walk", "crouch-walk-back", "fire-walk", "crouch-fire", "reload-walk", "reload-crouch", "hit", "throw", "kneel-idle", "knife"];
+      for (const c of GROUNDED) {
+        pick = c; run(12); // past the crossfade
+        for (let s = 0; s < 6; s++) {
+          run(8);
+          for (const p of m.players) {
+            const { body, cloak } = measure(R.avatars.get(p.id));
+            if (body[0] < -0.03) bad.push(`${p.hero} ${c}: body ${(-body[0] * 100).toFixed(1)} cm under the floor`);
+            if (cloak[0] < -0.02) bad.push(`${p.hero} ${c}: cloak ${(-cloak[0] * 100).toFixed(1)} cm under the floor`);
+            if (cloak[1] > ((c === "crouch-idle" || c === "kneel-idle") ? 0.9 : 1)) bad.push(`${p.hero} ${c}: cloak sticks out ${cloak[1].toFixed(2)} m`);
+          }
+        }
+      }
+      for (const c of ["death-front", "death-back", "death-right", "death-backward"]) {
+        pick = c; run(200);
+        for (const p of m.players) {
+          const a = R.avatars.get(p.id), { body } = measure(a);
+          let hips; a.root.traverse((o) => { if (!hips && /Hips$/.test(o.name)) hips = o; });
+          const h = hips.getWorldPosition(new V()), slide = Math.hypot(h.x - a.root.position.x, h.z - a.root.position.z);
+          if (slide > 0.1) bad.push(`${p.hero} ${c}: corpse slid ${slide.toFixed(2)} m`);
+          if (body[0] < -0.03 || body[0] > 0.03) bad.push(`${p.hero} ${c}: corpse lies ${(body[0] * 100).toFixed(1)} cm off the floor`);
+        }
+      }
+      return bad;
+    });
+    note(`${r.length} problems, ${warnings.length} binding warnings`);
+    assert.deepEqual(r, []);
+    assert.deepEqual(warnings, [], "PropertyBinding warnings while the match loads");
+  });
+
+  await scenario("first-person: every hero's right hand reaches and wraps its grip, hip and aimed", async (page) => {
+    await match(page, { mode: "practice" });
+    const bad = await bl(page, () => {
+      const g = window.__bl, m = g.m, p = g.me, R = g.renderer, c = g.controls, V = R.camera.position.constructor;
+      cancelAnimationFrame(g.raf); g.raf = 0;
+      let t = g.last || performance.now();
+      const run = (n) => { for (let i = 0; i < n; i++) g.frame((t += 1000 / 60)); };
+      R.renderer.render = () => {};
+      for (const q of m.players) if (q.id !== p.id) q.alive = false;
+      const out = [];
+      for (const hero of ["kestrel", "ember", "murk", "lumen", "anvil", "mend"]) {
+        g.practiceHero(hero); run(5);
+        for (const w of ["lancer", "hornet", "pip", "needle"]) for (const ads of [0, 1]) {
+          if (w === "pip" || w === "needle") { p.sidearm = w; p.slot = "sidearm"; } else { p.primary = w; p.slot = "primary"; }
+          p.ammo[w] = { mag: 5, reserve: 20 }; c.slot = p.slot; p.reloadUntil = 0; p.vel = { x: 0, y: 0, z: 0 };
+          c.sample = () => ({ mx: 0, mz: 0, yaw: c.yaw, pitch: 0, jump: false, crouch: false, walk: false, fire: false, ads, slot: p.slot, reload: false, ability: null, use: false, drop: false });
+          run(40);
+          const b = R.vmBody, gun = R.vmGun, tag = `${hero} ${w} ${ads ? "aimed" : "hip"}`;
+          const err = gun.localToWorld(b.wrist.clone()).distanceTo(b.right[2].getWorldPosition(new V()));
+          if (err > 0.005) out.push(`${tag}: right hand ${(err * 100).toFixed(1)} cm short of the grip`);
+          // the right hand's skin, gun space: centred on the grip (a hand behind it shows only a finger)
+          let n = 0; const cen = new V(), v = new V();
+          b.root.traverse((o) => {
+            if (!o.isSkinnedMesh || !o.visible) return;
+            const si = o.geometry.getAttribute("skinIndex"), sw = o.geometry.getAttribute("skinWeight"), used = new Set(o.geometry.index.array);
+            for (const i of used) {
+              let wt = 0;
+              for (let k = 0; k < 4; k++) if (/RightHand/.test(o.skeleton.bones[si.getComponent(i, k)].name)) wt += sw.getComponent(i, k);
+              if (wt < 0.5) continue;
+              cen.add(gun.worldToLocal(o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld))); n++;
+            }
+          });
+          cen.divideScalar(n);
+          // Murk's sat 1.6-1.7 cm to the far side (only a finger showed); hands that visibly wrap it: 0-1.2 cm
+          if (Math.abs(cen.x) > 0.014) out.push(`${tag}: right hand ${(cen.x * 100).toFixed(1)} cm off the grip sideways`);
+        }
+      }
+      return out;
+    });
+    assert.deepEqual(bad, []);
+  });
+
+  // A teammate in your spawn row sits on the camera's plane: project() divided by zero and the marker landed at 0,0.
+  await scenario("objective markers stay on screen in the buy phase", async (page) => {
+    await match(page);
+    await clickToPlay(page);
+    await sim(page, 0.5);
+    const bad = await bl(page, () => [...document.querySelectorAll(".obj-wp")].filter((n) => !n.classList.contains("near")).map((n) => {
+      const r = n.querySelector("b").getBoundingClientRect();
+      return { t: n.style.transform, l: Math.round(r.left), r: Math.round(r.right), w: innerWidth };
+    }).filter((x) => !/translate3d\(\d/.test(x.t) || x.l < 0 || x.r > x.w));
+    assert.deepEqual(bad, [], "every marker has a real position and its label is inside the screen");
+  });
+
+  await scenario("lost graphics context: pause, explain, recover", async (page) => {
+    await match(page);
+    await clickToPlay(page);
+    await bl(page, () => { window.__lc = document.querySelector(".stage canvas").getContext("webgl2").getExtension("WEBGL_lose_context"); window.__lc.loseContext(); });
+    await page.locator(".gpu-lost").waitFor({ timeout: 10_000 });
+    await until(page, () => window.__bl.paused && !window.__bl.controls.locked, null, 10_000);
+    assert.equal(await page.locator(".pn-pause").count(), 0, "the pause menu waits behind the notice");
+    const t0 = await bl(page, () => window.__bl.m.time);
+    await page.waitForTimeout(1000);
+    assert.equal(await bl(page, () => window.__bl.m.time), t0, "the match is paused while the picture is gone");
+    await bl(page, () => window.__lc.restoreContext());
+    await page.locator(".gpu-lost").waitFor({ state: "detached", timeout: 30_000 });
+    // back to the pause menu it hid; Resume (focused, so Enter works) picks the match up again
+    await page.locator(".pn-pause").waitFor({ timeout: 10_000 });
+    await page.keyboard.press("Enter");
+    await until(page, () => window.__bl.controls.locked && !window.__bl.paused, null, 10_000);
+    await sim(page, 1);
+  });
+
+  await scenario("callsign: blank and bot-name callsigns", async (page) => {
+    await match(page, {}, { profile: { name: "  rook\u200b " } });
+    const names = await bl(page, () => window.__bl.m.players.map((p) => p.name));
+    assert.equal(names[0], "rook", "trimmed, invisible characters gone");
+    assert.ok(!names.slice(1).some((n) => n.toLowerCase() === "rook"), `no bot shares the callsign: ${names}`);
+    assert.equal(new Set(names.map((n) => n.toLowerCase())).size, 6, "six distinct names");
+  });
+
+  await scenario("404 page and icon", async (page) => {
+    const res = await page.goto(`${BASE}/no-such-page`);
+    assert.equal(res.status(), 404);
+    await expectText(page.locator("main"), /Off the map/i);
+    await page.getByRole("link", { name: "Main menu" }).click();
+    await page.locator(".home-logo").waitFor();
+    assert.match(await page.locator('link[rel="icon"]').first().getAttribute("href"), /icon/);
+  }, { allow: [/404|Not Found/i] });
+
+  await scenario("performance: no shader compiles after warm(), no geometry/texture growth", async (page, note) => {
+    await match(page, { difficulty: "hard" });
+    const p0 = await bl(page, () => window.__bl.renderer.renderer.info.programs.length);
+    await clickToPlay(page);
+    await toCombat(page);
+    const m0 = await bl(page, () => ({ ...window.__bl.renderer.renderer.info.memory, t: window.__bl.m.time }));
+    await sim(page, 30, 600_000);
+    const p30 = await bl(page, () => window.__bl.renderer.renderer.info.programs.length);
+    note(`programs: after warm ${p0}, after 30 s ${p30}`);
+    // program lookups (three.js recomputes a material's shader key, ~25 KB of garbage each): only a new effect's first
+    // draw should need one. A see-through double-sided material drawn in two passes made ~3 a frame (render.ts singlePass).
+    await bl(page, () => {
+      const R = window.__bl.renderer;
+      let proto = null;
+      R.scene.traverse((o) => { if (!proto && o.material && !Array.isArray(o.material)) { let q = Object.getPrototypeOf(o.material); while (q && !Object.prototype.hasOwnProperty.call(q, "customProgramCacheKey")) q = Object.getPrototypeOf(q); proto = q; } });
+      const orig = proto.customProgramCacheKey;
+      window.__lookups = { n: 0, f0: R.renderer.info.render.frame, undo: () => { proto.customProgramCacheKey = orig; } };
+      proto.customProgramCacheKey = function () { window.__lookups.n++; return orig.call(this); };
+    });
+    await sim(page, 30, 600_000);
+    const lk = await bl(page, () => { const L = window.__lookups; L.undo(); return { n: L.n, frames: window.__bl.renderer.renderer.info.render.frame - L.f0, calls: window.__bl.renderer.renderer.info.render.calls }; });
+    note(`program lookups: ${lk.n} in ${lk.frames} frames; draw calls in the last pass ${lk.calls}`);
+    assert.ok(lk.n / Math.max(1, lk.frames) < 0.3, `shader program lookups every frame: ${lk.n} in ${lk.frames} frames`);
+    const m60 = await bl(page, () => ({ ...window.__bl.renderer.renderer.info.memory, t: window.__bl.m.time, phase: window.__bl.m.phase, round: window.__bl.m.round, kills: window.__bl.m.players.reduce((n, p) => n + p.kills, 0) }));
+    note(`memory: start ${JSON.stringify(m0)} → after 60 s ${JSON.stringify(m60)}`);
+    assert.equal(p30, p0, "shader programs compiled mid-game");
+    assert.ok(m60.geometries <= m0.geometries, `geometries grew ${m0.geometries} → ${m60.geometries}`);
+    assert.ok(m60.textures <= m0.textures, `textures grew ${m0.textures} → ${m60.textures}`);
+  });
+}
+
+const PRICES = { hornet: 1100, wasp: 1500, brute: 1700, ranger: 2100, lancer: 2900, halberd: 3100, kite: 1000, longbow: 4600, gale: 1800, mauler: 3200, needle: 600 };
+
+function assertNoOverlap(lines, label) {
+  const xs = [...lines].sort((a, b) => a.at - b.at);
+  for (let i = 1; i < xs.length; i++) {
+    const prevEnd = xs[i - 1].at + xs[i - 1].dur;
+    assert.ok(xs[i].at >= prevEnd - 1e-3, `${label}: announcer line ${i} starts at ${xs[i].at.toFixed(2)} s while line ${i - 1} plays until ${prevEnd.toFixed(2)} s`);
+  }
+}
+
+async function expectText(locator, re, timeout = 10_000) {
+  const want = typeof re === "string" ? new RegExp(re.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) : re;
+  const deadline = Date.now() + timeout;
+  let last = "";
+  while (Date.now() < deadline) {
+    last = (await locator.textContent().catch(() => "")) ?? "";
+    if (want.test(last)) return;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  throw new Error(`expected text ${want} but got "${last.slice(0, 200)}"`);
+}
+
+// ---------- run ----------
+takeLock();
+let exit = 1;
+try {
+  const up = await fetch(BASE).then((r) => r.ok, () => false);
+  if (!up) throw new Error(`no dev server at ${BASE} (set E2E_URL)`);
+  browser = await chromium.launch({
+    executablePath: process.env.E2E_CHROME || undefined,
+    headless: !process.env.E2E_HEADED,
+    slowMo: Number(process.env.E2E_SLOWMO ?? 0),
+    args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--autoplay-policy=user-gesture-required"],
+  });
+  context = await browser.newContext({ viewport: VIEW });
+  await context.addInitScript(INIT);
+  await main();
+  const failed = results.filter((r) => !r.ok);
+  console.log(`\n${results.length - failed.length}/${results.length} passed${failed.length ? `; failed: ${failed.map((r) => r.name).join(" | ")}` : ""}`);
+  if (process.env.E2E_OUT) writeFileSync(process.env.E2E_OUT, JSON.stringify(results, null, 2));
+  exit = failed.length ? 1 : 0;
+} catch (e) {
+  console.error(e);
+} finally {
+  await browser?.close().catch(() => {});
+  clearInterval(beat);
+  freeLock();
+}
+process.exit(exit);

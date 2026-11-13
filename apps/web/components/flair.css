@@ -1,0 +1,97 @@
+/* HUD flair (Hud.tsx Flair, game.ts flairOf): the payoff for hits and kills. Animations touch transform/opacity only.
+   Three marker tiers on the crosshair: body hit (white diamond), headshot (gold, bigger), kill (red cross). */
+
+/* headshot: the hit diamond goes gold and opens wider */
+.crosshair.hs.hit::after, .crosshair.hs.hit2::after { border-color: #ffd04a; left: -12px; top: -12px; width: 24px; height: 24px; }
+/* kill: four red ticks round a gap, popped in then out; kill/kill2 swap like hit/hit2 to restart without a layout */
+.crosshair.kill::before, .crosshair.kill2::before {
+  content: ""; position: absolute; left: -15px; top: -15px; width: 30px; height: 30px; --k: #ff3b3b;
+  background:
+    linear-gradient(var(--k), var(--k)) 50% 0 / 3px 10px no-repeat, linear-gradient(var(--k), var(--k)) 50% 100% / 3px 10px no-repeat,
+    linear-gradient(var(--k), var(--k)) 0 50% / 10px 3px no-repeat, linear-gradient(var(--k), var(--k)) 100% 50% / 10px 3px no-repeat;
+  filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 4px rgba(255, 40, 40, 0.6));
+  animation: xkill 0.5s ease-out forwards;
+}
+.crosshair.hs.kill::before, .crosshair.hs.kill2::before { --k: #ffd04a; filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 5px rgba(255, 200, 60, 0.7)); }
+.crosshair.kill2::before { animation-name: xkill2; }
+@keyframes xkill { 0% { transform: rotate(45deg) scale(0.55); opacity: 1; } 18% { transform: rotate(45deg) scale(1.12); } 60% { opacity: 1; } 100% { transform: rotate(45deg) scale(1); opacity: 0; } }
+@keyframes xkill2 { 0% { transform: rotate(45deg) scale(0.55); opacity: 1; } 18% { transform: rotate(45deg) scale(1.12); } 60% { opacity: 1; } 100% { transform: rotate(45deg) scale(1); opacity: 0; } }
+
+/* ---------- kill badge: under the crosshair, clear of the plant/defuse prompt (57%) ---------- */
+.kb {
+  --c: #fff; --glow: rgba(255, 255, 255, 0.25);
+  left: 50%; top: 64%; display: grid; justify-items: center; gap: 3px; transform: translateX(-50%);
+  text-shadow: 0 1px 3px #000, 0 0 10px rgba(0, 0, 0, 0.8); animation: kb-life 1.7s ease both;
+}
+.kb.multi { --c: #ff6a55; --glow: rgba(255, 90, 70, 0.45); }
+.kb.head { --c: #ffd04a; --glow: rgba(255, 208, 74, 0.45); }
+.kb.ace { --c: #ffd04a; --glow: rgba(255, 208, 74, 0.7); }
+.kb-mark { width: 44px; height: 44px; overflow: visible; filter: drop-shadow(0 0 6px var(--glow)); animation: kb-stamp 0.32s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.kb-ring { fill: rgba(8, 10, 14, 0.55); stroke: var(--c); stroke-width: 2.5; }
+.kb-core { fill: var(--c); opacity: 0.9; }
+.kb-cut { stroke: rgba(8, 10, 14, 0.9); stroke-width: 3; }
+.kb b { font: 900 1.05rem / 1 var(--display); letter-spacing: 0.28em; text-transform: uppercase; color: var(--c); margin-right: -0.28em; }
+.kb.ace b { font-size: 1.5rem; letter-spacing: 0.4em; margin-right: -0.4em; }
+.kb em { font: 800 0.62rem / 1 var(--display); font-style: normal; letter-spacing: 0.3em; text-transform: uppercase; color: #0b0e13; background: #ffd04a; padding: 2px 6px 2px 8px; border-radius: 2px; }
+.kb-pips { display: flex; gap: 5px; }
+.kb-pips i { width: 7px; height: 7px; transform: rotate(45deg); border: 1.5px solid rgba(255, 255, 255, 0.45); }
+.kb-pips i.on { background: var(--c); border-color: var(--c); }
+.kb-pips i.new { background: var(--c); border-color: var(--c); animation: kb-pip 0.4s ease-out both; }
+@keyframes kb-life { 0% { opacity: 0; transform: translate(-50%, 6px); } 8%, 78% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, -4px); } }
+@keyframes kb-stamp { 0% { transform: scale(1.7) rotate(-20deg); opacity: 0; } 100% { transform: scale(1) rotate(0); opacity: 1; } }
+@keyframes kb-pip { 0% { transform: rotate(45deg) scale(2.2); } 100% { transform: rotate(45deg) scale(1); } }
+
+/* ---------- ultimate ready: a toast over the ability bar, and the X tile flares once ---------- */
+.ult-toast {
+  left: 50%; bottom: 112px; display: flex; align-items: center; gap: 8px; padding: 5px 14px 5px 10px; transform: translateX(-50%);
+  font: 800 0.78rem / 1 var(--display); letter-spacing: 0.26em; text-transform: uppercase; color: #ffd9a0; white-space: nowrap;
+  background: linear-gradient(90deg, transparent, rgba(30, 20, 6, 0.88) 18%, rgba(30, 20, 6, 0.88) 82%, transparent);
+  animation: ult-life 2.5s ease both;
+}
+.ult-toast i { width: 9px; height: 9px; transform: rotate(45deg); background: var(--atk); box-shadow: 0 0 8px var(--atk); }
+.ult-toast kbd { font-size: 0.72rem; letter-spacing: 0; color: #0b0e13; background: var(--atk); border-color: var(--atk); }
+@keyframes ult-life { 0% { opacity: 0; transform: translate(-50%, 8px); } 10%, 82% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, 0); } }
+.ab.x.fresh::after { content: ""; position: absolute; inset: -1px; border: 2px solid var(--atk); box-shadow: 0 0 16px var(--atk), inset 0 0 12px var(--atk); pointer-events: none; animation: ult-flare 1.1s ease-out 2 both; }
+@keyframes ult-flare { 0% { opacity: 1; transform: scale(1.12); } 100% { opacity: 0; transform: scale(1); } }
+
+/* ---------- credits earned: "+200" rising off the money ---------- */
+.funds { position: relative; }
+.funds .gain { position: absolute; right: 0; bottom: 100%; font-size: 0.9rem; font-weight: 900; color: var(--accent); text-shadow: 0 1px 3px #000; white-space: nowrap; animation: gain 1.5s ease-out both; }
+@keyframes gain { 0% { opacity: 0; transform: translateY(6px) scale(0.9); } 12% { opacity: 1; transform: translateY(0) scale(1.08); } 70% { opacity: 1; transform: translateY(-10px) scale(1); } 100% { opacity: 0; transform: translateY(-16px); } }
+
+/* ---------- last one standing on your team: 1 v N, above your health ---------- */
+.clutch {
+  left: 18px; bottom: 96px; display: flex; align-items: baseline; gap: 10px; padding: 3px 12px 4px 10px;
+  font: 800 0.66rem / 1 var(--display); letter-spacing: 0.26em; text-transform: uppercase; color: #ffd9d4;
+  background: linear-gradient(90deg, rgba(120, 18, 18, 0.75), transparent); border-left: 3px solid var(--bad);
+  animation: clutch-in 0.35s ease-out both;
+}
+.clutch b { font: 900 1.3rem / 1 var(--display); letter-spacing: 0.06em; color: #fff; }
+.clutch small { font-size: 0.8rem; margin: 0 2px; color: var(--bad); }
+@keyframes clutch-in { 0% { opacity: 0; transform: translateX(-12px); } 100% { opacity: 1; transform: none; } }
+
+/* reduced motion: the global rule (globals.css) cuts animations to 1 ms, and these end faded out, so they'd never be
+   seen. Show them still instead; React removes each when its time is up. (The round banner had the same problem.) */
+@media (prefers-reduced-motion: reduce) {
+  .kb, .kb-mark, .kb-pips i.new, .ult-toast, .funds .gain, .clutch, .obj-banner { animation: none !important; }
+}
+
+/* ---------- what's acting on you (status.ts): pills above your health, bad ones red, buffs in the hero's green-gold ---------- */
+.status-pills { position: absolute; left: 18px; bottom: 132px; display: flex; flex-direction: column-reverse; align-items: flex-start; gap: 4px; pointer-events: none; }
+.spill {
+  display: flex; align-items: baseline; gap: 8px; padding: 3px 10px 4px 8px;
+  font: 800 0.66rem / 1 var(--display); letter-spacing: 0.18em; text-transform: uppercase; color: #fff; text-shadow: 0 1px 2px #000;
+  border-left: 3px solid; animation: clutch-in 0.25s ease-out both;
+}
+.spill b { font-size: 0.75rem; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; opacity: 0.85; }
+.spill.bad { border-color: var(--bad); background: linear-gradient(90deg, rgba(120, 18, 18, 0.7), transparent); }
+.spill.good { border-color: #7be36b; background: linear-gradient(90deg, rgba(24, 90, 30, 0.7), transparent); }
+.spill.exposed, .spill.concussed { border-color: #ffd04a; background: linear-gradient(90deg, rgba(110, 85, 10, 0.7), transparent); }
+.spill.furnace, .spill.haste { border-color: #ff8a3d; background: linear-gradient(90deg, rgba(120, 50, 10, 0.7), transparent); }
+@media (prefers-reduced-motion: reduce) { .spill { animation: none !important; } }
+
+/* An ultimate in hand (Talon Fan blades, Solar Lance beams): pips for what's left, in the hero's colour */
+.special-ammo { color: #7dffd0; }
+.special-ammo .pips { display: flex; gap: 4px; justify-content: flex-end; margin-bottom: 6px; }
+.special-ammo .pips i { width: 7px; height: 20px; clip-path: polygon(50% 0, 100% 30%, 50% 100%, 0 30%); background: rgba(125, 255, 208, 0.18); }
+.special-ammo .pips i.on { background: #7dffd0; box-shadow: 0 0 6px #3be0aa; }

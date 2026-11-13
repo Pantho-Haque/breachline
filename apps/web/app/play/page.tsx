@@ -1,0 +1,25 @@
+"use client";
+import dynamic from "next/dynamic";
+import { useSearchParams } from "next/navigation";
+import { Suspense } from "react";
+import { MAPS, isMode, type Difficulty } from "@breachline/game";
+
+// WebGL and pointer lock only exist in the browser.
+const Game = dynamic(() => import("@/components/Game"), { ssr: false });
+
+// /play?map=kiln&hero=kestrel&allies=ember,murk&enemies=lumen,anvil,mend&difficulty=normal
+// Unknown heroes are refilled at random by the game; an unknown map falls back to Kiln.
+function Play() {
+  const q = useSearchParams();
+  const hero = q.get("hero") ?? "kestrel";
+  const difficulty = (["easy", "normal", "hard"].includes(q.get("difficulty") ?? "") ? q.get("difficulty") : "normal") as Difficulty;
+  const m = q.get("map") ?? "";
+  const map = (Object.hasOwn(MAPS, m) ? m : "kiln") as keyof typeof MAPS;
+  const list = (k: string, n: number) => (q.get(k) ?? "").split(",").filter(Boolean).slice(0, n);
+  const mode = isMode(q.get("mode")) ? q.get("mode") as "standard" : "standard"; // &mode=standard|fast|practice|deathmatch
+  return <Game hero={hero} difficulty={difficulty} map={map} allies={list("allies", 2)} enemies={list("enemies", 3)} mode={mode} />;
+}
+
+export default function PlayPage() {
+  return <Suspense><Play /></Suspense>;
+}
