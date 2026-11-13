@@ -121,7 +121,9 @@ pnpm dev:worker     # local D1 (migrated + seeded) and the Worker on http://loca
 ```
 
 Copy `apps/worker/.dev.vars.example` to `.dev.vars` first. Lobbies and matches run in the local Durable Objects.
-The browser client for online play is the next step (M5); the server side is complete.
+Then run the web app with `WORKER_URL=http://localhost:8787 NEXT_PUBLIC_WORKER_WS=ws://localhost:8787` and open
+**Play online** on the menu (`/online`): make a party, share the code, ready up, start. How the netcode works and how
+it's tested (simulated 150 ms ping, real browsers): [docs/netcode.md](docs/netcode.md).
 
 ## Deploying (not done yet: play first)
 
@@ -136,8 +138,11 @@ One-time setup:
 3. `pnpm wrangler d1 create breachline` and paste the `database_id` into the same file.
 4. Secrets: `openssl rand -base64 48 | pnpm wrangler secret put SESSION_SECRET` and
    `openssl rand -hex 32 | pnpm wrangler secret put MATCH_TICKET_SECRET`.
-5. In Vercel, set `WORKER_URL` (the workers.dev address), `NEXT_PUBLIC_ASSETS_URL` (the R2 public URL) and
-   `NEXT_PUBLIC_ASSET_FORMAT=glb`.
+5. In Vercel, set `WORKER_URL` (the workers.dev address), `NEXT_PUBLIC_WORKER_WS` (the same address as `wss://…`:
+   lobby and match sockets connect to it directly, Vercel can't proxy WebSockets), `NEXT_PUBLIC_ASSETS_URL` (the R2
+   public URL) and `NEXT_PUBLIC_ASSET_FORMAT=glb`. `deploy:assets` writes `apps/web/asset-versions.json` (each model's
+   hash); the web build puts it in the model URLs, so the CDN keeps them for a year and a deploy re-downloads only what
+   changed.
 
 Then:
 

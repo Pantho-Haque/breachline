@@ -1,6 +1,7 @@
 // Edge cases on top of hardening.test.ts: hostile bodies and names, token malleability, lobby-code aliasing,
 // the cost guard's kill switch and day boundary, non-object WebSocket messages, lobby start races, late joins.
 import { describe, expect, it, vi } from "vitest";
+import { netIn, netOut } from "./net-sock";
 import { env, exports } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
 import { sign, verify, type MatchTicket } from "../src/auth";
@@ -24,8 +25,8 @@ type Msg = Record<string, any>; // eslint-disable-line @typescript-eslint/no-exp
 interface Sock { ws: WebSocket; msgs: Msg[]; closed: { code: number } | null; send(o: unknown): void }
 function wrap(ws: WebSocket): Sock {
   ws.accept();
-  const s: Sock = { ws, msgs: [], closed: null, send: (o) => ws.send(typeof o === "string" || o instanceof ArrayBuffer ? o : JSON.stringify(o)) };
-  ws.addEventListener("message", (e) => { try { s.msgs.push(JSON.parse(e.data as string)); } catch { /* not JSON */ } });
+  const s: Sock = { ws, msgs: [], closed: null, send: (o) => ws.send(typeof o === "string" || o instanceof ArrayBuffer ? o : JSON.stringify(netOut(o))) };
+  ws.addEventListener("message", (e) => { try { netIn(s.msgs, JSON.parse(e.data as string)); } catch { /* not JSON */ } });
   ws.addEventListener("close", (e) => { s.closed = { code: e.code }; });
   return s;
 }

@@ -2,6 +2,7 @@
 // (joins, teams, heroes, host start, the daily cost cap) and the MatchRoom (seating, input clamping and rate limit,
 // disconnect → bot, per-viewer snapshot secrecy, the D1 write at the end).
 import { describe, expect, it, vi } from "vitest";
+import { netIn, netOut } from "./net-sock";
 import { env, exports } from "cloudflare:workers";
 import { createExecutionContext, createScheduledController, runInDurableObject } from "cloudflare:test";
 import { HEROES, TIMINGS } from "@breachline/game";
@@ -28,8 +29,8 @@ type Msg = Record<string, any>;
 interface Sock { ws: WebSocket; msgs: Msg[]; closed: { code: number; reason: string } | null; send(o: unknown): void }
 function wrap(ws: WebSocket): Sock {
   ws.accept();
-  const s: Sock = { ws, msgs: [], closed: null, send: (o) => ws.send(typeof o === "string" ? o : JSON.stringify(o)) };
-  ws.addEventListener("message", (e) => { try { s.msgs.push(JSON.parse(e.data as string)); } catch { /* not JSON */ } });
+  const s: Sock = { ws, msgs: [], closed: null, send: (o) => ws.send(typeof o === "string" || o instanceof ArrayBuffer ? o : JSON.stringify(netOut(o))) };
+  ws.addEventListener("message", (e) => { try { netIn(s.msgs, JSON.parse(e.data as string)); } catch { /* not JSON */ } });
   ws.addEventListener("close", (e) => { s.closed = { code: e.code, reason: e.reason }; });
   return s;
 }
@@ -496,7 +497,7 @@ describe("match room", () => {
     const { mid, stub } = await room([{ pid: g.id, name: "Wel", hero: "kestrel", team: 0 }]);
     const { res, sock } = await openMatch(mid, g.id);
     expect(res.status).toBe(101);
-    expect(await waitFor(() => sock!.msgs.find((m) => m.t === "welcome"))).toEqual({ t: "welcome", you: g.id, mid, map: "kiln" });
+    expect(await waitFor(() => sock!.msgs.find((m) => m.t === "welcome"))).toEqual({ t: "welcome", you: g.id, mid, map: "kiln", tick: 1 / 30, v: 3 });
     await waitFor(() => sock!.msgs.filter((m) => m.t === "snap").length >= 3);
     expect(await inRoom(stub, (r) => r.m.players.find((p: Msg) => p.id === g.id).bot)).toBe(false);
     sock!.ws.close();
@@ -538,7 +539,7 @@ describe("match room", () => {
     await settle(1000);
     s.send({ t: "input", cmd: { mx: -1 } }); // a new second
     await waitRoom(stub, (r) => r.inputs[g.id]?.mx === -1);
-    s.send({ t: "input", cmd: { mx: 0.25, pad: "x".repeat(1100) } }); // oversize
+    s.send({ t: "input", cmd: { mx: 0.25, pad: "x".repeat(4200) } }); // oversize (a bundle is a few hundred bytes; 4 KB is the cap)
     s.send("{nope");
     s.send({ t: "input", cmd: "fire" });
     s.send({ t: "buy", item: 5 });

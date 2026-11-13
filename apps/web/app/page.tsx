@@ -99,6 +99,7 @@ export default function Menu() {
             <button type="button" className="home-play home-in" style={{ animationDelay: "460ms" }} onClick={() => { const pick = profile.mode !== "deathmatch"; if (!pick) music.fadeOut(); router.push(pick ? "/select" : `/play?${new URLSearchParams({ mode: profile.mode, hero: profile.hero, difficulty: profile.difficulty })}`); }}>
               <span>Play</span><small>{MODES[profile.mode]?.blurb ?? "vs bots"} · {Object.keys(MAPS).length} map{Object.keys(MAPS).length > 1 ? "s" : ""}</small>
             </button>
+            <button type="button" className="home-online home-in" style={{ animationDelay: "500ms" }} onClick={() => router.push("/online")}>Play online with friends →</button>
             <div className="home-record home-in" style={{ animationDelay: "540ms" }}>
               <span><b>{stats.matches}</b> matches</span>
               <span><b>{stats.wins}</b> wins</span>

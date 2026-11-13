@@ -12,6 +12,7 @@ import { ChargeModel, PLANT_HOLD, chargeWork, workProgress } from "./charge";
 import type { SiteSigns } from "./sites";
 import type { Settings } from "@/lib/storage";
 import { teamColors } from "@/lib/team";
+import { RETICLE_DEG, makeReticle, setReticle } from "./reticle";
 import { ACTION, LOAD, heldWeapon, newSample, poseParts, reloadAvatarGun, reloadGrips, reloadPlan, reloadProgress, samplePlan, type Anchor, type Sample } from "./reload";
 
 interface Avatar {
@@ -125,6 +126,9 @@ export class Renderer {
   private bodies = new Map<string, FpBody | null>();
   private kick = 0;
   private kickE = 0; // kick eased: a fast rise and a smooth settle instead of a one-frame jump
+  private reticle = makeReticle(VM_LAYER); // the aimed sight (reticle.ts)
+  private sight = false; // the gun in hand has one
+  private sway = { x: 0, y: 0, yaw: NaN, pitch: 0 }; // the gun trailing a turn
   private flash: THREE.PointLight;
   private charge = new ChargeModel();
   private sites: SiteSigns;
@@ -153,6 +157,7 @@ export class Renderer {
     this.vmCamera.layers.set(VM_LAYER);
     this.camera.add(this.vmCamera);
     this.vmCamera.add(this.viewmodel);
+    this.viewmodel.add(this.reticle);
     // first-person cast props: one of each, beside the viewmodel (so they don't dip with the gun), hidden until used
     for (const look of ["shard", "ironBall", "clayPot", "capsule", "orb", "moth", "seeds", "vial", "blades", "wristBow", "rivetGun", "turret", "anvil"] as PropLook[]) {
       const o = propMesh(look);
@@ -825,6 +830,8 @@ export class Renderer {
   private vmBody: FpBody | null = null;
   private vmKind: Kind = "long";
   private equipT = 1;
+  /** The aimed sight is up (the HUD crosshair steps aside for it). */
+  get sighted() { return this.reticle.visible && this.adsE > 0.5; }
   private setViewmodel(p: Player | undefined) {
     const id = !p || !p.alive ? "" : p.slot === "knife" ? "knife" : p.slot === "primary" && p.primary ? p.primary : p.sidearm;
     const key = id && p ? `${p.hero}:${id}` : "";
@@ -832,6 +839,8 @@ export class Renderer {
     this.vmShown?.removeFromParent();
     this.vmShown = this.vmGun = this.vmBody = null;
     this.viewmodelKey = key;
+    this.sight = !!id && setReticle(this.reticle, id);
+    (this.reticle.material as THREE.MeshBasicMaterial).color.set(this.settings.crosshair?.color ?? "#7dffd0");
     if (!key || !p) return;
     const kind = holdKind(id), b = this.fpBody(p.hero);
     this.vmKind = kind;
@@ -977,8 +986,15 @@ export class Renderer {
     // equip: the new weapon comes up from below
     this.equipT = Math.min(1, this.equipT + dt * 4);
     const lower = (1 - this.equipT) ** 2;
-    this.viewmodel.position.set(bob, Math.abs(bob) * 0.6 - this.kickE * 0.01 - lower * 0.25, this.kickE * 0.05);
+    // sway: the gun trails a turn and settles back; a third as much aimed, so the sight stays near the centre
+    const sw = this.sway, rate = 1 / Math.max(dt, 1 / 240), dYaw = Number.isNaN(sw.yaw) ? 0 : Math.atan2(Math.sin(view.yaw - sw.yaw), Math.cos(view.yaw - sw.yaw));
+    const swayK = 0.004 * (1 - this.adsT * 0.7), ease = Math.min(1, dt * 12);
+    sw.x += (THREE.MathUtils.clamp(dYaw * rate * swayK, -0.02, 0.02) - sw.x) * ease;
+    sw.y += (THREE.MathUtils.clamp(-(view.pitch - sw.pitch) * rate * swayK, -0.015, 0.015) - sw.y) * ease;
+    sw.yaw = view.yaw; sw.pitch = view.pitch;
+    this.viewmodel.position.set(bob + sw.x, Math.abs(bob) * 0.6 - this.kickE * 0.01 - lower * 0.25 + sw.y, this.kickE * 0.05);
     this.viewmodel.rotation.x = this.kickE * 0.06 - lower * 0.6;
+    this.viewmodel.rotation.z = sw.x * 1.5;
     this.castPose(viewer, now, dt);
     const b = this.vmBody, gun = this.vmGun;
     const work = viewer ? chargeWork(m, viewer) : null;
@@ -1019,6 +1035,16 @@ export class Renderer {
         gun.quaternion.copy(GUN_Q);
       }
       if (plan) poseParts(gun.userData.load || gun.userData.action ? gun : gun.children[0] ?? gun, RL); // procedural arms: the gun is the group's first child
+    }
+    // the sight, on the line from the eye through the gun's sights (GUN_P, this frame's pose): it rises with the gun
+    // and rides its sway and recoil, centred once aimed
+    const ret = this.reticle;
+    ret.visible = this.sight && !!gun && !!viewer && this.adsE > 0.02 && this.workE < 0.5;
+    if (ret.visible) {
+      const ads = gun!.userData.ads as ReturnType<typeof adsPose>, k = 1 / Math.max(0.05, -GUN_P.z);
+      ret.position.set(GUN_P.x * k, (GUN_P.y + (gun!.userData.top as number) + ads.below) * k, -1);
+      ret.scale.setScalar(2 * Math.tan(THREE.MathUtils.degToRad(RETICLE_DEG / 2)));
+      (ret.material as THREE.MeshBasicMaterial).opacity = this.adsE * this.adsE;
     }
 
     this.fx.update(dt, this.camera, this.renderer.domElement.height);

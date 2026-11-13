@@ -3,6 +3,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { MAPS, MODES, sideOf, type Difficulty, type Mode, type Side } from "@breachline/game";
 import { LocalGame, botNames, type HudState } from "@/client/game";
+import { OnlineLink, wsBase } from "@/client/online";
+import { music } from "@/client/music";
 import { keyLabel } from "@/client/objective";
 import { callsign, load, save, type Settings } from "@/lib/storage";
 import { teamVars } from "@/lib/team";
@@ -19,9 +21,13 @@ import { Versus } from "./Versus";
 
 const INTRO_MS = 4000; // the versus screen stays at least this long
 
-export interface MatchSetup { hero: string; difficulty: Difficulty; map: keyof typeof MAPS; allies: string[]; enemies: string[]; mode?: Mode }
+export interface MatchSetup {
+  hero: string; difficulty: Difficulty; map: keyof typeof MAPS; allies: string[]; enemies: string[]; mode?: Mode;
+  /** An online match (the lobby handed out the ticket): the server decides the map, heroes and teams. */
+  online?: { mid: string; ticket: string };
+}
 
-export default function Game({ hero, difficulty, map, allies, enemies, mode }: MatchSetup) {
+export default function Game({ hero, difficulty, map, allies, enemies, mode, online }: MatchSetup) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const blind = useRef<HTMLDivElement>(null);
   const stoke = useRef<HTMLDivElement>(null);
@@ -76,18 +82,21 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode }: M
   useEffect(() => {
     let cancelled = false;
     setReady(false);
+    music.fadeOut(1.4); // every way into a match (hero select, the online lobby, a reload): the menu music goes
     const profile = load("profile"), settings = load("settings");
     liveSettings.current = settings;
     setName(callsign(profile.name));
     const intro = new Promise((r) => setTimeout(r, INTRO_MS));
     // Every hero can appear, so load them all once (shared with the menu and agent select).
     const { assets, off } = sharedAssets(setProgress);
-    assets
-      .then((assets) => {
-        if (cancelled || !canvas.current) return;
-        const g = new LocalGame(canvas.current, assets, { hero, difficulty, name: profile.name, settings, map, allies, enemies, mode }, setHud, { blind: blind.current!, stoke: stoke.current!, crosshair: crosshair.current!, perf: perf.current! });
+    // online: the match socket opens while the assets load (the server is already running the match)
+    const link = online ? OnlineLink.connect(`${wsBase()}/match/${encodeURIComponent(online.mid)}?ticket=${encodeURIComponent(online.ticket)}`) : Promise.resolve(undefined);
+    Promise.all([assets, link])
+      .then(([assets, link]) => {
+        if (cancelled || !canvas.current) { link?.close(); return; }
+        const g = new LocalGame(canvas.current, assets, { hero, difficulty, name: profile.name, settings, map, allies, enemies, mode, online: link }, setHud, { blind: blind.current!, stoke: stoke.current!, crosshair: crosshair.current!, perf: perf.current! });
         game.current = g;
-        setSide(sideOf(g.m, 0)); // you are team 0
+        setSide(sideOf(g.m, g.me.team)); // offline you are team 0; online, wherever the lobby put you
         if (process.env.NODE_ENV === "development" || process.env.NEXT_PUBLIC_PERF) (window as unknown as { __bl: LocalGame }).__bl = g; // NEXT_PUBLIC_PERF: a production build for e2e/profile.mjs
         return Promise.all([g.warm(), intro]).then(() => { if (!cancelled) { g.start(); setReady(true); } });
       })
@@ -102,7 +111,7 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode }: M
     window.addEventListener("resize", onResize);
     window.addEventListener("keydown", onKey);
     return () => { cancelled = true; off(); window.removeEventListener("resize", onResize); window.removeEventListener("keydown", onKey); game.current?.stop(); game.current = null; }; // stop() also silences queued lines and the beep
-  }, [hero, difficulty, map, lineup, mode, run]); // `lineup` stands in for the two arrays
+  }, [hero, difficulty, map, lineup, mode, run, online?.mid, online?.ticket]); // `lineup` stands in for the two arrays
 
   const g = game.current;
   const clickStage = () => {

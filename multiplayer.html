@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Breachline Multiplayer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column with wide breakouts for the diagram and tables; the game's own HUD palette (mint accent, attacker amber, defender cyan) */
+:root {
+  --bg: #f4f7f6; --surface: #ffffff; --surface-2: #e9efed; --line: #cdd8d4;
+  --fg: #101720; --muted: #55636f; --accent: #0a8f68; --accent-soft: #d3f2e7;
+  --atk: #b8680a; --def: #1c7fa6; --bad: #c8382d;
+  --display: "Barlow Condensed", "Avenir Next Condensed", "Arial Narrow", sans-serif;
+  --body: "Barlow", ui-sans-serif, system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0b0e13; --surface: #121821; --surface-2: #19212c; --line: #263140;
+  --fg: #eef2f7; --muted: #94a0b2; --accent: #3be0aa; --accent-soft: #10302a;
+  --atk: #ffb24a; --def: #4cc2ea; --bad: #ff5a4e; color-scheme: dark;
+} }
+:root[data-theme="dark"] {
+  --bg: #0b0e13; --surface: #121821; --surface-2: #19212c; --line: #263140;
+  --fg: #eef2f7; --muted: #94a0b2; --accent: #3be0aa; --accent-soft: #10302a;
+  --atk: #ffb24a; --def: #4cc2ea; --bad: #ff5a4e; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 400 1.02rem/1.6 var(--body); }
+.wrap { max-width: 980px; margin: 0 auto; padding-block: 40px 80px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 56px; }
+.prose { max-width: 68ch; }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; line-height: 1.05; }
+h1 { font-weight: 800; font-size: clamp(2.6rem, 7vw, 4.2rem); letter-spacing: 0.01em; text-transform: uppercase; }
+h2 { font-weight: 800; font-size: 1.9rem; text-transform: uppercase; letter-spacing: 0.03em; }
+h3 { font-weight: 600; font-size: 1.25rem; letter-spacing: 0.02em; }
+p { margin: 0; }
+section { display: grid; gap: 18px; }
+.eyebrow { font: 600 0.75rem var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
+.lede { font-size: 1.15rem; color: var(--muted); max-width: 62ch; }
+code, .mono { font-family: var(--mono); font-size: 0.86em; }
+:not(pre) > code { background: var(--surface-2); border: 1px solid var(--line); border-radius: 4px; padding: 0.05em 0.35em; overflow-wrap: anywhere; }
+pre { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; overflow-x: auto; font: 0.84rem/1.55 var(--mono); }
+a { color: var(--accent); }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* the numbers strip: the measured figures, as on a HUD */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.stat { padding: 14px 16px; display: grid; gap: 2px; border-right: 1px solid var(--line); }
+.stat:last-child { border-right: 0; }
+.stat b { font: 800 1.9rem/1 var(--display); font-variant-numeric: tabular-nums; }
+.stat span { font-size: 0.82rem; color: var(--muted); }
+
+/* diagram */
+.figure { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.figure svg { display: block; min-width: 760px; width: 100%; height: auto; }
+.box { fill: var(--surface-2); stroke: var(--line); stroke-width: 1.5; }
+.zone { fill: none; stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 5; }
+.do { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+.t-title { fill: var(--fg); font: 600 15px var(--display); letter-spacing: 0.04em; text-transform: uppercase; }
+.t-sub { fill: var(--muted); font: 400 11.5px var(--mono); }
+.t-zone { fill: var(--muted); font: 600 11px var(--mono); letter-spacing: 0.12em; text-transform: uppercase; }
+.wire { fill: none; stroke: var(--muted); stroke-width: 1.6; }
+.wire.ws { stroke: var(--accent); stroke-width: 2.6; }
+.wire.rpc { stroke: var(--atk); stroke-dasharray: 6 4; }
+.t-wire { fill: var(--muted); font: 400 11px var(--mono); }
+.t-wire.ws { fill: var(--accent); font-weight: 600; }
+.t-wire.rpc { fill: var(--atk); }
+.arrow { fill: var(--muted); } .arrow.ws { fill: var(--accent); } .arrow.rpc { fill: var(--atk); }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 10px 16px; border-top: 1px solid var(--line); font-size: 0.85rem; color: var(--muted); }
+.legend i { display: inline-block; width: 22px; height: 0; border-top: 2px solid var(--muted); vertical-align: middle; margin-right: 6px; }
+.legend i.ws { border-top: 3px solid var(--accent); } .legend i.rpc { border-top: 2px dashed var(--atk); }
+
+/* the join journey: a real sequence, so it's numbered */
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; counter-reset: s; }
+.steps li { counter-increment: s; display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 0 14px; padding-bottom: 22px; position: relative; }
+.steps li::before { content: counter(s); font: 800 1.15rem/40px var(--display); text-align: center; width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--accent); color: var(--accent); background: var(--bg); z-index: 1; }
+.steps li::after { content: ""; position: absolute; left: 20px; top: 40px; bottom: 0; border-left: 2px solid var(--line); }
+.steps li:last-child::after { display: none; }
+.steps .body { display: grid; gap: 6px; min-width: 0; padding-top: 6px; }
+.chan { font: 600 0.72rem var(--mono); letter-spacing: 0.08em; text-transform: uppercase; padding: 1px 7px; border-radius: 3px; justify-self: start; border: 1px solid currentColor; }
+.chan.https { color: var(--def); } .chan.wss { color: var(--accent); } .chan.rpc { color: var(--atk); }
+
+/* tables */
+.table { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+th, td { text-align: left; vertical-align: top; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+tr:last-child td { border-bottom: 0; }
+th { font: 600 0.72rem var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); background: var(--surface-2); }
+td code { white-space: nowrap; }
+td.dir { font: 600 0.8rem var(--mono); white-space: nowrap; }
+.up { color: var(--atk); } .down { color: var(--def); }
+
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 16px 18px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.card ul { margin: 0; padding-left: 1.1em; display: grid; gap: 4px; }
+.card.warn { border-color: var(--bad); }
+.card.warn h3 { color: var(--bad); }
+.tick { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--surface); }
+.tick div { padding: 14px 16px; border-right: 1px solid var(--line); display: grid; gap: 4px; align-content: start; }
+.tick div:last-child { border-right: 0; }
+.tick small { font: 600 0.7rem var(--mono); color: var(--accent); letter-spacing: 0.1em; }
+.tick b { font: 600 1.05rem var(--display); letter-spacing: 0.03em; }
+.tick span { font-size: 0.88rem; color: var(--muted); }
+footer { color: var(--muted); font-size: 0.88rem; border-top: 1px solid var(--line); padding-top: 18px; }
+@media (max-width: 560px) { .stat { border-right: 0; border-bottom: 1px solid var(--line); } .tick div { border-right: 0; border-bottom: 1px solid var(--line); } }
+</style>
+</head>
+<body>
+
+<main class="wrap">
+  <header style="display:grid; gap:16px">
+    <span class="eyebrow">Breachline · online play</span>
+    <h1>Multiplayer over WSS</h1>
+    <p class="lede">How friends find each other, how a match is started, and what crosses the wire 30 times a second once it runs. Pages and the API go through Vercel; every live connection is a secure WebSocket straight to a Cloudflare Worker, where one Durable Object runs the lobby and another runs the match.</p>
+    <div class="stats" role="list">
+      <div class="stat" role="listitem"><b>30 Hz</b><span>server ticks, one snapshot each</span></div>
+      <div class="stat" role="listitem"><b>~15/s</b><span>messages up per player (2 commands each)</span></div>
+      <div class="stat" role="listitem"><b>200–400 B</b><span>per snapshot diff</span></div>
+      <div class="stat" role="listitem"><b>6–12 KB/s</b><span>down per player</span></div>
+      <div class="stat" role="listitem"><b>88 ms</b><span>others drawn in the past (at 150 ms ping)</span></div>
+    </div>
+  </header>
+
+  <section>
+    <span class="eyebrow">The pieces</span>
+    <h2>Two roads into the Worker</h2>
+    <p class="prose">Vercel can't carry WebSockets, so the browser uses two paths. Ordinary requests (<code>/api/…</code>) go to Vercel on the game's own origin, which forwards them to the Worker. That keeps the session cookie working. Live connections skip Vercel and open <code>wss://</code> to the Worker directly, carrying a short signed ticket instead of the cookie.</p>
+    <div class="figure">
+      <svg viewBox="0 0 900 440" role="img" aria-labelledby="fig-t">
+        <title id="fig-t">The browser talks HTTPS to Vercel, which forwards /api to the Worker; it opens WSS straight to the Worker, which routes to the Lobby and MatchRoom Durable Objects; D1 holds players, matches and the daily budget; R2 serves 3D models.</title>
+        <defs>
+          <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrow" d="M0 0L10 5L0 10z"/></marker>
+          <marker id="aw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="arrow ws" d="M0 0L10 5L0 10z"/></marker>
+          <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrow rpc" d="M0 0L10 5L0 10z"/></marker>
+        </defs>
+        <!-- browser -->
+        <rect class="box" x="20" y="30" width="170" height="380" rx="6"/>
+        <text class="t-title" x="36" y="58">Browser</text>
+        <text class="t-sub" x="36" y="80">Next.js app</text>
+        <text class="t-sub" x="36" y="98">three.js renderer</text>
+        <text class="t-sub" x="36" y="122">ClientCore</text>
+        <text class="t-sub" x="36" y="140">· predicts you</text>
+        <text class="t-sub" x="36" y="158">· interpolates others</text>
+        <text class="t-sub" x="36" y="384">OnlineLink (WS)</text>
+        <!-- vercel and R2 -->
+        <rect class="box" x="300" y="30" width="230" height="74" rx="6"/>
+        <text class="t-title" x="316" y="58">Vercel</text>
+        <text class="t-sub" x="316" y="80">pages · /api rewrite</text>
+        <rect class="box" x="640" y="30" width="240" height="74" rx="6"/>
+        <text class="t-title" x="656" y="58">R2 bucket</text>
+        <text class="t-sub" x="656" y="80">models, ?v=hash, 1-year cache</text>
+        <!-- cloudflare zone -->
+        <rect class="zone" x="280" y="146" width="610" height="280" rx="8"/>
+        <text class="t-zone" x="296" y="168">Cloudflare · the game's account</text>
+        <rect class="box" x="300" y="186" width="210" height="96" rx="6"/>
+        <text class="t-title" x="316" y="212">Worker (Hono)</text>
+        <text class="t-sub" x="316" y="234">checks Origin</text>
+        <text class="t-sub" x="316" y="252">verifies the ticket</text>
+        <text class="t-sub" x="316" y="270">routes by code / id</text>
+        <rect class="do" x="620" y="186" width="250" height="70" rx="6"/>
+        <text class="t-title" x="636" y="212">Lobby DO</text>
+        <text class="t-sub" x="636" y="234">one per party code · hibernates</text>
+        <rect class="do" x="620" y="300" width="250" height="70" rx="6"/>
+        <text class="t-title" x="636" y="326">MatchRoom DO</text>
+        <text class="t-sub" x="636" y="348">one per match · 30 Hz RoomCore</text>
+        <rect class="box" x="300" y="326" width="210" height="84" rx="6"/>
+        <text class="t-title" x="316" y="352">D1 (SQLite)</text>
+        <text class="t-sub" x="316" y="374">players · matches</text>
+        <text class="t-sub" x="316" y="392">daily_usage budget</text>
+        <!-- wires: https -->
+        <path class="wire" d="M190 66 H298" marker-end="url(#a)"/>
+        <text class="t-wire" x="200" y="58">HTTPS + cookie</text>
+        <path class="wire" d="M415 104 V184" marker-end="url(#a)"/>
+        <text class="t-wire" x="423" y="140">/api/* → Worker</text>
+        <path class="wire" d="M190 92 C 420 120, 520 118, 638 80" marker-end="url(#a)"/>
+        <text class="t-wire" x="545" y="124">GET models</text>
+        <path class="wire" d="M405 282 V324" marker-end="url(#a)"/>
+        <!-- wires: wss -->
+        <path class="wire ws" d="M190 250 H298" marker-end="url(#aw)"/>
+        <text class="t-wire ws" x="200" y="242">WSS + ticket</text>
+        <path class="wire ws" d="M510 214 H618" marker-end="url(#aw)"/>
+        <text class="t-wire ws" x="518" y="206">/lobby/:code</text>
+        <path class="wire ws" d="M510 262 C 560 262, 570 335, 618 335" marker-end="url(#aw)"/>
+        <text class="t-wire ws" x="526" y="300">/match/:id</text>
+        <!-- rpc -->
+        <path class="wire rpc" d="M800 256 V298" marker-end="url(#ar)"/>
+        <text class="t-wire rpc" x="808" y="282">init()</text>
+        <path class="wire" d="M745 256 C 745 290, 560 300, 512 352" marker-end="url(#a)"/>
+        <text class="t-wire" x="626" y="286">claim slot</text>
+        <path class="wire" d="M620 360 C 580 380, 560 392, 512 392" marker-end="url(#a)"/>
+        <text class="t-wire" x="540" y="408">save result</text>
+      </svg>
+      <div class="legend"><span><i></i>HTTPS request</span><span><i class="ws"></i>secure WebSocket (stays open)</span><span><i class="rpc"></i>Durable Object call</span></div>
+    </div>
+  </section>
+
+  <section>
+    <span class="eyebrow">Joining</span>
+    <h2>From name to first snapshot</h2>
+    <p class="prose">Every step a player takes on the online page, and the request behind it.</p>
+    <ol class="steps">
+      <li><div class="body"><span class="chan https">HTTPS</span><h3>Pick a name</h3><p><code>POST /api/players</code> stores a guest profile in D1 and sets <code>bl_session</code>: an HMAC-SHA256-signed cookie, HttpOnly, SameSite=Lax, valid 180 days. <code>GET /api/me</code> recognises it next time.</p></div></li>
+      <li><div class="body"><span class="chan https">HTTPS</span><h3>Create a party</h3><p><code>POST /api/lobbies</code> returns a 6-character code (letters and digits without the easily confused 0, O, 1 and I). Nothing is stored yet: the lobby comes into being when the first player connects.</p></div></li>
+      <li><div class="body"><span class="chan https">HTTPS</span><h3>Ask for a lobby ticket</h3><p><code>POST /api/lobbies/:code/ticket</code> signs <code>{kind:"lobby", code, pid, name}</code> with <code>MATCH_TICKET_SECRET</code>. It expires in 60 seconds. The cookie proves who you are; the ticket carries that proof to the WebSocket.</p></div></li>
+      <li><div class="body"><span class="chan wss">WSS</span><h3>Open the lobby socket</h3><p><code>wss://…/lobby/CODE?ticket=…</code>. The Worker refuses any <code>Origin</code> other than the game's site, checks the ticket's signature, expiry and code, then hands the socket to the Lobby Durable Object named by the code, with the player in <code>x-pid</code> and <code>x-name</code>.</p></div></li>
+      <li><div class="body"><span class="chan wss">WSS</span><h3>Pick team and hero, ready up</h3><p>Up to six players, three a side, no two teammates on the same hero. Every change is checked by the Lobby and broadcast to all members as <code>{t:"lobby", members}</code>. The first to join is the host. A second tab for the same player replaces the first socket (close code 4000).</p></div></li>
+      <li><div class="body"><span class="chan rpc">DO call</span><h3>Host starts</h3><p>Only the host can start, only when everyone is ready, and a double click can't start twice. The Lobby claims one of today's match slots in D1, makes a match id, and calls <code>MatchRoom.init(mid, seats)</code>, which fills empty seats with bots and picks a map. Each seated player then receives <code>{t:"start", mid, ticket}</code> with a match ticket valid for 120 seconds.</p></div></li>
+      <li><div class="body"><span class="chan wss">WSS</span><h3>Open the match socket</h3><p>The browser goes to <code>/play?online=mid&amp;t=ticket</code> and connects to <code>wss://…/match/:mid?ticket=…</code> while the 3D models load. The same Origin and ticket checks apply, and the MatchRoom only lets in a player who holds a seat. It sends <code>welcome</code>, then a full snapshot, then only differences.</p></div></li>
+    </ol>
+  </section>
+
+  <section>
+    <span class="eyebrow">On the wire</span>
+    <h2>Messages</h2>
+    <p class="prose">All messages are JSON text frames. <span class="up">↑</span> is browser to server, <span class="down">↓</span> is server to browser.</p>
+    <h3>Lobby socket</h3>
+    <div class="table"><table>
+      <thead><tr><th>Dir</th><th>Message</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td class="dir up">↑</td><td><code>{t:"team", team}</code></td><td>Move to team 0 or 1, if it has fewer than three.</td></tr>
+        <tr><td class="dir up">↑</td><td><code>{t:"hero", hero}</code></td><td>Pick a hero no teammate has.</td></tr>
+        <tr><td class="dir up">↑</td><td><code>{t:"ready", ready}</code></td><td>Toggle ready.</td></tr>
+        <tr><td class="dir up">↑</td><td><code>{t:"start"}</code></td><td>Host only: start the match.</td></tr>
+        <tr><td class="dir down">↓</td><td><code>{t:"lobby", members}</code></td><td>Everyone's name, team, hero and ready state, after any change.</td></tr>
+        <tr><td class="dir down">↓</td><td><code>{t:"start", mid, ticket}</code></td><td>Go to the match.</td></tr>
+        <tr><td class="dir down">↓</td><td><code>{t:"error", reason}</code></td><td>A start was refused, with the reason to show.</td></tr>
+      </tbody>
+    </table></div>
+    <h3>Match socket</h3>
+    <div class="table"><table>
+      <thead><tr><th>Dir</th><th>Message</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td class="dir up">↑</td><td><code>{t:"cmds", cmds:[…]}</code></td><td>Your numbered input commands, two per message: movement, aim, fire, aim-down-sights level, ability key, and <code>view</code> (the server time on your screen, for hit rewind).</td></tr>
+        <tr><td class="dir up">↑</td><td><code>{t:"buy" | "sell" | "request", item}</code></td><td>Shop actions during the buy phase.</td></tr>
+        <tr><td class="dir down">↓</td><td><code>{t:"welcome", you, mid, map, tick, v}</code></td><td>Once per connection. <code>v</code> is the protocol version (3); an older page is told to reload.</td></tr>
+        <tr><td class="dir down">↓</td><td><code>{t:"s", a, d}</code></td><td>Every tick. <code>a</code> is the last command of yours the server applied. <code>d</code> is what changed since the last snapshot it sent you; the first is complete.</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <span class="eyebrow">The match room</span>
+    <h2>One server tick, every 33 ms</h2>
+    <p class="prose">The MatchRoom runs the same rules package as offline play (<code>packages/game</code>), so the server decides every hit, every purchase and every round. Its timer fires twice per tick and runs as many ticks as the wall clock says are due, so match time never drifts behind real time.</p>
+    <div class="tick">
+      <div><small>Every other tick</small><b>Bots think</b><span>Empty and disconnected seats get their next moves.</span></div>
+      <div><small>Each player</small><b>One command</b><span>The next queued command is applied. None arrived? The player holds still instead of the server guessing. A backlog over two is caught up at once.</span></div>
+      <div><small>Shots</small><b>Rewind</b><span>Other bodies are moved back to the shooter's <code>view</code> time (up to 0.4 s), the shot is judged, and they're put back.</span></div>
+      <div><small>Send</small><b>A diff each</b><span>Each player gets what changed for them, plus their own exact state for prediction.</span></div>
+    </div>
+    <div class="cols">
+      <div class="card"><h3>In your browser</h3><ul>
+        <li>Your movement and shots run locally the moment you press, with the same rules.</li>
+        <li>Each snapshot resets you to the server's state and replays the commands it hasn't seen yet. A small leftover difference fades over 100 ms.</li>
+        <li>Everyone else is drawn slightly in the past, between two real snapshots. The delay adapts to your connection's jitter.</li>
+      </ul></div>
+      <div class="card"><h3>Dropping out</h3><ul>
+        <li>A closed socket hands your seat to a bot; the match goes on.</li>
+        <li>Connecting again with a valid ticket gives the seat back, with a full snapshot.</li>
+        <li>At the end the result is saved to D1, and the sockets close 3 seconds later with code 1000, "match over". A late connection gets 410.</li>
+      </ul></div>
+    </div>
+  </section>
+
+  <section>
+    <span class="eyebrow">Trust</span>
+    <h2>What the server refuses</h2>
+    <div class="cols">
+      <div class="card"><h3>Who can connect</h3><ul>
+        <li>Tickets are HMAC-SHA256 signed and short-lived: 60 s for a lobby, 120 s for a match. Each is bound to one code or match id and one player.</li>
+        <li>WebSocket upgrades from any other site are refused by <code>Origin</code>.</li>
+        <li>Only seated players can open a match socket; bot seats can't be claimed.</li>
+      </ul></div>
+      <div class="card"><h3>What a message can do</h3><ul>
+        <li>Every number in a command is clamped and every name checked against a list.</li>
+        <li>At most 8 commands per message, 4 KB per message, 40 messages per second; the rest are dropped.</li>
+        <li>Team pings, calls and gun requests only reach the sender's team. Ammo, money and ability charges only reach their owner.</li>
+      </ul></div>
+      <div class="card warn"><h3>Not covered yet</h3><ul>
+        <li>Every player's position goes to every client, even behind walls. A modified client could show enemies through walls.</li>
+        <li>No automatic reconnect: after a drop, the 120-second ticket has to still be valid.</li>
+        <li>WebSockets run over TCP, so one lost packet holds up the next few. The interpolation delay absorbs most of it.</li>
+      </ul></div>
+    </div>
+  </section>
+
+  <section>
+    <span class="eyebrow">Cost</span>
+    <h2>Staying inside the free tier</h2>
+    <p class="prose">Cloudflare bills Durable Objects by requests, and an incoming WebSocket message counts as 1/20 of a request; outgoing messages are free. So commands go up in pairs (about 15 messages a second instead of 30), and snapshots go down every tick. An idle lobby hibernates and costs nothing. One 15-minute 3v3 is about 5,400 billed requests, so <code>MAX_MATCHES_PER_DAY</code> (11) caps how many matches can start each UTC day. The Lobby claims a slot in D1 before it creates a match; once they're gone, the host is told to play bots until midnight UTC. A nightly cron clears usage rows older than 30 days.</p>
+  </section>
+
+  <section>
+    <span class="eyebrow">Running it</span>
+    <h2>Configuration</h2>
+    <div class="table"><table>
+      <thead><tr><th>Setting</th><th>Where</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>NEXT_PUBLIC_WORKER_WS</code></td><td>Vercel</td><td>The Worker's <code>wss://</code> address. Lobby and match sockets connect here.</td></tr>
+        <tr><td><code>WORKER_URL</code></td><td>Vercel</td><td>Where <code>/api/*</code> is forwarded. Unset means offline only.</td></tr>
+        <tr><td><code>SESSION_SECRET</code></td><td>Worker secret</td><td>Signs the session cookie.</td></tr>
+        <tr><td><code>MATCH_TICKET_SECRET</code></td><td>Worker secret</td><td>Signs lobby and match tickets.</td></tr>
+        <tr><td><code>PUBLIC_URL</code></td><td>Worker var</td><td>The only page origin allowed to open sockets.</td></tr>
+        <tr><td><code>ALLOW_LOCALHOST</code></td><td>Worker var</td><td><code>true</code> also allows <code>http://localhost</code>. Local development only.</td></tr>
+        <tr><td><code>MAX_MATCHES_PER_DAY</code></td><td>Worker var</td><td>Daily match budget; <code>0</code> turns online play off.</td></tr>
+        <tr><td><code>INPUT_HZ</code></td><td>Worker var</td><td>Rate limit base: twice this many messages per second per player.</td></tr>
+        <tr><td><code>NET_SIM_MS</code></td><td>Local only</td><td><code>75,15</code> delays every message 75 ± 15 ms each way, to play and test at a realistic 150 ms ping.</td></tr>
+      </tbody>
+    </table></div>
+    <h3>Locally</h3>
+<pre>cd apps/worker && pnpm run seed
+npx wrangler dev --port 8787 --var ALLOW_LOCALHOST:true          # add --var NET_SIM_MS:75,15 for 150 ms ping
+
+cd apps/web
+NEXT_DIST_DIR=.next-online WORKER_URL=http://localhost:8787 \
+NEXT_PUBLIC_WORKER_WS=ws://localhost:8787 npx next dev -p 3101
+
+# two players: a normal window and a private one, both on http://localhost:3101/online
+ONLINE_URL=http://localhost:3101 node apps/web/e2e/online.mjs    # the automated two-browser test</pre>
+    <h3>Where the code lives</h3>
+    <div class="table"><table>
+      <thead><tr><th>File</th><th>Role</th></tr></thead>
+      <tbody>
+        <tr><td><code>apps/worker/src/index.ts</code></td><td>API routes, Origin and ticket checks, routing sockets to Durable Objects</td></tr>
+        <tr><td><code>apps/worker/src/auth.ts</code></td><td>Signing and verifying cookies and tickets; ids and party codes</td></tr>
+        <tr><td><code>apps/worker/src/lobby.ts</code></td><td>The party lobby Durable Object</td></tr>
+        <tr><td><code>apps/worker/src/match-room.ts</code></td><td>The match Durable Object: message checks, rate limit, tick loop, saving results</td></tr>
+        <tr><td><code>apps/worker/src/usage.ts</code></td><td>The daily match budget</td></tr>
+        <tr><td><code>packages/game/src/room.ts</code></td><td>The match server without the socket (also run by the tests)</td></tr>
+        <tr><td><code>packages/game/src/net.ts</code></td><td>Command queue, snapshot diffs, prediction, clock and interpolation</td></tr>
+        <tr><td><code>packages/game/src/client.ts</code></td><td>The browser's side of the netcode</td></tr>
+        <tr><td><code>apps/web/client/online.ts</code></td><td>The match WebSocket and the <code>wss://</code> address</td></tr>
+        <tr><td><code>apps/web/app/online/page.tsx</code></td><td>The online lobby page</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <footer>Measured figures are from <code>apps/web/e2e/online.mjs</code>: two real browsers against <code>wrangler dev</code> with 150 ms simulated ping. Research and design notes: <code>docs/netcode.md</code>.</footer>
+</main>
+</body>
+</html>

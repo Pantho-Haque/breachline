@@ -9,6 +9,16 @@ import { buildGuns, GUN_FILES, type GunModel } from "./guns";
 
 const BASE = process.env.NEXT_PUBLIC_ASSETS_URL || "/assets";
 const FORMAT = process.env.NEXT_PUBLIC_ASSET_FORMAT === "glb" ? "glb" : "fbx";
+/**
+ * Content hashes of the uploaded .glb files (scripts/upload-assets.mjs writes them before the web build): each URL
+ * carries its file's hash, so the CDN and browsers can keep it for a year (immutable) and a deploy only re-downloads
+ * what changed. Missing (local dev): plain URLs.
+ */
+const VERSIONS: Record<string, string> = (() => { try { return JSON.parse(process.env.NEXT_PUBLIC_ASSET_VERSIONS ?? "{}") as Record<string, string>; } catch { return {}; } })();
+const versioned = (url: string) => {
+  const key = url.startsWith(BASE) ? url.slice(BASE.length + 1) : url, v = VERSIONS[key];
+  return v ? `${url}?v=${v}` : url;
+};
 
 export const CLIPS = [
   "rifle-idle", "rifle-aim-idle", "pistol-idle", "walk-forward", "walk-back", "strafe-left", "strafe-right", "run-forward",
@@ -97,7 +107,7 @@ function toStandard(root: THREE.Object3D) {
 
 async function loadObject(url: string, format = FORMAT): Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }> {
   if (format === "glb") {
-    const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
+    const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(versioned(url));
     return { scene: gltf.scene, animations: gltf.animations };
   }
   const fbx = await new FBXLoader().loadAsync(url);

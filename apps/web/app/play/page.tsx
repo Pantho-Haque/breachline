@@ -17,7 +17,10 @@ function Play() {
   const map = (Object.hasOwn(MAPS, m) ? m : "kiln") as keyof typeof MAPS;
   const list = (k: string, n: number) => (q.get(k) ?? "").split(",").filter(Boolean).slice(0, n);
   const mode = isMode(q.get("mode")) ? q.get("mode") as "standard" : "standard"; // &mode=standard|fast|practice|deathmatch
-  return <Game hero={hero} difficulty={difficulty} map={map} allies={list("allies", 2)} enemies={list("enemies", 3)} mode={mode} />;
+  // online: /play?online=<match id>&t=<ticket> (the lobby sends you here)
+  const mid = q.get("online"), ticket = q.get("t");
+  const online = mid && ticket ? { mid, ticket } : undefined;
+  return <Game hero={hero} difficulty={difficulty} map={map} allies={list("allies", 2)} enemies={list("enemies", 3)} mode={mode} online={online} />;
 }
 
 export default function PlayPage() {

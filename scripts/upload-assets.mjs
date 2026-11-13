@@ -32,12 +32,15 @@ for (const file of walk(dir).filter((f) => f.endsWith(".glb"))) {
   const key = relative(dir, file);
   const hash = createHash("sha256").update(readFileSync(file)).digest("hex");
   if (manifest[key] === hash) { kept++; continue; }
-  wrangler(["r2", "object", "put", `${BUCKET}/${key}`, "--file", file, "--remote", "--content-type", "model/gltf-binary", "--cache-control", "public, max-age=86400"], true);
+  // immutable: the web build asks for `<key>?v=<hash>` (apps/web/client/assets.ts), so a changed file is a new URL
+  wrangler(["r2", "object", "put", `${BUCKET}/${key}`, "--file", file, "--remote", "--content-type", "model/gltf-binary", "--cache-control", "public, max-age=31536000, immutable"], true);
   manifest[key] = hash;
   sent++;
   console.log(`  ↑ ${key} (${(statSync(file).size / 1e6).toFixed(1)} MB)`);
 }
 writeFileSync(manifestFile, JSON.stringify(manifest, null, 2));
+// the web build reads these (next.config.ts → NEXT_PUBLIC_ASSET_VERSIONS): short hashes per file
+writeFileSync(join(root, "apps/web/asset-versions.json"), JSON.stringify(Object.fromEntries(Object.entries(manifest).map(([k, h]) => [k, h.slice(0, 10)])), null, 1));
 console.log(`✓ R2 ${BUCKET}: ${sent} uploaded, ${kept} unchanged`);
 console.log(`  Once: R2 → ${BUCKET} → Settings → Public access (r2.dev or a custom domain). Then in Vercel set`);
 console.log("  NEXT_PUBLIC_ASSETS_URL=<that URL> and NEXT_PUBLIC_ASSET_FORMAT=glb.");

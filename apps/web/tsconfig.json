@@ -37,8 +37,8 @@
     ".next/dev/types/**/*.ts",
     ".next-agents/types/**/*.ts",
     ".next-agents/dev/types/**/*.ts",
-    ".next-perf/types/**/*.ts",
-    ".next-perf/dev/types/**/*.ts"
+    ".next-online/types/**/*.ts",
+    ".next-online/dev/types/**/*.ts"
   ],
   "exclude": [
     ".next-*",

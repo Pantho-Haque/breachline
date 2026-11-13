@@ -22,6 +22,7 @@ export interface InputCommand {
   turn?: number; // quarter turns of an aimed placement (Forge Wall), read with the ability press
   ads?: number; // aim down sights: 0 hip, 1 aim/scope, 2 second zoom (weapons with two levels)
   ping?: boolean; // held key; marks the aimed spot for the team on press
+  view?: number; // online: the server time the shooter saw the other players at (lag compensation rewinds them there)
   mark?: { x: number; z: number }; // a spot clicked on the tactical map: pinged for the team, sent once
   drop?: boolean; // held key; drops the primary on press
   dropCharge?: boolean; // held key; drops the Charge on press (a teammate can take it)
@@ -163,7 +164,17 @@ export interface Match {
   drops: Drop[]; orbs: Orb[]; pings: Ping[];
   /** Practice range toggles: C/Q/E refill as soon as they're used, the ultimate is always charged. */
   practice?: { refill: boolean; ult: boolean };
+  /** Online server: where every body was over the last LAG_COMP s, for rewinding to what a shooter saw (net.ts). */
+  lagComp?: LagFrame[];
+  /** Online client: predicting your own player (predictPlayer). Nothing is done to anyone else or the world. */
+  predict?: boolean;
 }
+/** Every body's position at one tick (lag compensation). */
+export interface LagFrame { t: number; at: Record<string, { x: number; y: number; z: number; c: boolean }> }
+/** How far back a shot may be judged (s). At 150 ms ping what the shooter saw is ~300 ms old by the time the
+ *  server applies the shot (half the ping, the interpolation delay, the input queue), so 0.4 s covers that with room;
+ *  a longer cap would let a high-ping player shoot people who are already behind cover. */
+export const LAG_COMP = 0.4;
 
 export interface PlayerSetup { id: string; name: string; team: Team; hero: string; bot: boolean; }
 
@@ -359,7 +370,8 @@ export function sell(m: Match, id: string, item: BuyItem): boolean {
 
 // ---------- step ----------
 
-export function step(m: Match, dt: number, inputs: Record<string, InputCommand>) {
+/** `skip`: players left exactly as they are this tick (online: their next command hasn't arrived; net.ts). */
+export function step(m: Match, dt: number, inputs: Record<string, InputCommand>, skip?: ReadonlySet<string>) {
   if (m.over || !(dt > 0)) return; // a 0 / negative / NaN tick: the body push divides by dt, the clock would run back
   const prev = m.time;
   m.time += dt;
@@ -368,8 +380,9 @@ export function step(m: Match, dt: number, inputs: Record<string, InputCommand>)
 
   const boxes = solids(m);
   if (m.mode === "practice") inputs = { ...inputs, ...dummyInputs(m) };
-  for (const p of m.players) updatePlayer(m, p, inputs[p.id] ?? idleInput(p.yaw, p.pitch, p.slot), dt, boxes);
+  for (const p of m.players) if (!skip?.has(p.id)) stepOne(m, p, inputs[p.id] ?? idleInput(p.yaw, p.pitch, p.slot), dt, boxes);
   separateBodies(m, dt, boxes);
+  if (m.lagComp) recordLag(m);
   updateEffects(m, dt, prev, boxes);
   updateCharge(m, dt, inputs);
   updatePickups(m, dt, inputs);
@@ -394,6 +407,58 @@ export function step(m: Match, dt: number, inputs: Record<string, InputCommand>)
     m.round++;
     startRound(m);
   }
+}
+
+function stepOne(m: Match, p: Player, inp: InputCommand, dt: number, boxes: Box[]) {
+  if (m.lagComp && inp.view !== undefined && Number.isFinite(inp.view)) rewound(m, p, inp.view, () => updatePlayer(m, p, inp, dt, boxes));
+  else updatePlayer(m, p, inp, dt, boxes);
+}
+
+/** Online server: one extra command for one player within this tick (a backlog draining: net.ts RoomCore). */
+export function stepPlayer(m: Match, p: Player, inp: InputCommand, dt: number) { stepOne(m, p, inp, dt, solids(m)); }
+
+/** Lag compensation: this tick's bodies, kept for LAG_COMP s. */
+function recordLag(m: Match) {
+  const at: LagFrame["at"] = {};
+  for (const p of m.players) at[p.id] = { x: p.pos.x, y: p.pos.y, z: p.pos.z, c: p.crouching };
+  const f = m.lagComp!;
+  f.push({ t: m.time, at });
+  while (f.length > 2 && f[0]!.t < m.time - LAG_COMP - 0.05) f.shift();
+}
+
+/**
+ * Runs `fn` (the shooter's tick) with every other body moved back to where it was at `view` (clamped to the last
+ * LAG_COMP s, interpolated between ticks), then puts them back: shots, knife swings and aimed abilities land on what
+ * the shooter saw on their screen. Only positions and crouching are rewound; nobody comes back to life.
+ */
+export function rewound(m: Match, shooter: Player, view: number, fn: () => void) {
+  const f = m.lagComp;
+  const t = clamp(view, m.time - LAG_COMP, m.time);
+  if (!f || f.length === 0 || t >= m.time - 1e-6) return fn();
+  let i = f.length - 1;
+  while (i > 0 && f[i]!.t > t) i--;
+  const a = f[i]!, b = f[Math.min(f.length - 1, i + 1)]!, k = b.t > a.t ? clamp((t - a.t) / (b.t - a.t), 0, 1) : 0;
+  const saved: { p: Player; x: number; y: number; z: number; c: boolean }[] = [];
+  for (const q of m.players) {
+    const qa = a.at[q.id], qb = b.at[q.id];
+    if (q === shooter || !qa || !qb || !q.alive) continue;
+    saved.push({ p: q, x: q.pos.x, y: q.pos.y, z: q.pos.z, c: q.crouching });
+    q.pos.x = qa.x + (qb.x - qa.x) * k; q.pos.y = qa.y + (qb.y - qa.y) * k; q.pos.z = qa.z + (qb.z - qa.z) * k;
+    q.crouching = k < 0.5 ? qa.c : qb.c;
+  }
+  try { fn(); } finally {
+    for (const s of saved) { s.p.pos.x = s.x; s.p.pos.y = s.y; s.p.pos.z = s.z; s.p.crouching = s.c; }
+  }
+}
+
+/**
+ * Online client: one tick of your own player only (movement, jumps, crouch, the gun's timers and ammo, casts), for
+ * prediction and replay. It does nothing to anyone else or the world: no damage, no effects, no devices (the server
+ * decides those). Shots still make their events (the tracer and sound show at once).
+ */
+export function predictPlayer(m: Match, p: Player, inp: InputCommand, dt: number) {
+  m.predict = true;
+  try { updatePlayer(m, p, inp, dt, solids(m)); } finally { m.predict = false; }
 }
 
 function finish(m: Match, reason: string) {
@@ -606,7 +671,7 @@ function fire(m: Match, p: Player, w: Weapon | null, boxes: Box[]) {
       damage(m, hit.target, dmg, p, w.id, hit.part === 0);
       landed = true;
     }
-    if (!practice && ray.first?.box.kind === "ability" && (!hit || hit.t > ray.first.t)) {
+    if (!practice && !m.predict && ray.first?.box.kind === "ability" && (!hit || hit.t > ray.first.t)) {
       const e = m.effects.find((x) => x.box === ray.first!.box);
       if (e && e.hp !== undefined && e.hp > 0) { e.hp -= w.damage[1]; if (e.hp <= 0) breakDevice(m, e); }
     }
@@ -668,7 +733,7 @@ function rayAabb(o: Vec, d: Vec, x0: number, y0: number, z0: number, x1: number,
 }
 
 export function damage(m: Match, target: Player, amount: number, by: Player | null, weapon: string, head: boolean) {
-  if (!target.alive) return;
+  if (!target.alive || m.predict) return;
   if (target.buffs.exposed > m.time) amount *= EXPOSED; // Moth: +25 % damage taken
   let d = amount;
   if (target.buffs.overshield > 0) { const s = Math.min(target.buffs.overshield, d); target.buffs.overshield -= s; d -= s; }
@@ -958,7 +1023,7 @@ export function placementOf(m: Match, p: Player, key: AbilityKey, boxes: Box[] =
 
 function pushEffect(m: Match, p: Player, kind: AbilityKind, pos: Vec, start: number, until: number, extra: Partial<Effect> = {}): Effect {
   const e: Effect = { id: m.nextId++, kind, owner: p.id, team: p.team, pos, radius: 0, start, until, amount: 0, ...extra };
-  m.effects.push(e);
+  if (!m.predict) m.effects.push(e); // predicting: the server's copy arrives with the next snapshot
   return e;
 }
 
@@ -1142,6 +1207,7 @@ function fireSpecial(m: Match, p: Player, boxes: Box[]) {
 const DEVICES = new Set<AbilityKind>(["turret", "trap", "moth", "reveal", "detain"]);
 /** Area damage to the other team's devices within r of c (2D, within 3 m up or down): blasts, fire, Sunstroke. */
 function hurtDevices(m: Match, team: Team, c: Vec, r: number, dmg: number) {
+  if (m.predict) return;
   for (const d of m.effects) {
     if (d.team === team || !DEVICES.has(d.kind) || d.hp === undefined || d.hp <= 0 || d.done || m.time < d.start) continue;
     if (dist2d(d.pos, c) > r || Math.abs(d.pos.y - c.y) > 3) continue;
@@ -1152,6 +1218,7 @@ function hurtDevices(m: Match, team: Team, c: Vec, r: number, dmg: number) {
 
 /** Device shot out: broken event, gone at the end of this tick. */
 function breakDevice(m: Match, e: Effect) {
+  if (m.predict) return;
   e.hp = 0; e.until = m.time;
   m.events.push({ t: "broken", eid: e.id, kind: e.kind, pos: copy(e.pos) });
 }
@@ -1160,6 +1227,7 @@ const devC: Vec = { x: 0, y: 0, z: 0 };
 const sphereAt = (o: Vec, d: Vec, x: number, y: number, z: number, r: number) => { devC.x = x; devC.y = y; devC.z = z; return raySphere(o, d, devC, r); };
 /** Bullets and blades hit enemy devices on their way (moth, lantern, rivet heads, turret, lockdown anvil). */
 function shootDevices(m: Match, p: Player, o: Vec, d: Vec, maxT: number, dmg: number) {
+  if (m.predict) return;
   for (const e of m.effects) {
     if (e.hp === undefined || e.box || e.hp <= 0 || e.done || m.time < e.start || e.team === p.team) continue;
     const q = e.pos;

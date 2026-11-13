@@ -1,10 +1,11 @@
 // One offline match in the browser: the shared rules, bots for every other slot, this machine's input.
 import {
-  BotController, ECONOMY, HEROES, MAPS, MOVE, TIMINGS, WEAPONS, buy, createMatch, currentWeapon, heroById, placementOf, sell, sideOf, siteAt, step, zoomsOf,
+  BotController, ECONOMY, HEROES, MAPS, MOVE, NET, TIMINGS, WEAPONS, buy, createMatch, currentWeapon, heroById, idleInput, placementOf, sell, sideOf, siteAt, step, zoomsOf,
   type AbilityKey, type AbilityKind, type Difficulty, type GameEvent, type InputCommand, type Match, type Player, type Side, type Team,
 } from "@breachline/game";
 import { CALLS, MODES, ORB_TIME, TAG_SLOW, freeMode, practiceHero, requestGun, resetPractice, type Mode, type ReportLine, type Vec } from "@breachline/game";
 import { CommWheel, MapPing } from "./comms";
+import { nowS, type OnlineLink } from "./online";
 import { callsign, recordMatch, type Settings } from "@/lib/storage";
 import type { Assets } from "./assets";
 import { Announcer, Sound } from "./audio";
@@ -16,7 +17,6 @@ import { statusOf, type Status } from "./status";
 import { keyLabel, objectiveOf, type ObjectiveState } from "./objective";
 
 const DT = 1 / 60;
-const LOCAL = "me";
 /** Bot names: b1..b5 take botNames(you)[0..4] (b1, b2 are your teammates). */
 export const NAMES = ["Rook", "Sable", "Vane", "Fen", "Iris", "Juno", "Quill", "Otter"];
 /** The five bot names for a match, skipping one that matches your callsign (no "Rook killed Rook"). */
@@ -90,6 +90,8 @@ export interface HudState {
   flair: { kill: { id: number; n: number; head: boolean; ace: boolean } | null; gain: { id: number; amount: number } | null; ult: number | null; clutch: number | null };
   /** What's acting on the body you look through (status.ts): pills over your health. */
   status: Status[];
+  /** Online: your round trip to the match server (ms), and whether the connection dropped. */
+  net?: { ping: number; lost: boolean };
 }
 
 /** Zoom a player's aim is at (1 = hip), from the rules (a reload or swap drops it), and whether it's a sniper scope. */
@@ -107,6 +109,8 @@ export interface GameOptions {
   /** Hero ids for the two bot teammates and the three enemies; missing, invalid or duplicate picks are filled at random. */
   allies?: string[]; enemies?: string[];
   mode?: Mode;
+  /** Online: the open match socket (online.ts). The server runs the match; this client predicts you and draws the rest. */
+  online?: OnlineLink;
 }
 
 function pickHeroes(first: string, rnd: () => number, allies: string[] = [], enemies: string[] = []): [string[], string[]] {
@@ -122,6 +126,8 @@ function pickHeroes(first: string, rnd: () => number, allies: string[] = [], ene
 }
 
 export class LocalGame {
+  /** Your player's id: "me" offline; online, the id the server seated you with. */
+  private local = "me";
   readonly m: Match;
   private bots: BotController;
   private controls: Controls;
@@ -162,11 +168,12 @@ export class LocalGame {
     let seed = Date.now() % 100000;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const [ours, theirs] = pickHeroes(opts.hero, rnd, opts.allies, opts.enemies), bots = botNames(opts.name ?? "");
-    this.m = createMatch({
+    if (opts.online) this.local = opts.online.core.self;
+    this.m = opts.online ? opts.online.core.m : createMatch({
       seed, mode: opts.mode,
       map: opts.map && Object.hasOwn(MAPS, opts.map) ? (opts.map as keyof typeof MAPS) : undefined,
       players: [
-        { id: LOCAL, name: callsign(opts.name), team: 0, hero: ours[0]!, bot: false },
+        { id: this.local, name: callsign(opts.name), team: 0, hero: ours[0]!, bot: false },
         { id: "b1", name: bots[0]!, team: 0, hero: ours[1]!, bot: true },
         { id: "b2", name: bots[1]!, team: 0, hero: ours[2]!, bot: true },
         { id: "b3", name: bots[2]!, team: 1, hero: theirs[0]!, bot: true },
@@ -176,7 +183,7 @@ export class LocalGame {
     });
     this.bots = new BotController(opts.difficulty, seed);
     this.sound = new Sound(opts.settings.volume, opts.settings.voice);
-    this.renderer = new Renderer(canvas, this.m.map, assets, LOCAL, opts.settings);
+    this.renderer = new Renderer(canvas, this.m.map, assets, this.local, opts.settings);
     this.controls = new Controls(canvas, opts.settings, {
       onBuy: () => this.toggleBuy(),
       onScoreboard: (open) => { this.boardOpen = open && !this.paused; this.pushHud(); }, // Tab on the pause menu moves focus only
@@ -199,7 +206,7 @@ export class LocalGame {
     this.resize();
   }
 
-  get me(): Player { return this.m.players.find((p) => p.id === LOCAL)!; }
+  get me(): Player { return this.m.players.find((p) => p.id === this.local)!; }
 
   /** The press would cast (alive, a charge or the ult points): only then does a placement key aim first. */
   private ready(k: AbilityKey) {
@@ -236,7 +243,7 @@ export class LocalGame {
     this.raf = requestAnimationFrame((t) => { this.last = t; loop(t); });
   }
 
-  stop() { this.lifecycle(false); this.sound.dispose(); this.wheel?.dispose(); this.tac?.dispose(); cancelAnimationFrame(this.raf); this.controls.dispose(); this.renderer.dispose(); }
+  stop() { this.opts.online?.close(); this.lifecycle(false); this.sound.dispose(); this.wheel?.dispose(); this.tac?.dispose(); cancelAnimationFrame(this.raf); this.controls.dispose(); this.renderer.dispose(); }
 
   resize() {
     const r = this.canvas.getBoundingClientRect();
@@ -265,16 +272,17 @@ export class LocalGame {
     this.pushHud();
   }
   practiceHero(hero: string) {
-    if (!practiceHero(this.m, LOCAL, hero)) return;
-    this.renderer.forgetAvatar(LOCAL); // the viewmodel follows on its own (keyed by hero)
+    if (!practiceHero(this.m, this.local, hero)) return;
+    this.renderer.forgetAvatar(this.local); // the viewmodel follows on its own (keyed by hero)
     this.pushHud();
   }
   practiceToggle(k: "refill" | "ult") { const t = this.m.practice; if (t) { t[k] = !t[k]; this.pushHud(); } }
   practiceReset() { if (this.m.mode === "practice") { resetPractice(this.m, this.me); this.pushHud(); } }
 
-  buy(item: string) { buy(this.m, LOCAL, item); this.controls.slot = this.me.slot; this.pushHud(); }
-  sell(item: string) { sell(this.m, LOCAL, item); this.controls.slot = this.me.slot; this.pushHud(); }
-  request(item: string) { requestGun(this.m, LOCAL, item); this.pushHud(); }
+  // online the server buys (its next snapshot shows it); offline the rules here do
+  buy(item: string) { if (this.opts.online) return this.opts.online.send({ t: "buy", item }); buy(this.m, this.local, item); this.controls.slot = this.me.slot; this.pushHud(); }
+  sell(item: string) { if (this.opts.online) return this.opts.online.send({ t: "sell", item }); sell(this.m, this.local, item); this.controls.slot = this.me.slot; this.pushHud(); }
+  request(item: string) { if (this.opts.online) return this.opts.online.send({ t: "request", item }); requestGun(this.m, this.local, item); this.pushHud(); }
 
   private say(text: string, tone: "good" | "bad" | "info", seconds = 2.5) { this.banner = { text, tone, until: performance.now() + seconds * 1000 }; }
 
@@ -282,7 +290,8 @@ export class LocalGame {
     const dt = Math.min(0.1, (t - this.last) / 1000);
     this.last = t;
     const m = this.m, me = this.me;
-    if (!this.paused && !m.over) {
+    if (this.opts.online) this.netFrame(dt);
+    else if (!this.paused && !m.over) {
       this.acc += dt;
       while (this.acc >= DT) {
         for (const p of m.players) {
@@ -294,7 +303,7 @@ export class LocalGame {
         this.botInputs = this.bots.think(m, DT);
         const inputs = { ...this.botInputs };
         const cmd = this.controls.sample(); // always drain: clicks/keys latched while dead must not fire next round
-        if (me.alive) inputs[LOCAL] = this.withCall(cmd);
+        if (me.alive) inputs[this.local] = this.withCall(cmd);
         else this.call = this.mark = null; // a call or map ping picked while dead (spectating) is dropped, not sent at next round's start
         step(m, DT, inputs);
         this.controls.sync(me);
@@ -305,11 +314,11 @@ export class LocalGame {
         if (m.phase !== "buy" && this.buyOpen && !freeMode(m)) this.toggleBuy(false);
       }
     }
-    this.alpha = this.paused || m.over ? 1 : Math.min(1, this.acc / DT);
+    this.alpha = this.opts.online ? Math.min(1, this.acc / NET.tick) : this.paused || m.over ? 1 : Math.min(1, this.acc / DT);
     if (!this.paused && !m.over && m.phase === "planted" && t > this.beepAt) { this.sound.beep(m.phaseT); this.beepAt = t + Math.max(150, m.phaseT * 33); }
 
     const target = this.viewTarget();
-    const own = target.id === LOCAL;
+    const own = target.id === this.local;
     const at = this.pose(target), aim = aimOf(target);
     // Crouch/stand eases the camera over ~50 ms instead of popping 0.57 m in one frame (render only; rules stay instant).
     const eyeH = target.crouching || target.acting ? MOVE.crouchEye : MOVE.eye; // eyeOf() minus its per-frame object; kneeling (plant, defuse) dips too
@@ -328,6 +337,9 @@ export class LocalGame {
     // the scope overlay has its own reticle; show it the frame the scope goes up, not on the next HUD tick
     const hideCross = aim.scoped || orbiting ? "hidden" : "";
     if (this.dom.crosshair.style.visibility !== hideCross) { this.dom.crosshair.style.visibility = hideCross; this.pushHud(); }
+    // aimed: the gun's own sight takes over from the crosshair lines (the hit markers stay)
+    const sighted = !!this.renderer.sighted;
+    if (sighted !== this.sighted) { this.sighted = sighted; this.dom.crosshair.classList.toggle("sighted", sighted); }
     this.measure(t, dt);
 
     const blind = Math.max(0, Math.min(1, (target.buffs.blind - m.time) / 0.8));
@@ -347,6 +359,45 @@ export class LocalGame {
   }
 
   /**
+   * Online, every frame: the server's snapshots in (others' state, events, your reconciliation), your input out one
+   * command per server tick (predicted at once, so moving and shooting feel local at any ping), everyone else placed
+   * where they were a moment ago (net.ts). The server never pauses: a menu or a lost mouse sends idle commands.
+   */
+  private netFrame(dt: number) {
+    const link = this.opts.online!, core = link.core, m = this.m, now = nowS();
+    for (const { msg, at } of link.drain()) {
+      const events = core.receive(msg, at);
+      if (events.length) { this.handle(events); this.renderer.onEvents(m, events, this.viewTarget().id); }
+    }
+    this.acc += dt;
+    while (this.acc >= NET.tick) {
+      const me = this.me, q = this.prev.get(this.local);
+      if (q) { q.x = me.pos.x; q.y = me.pos.y; q.z = me.pos.z; q.yaw = me.yaw; } else this.prev.set(this.local, { x: me.pos.x, y: me.pos.y, z: me.pos.z, yaw: me.yaw });
+      const cmd = this.controls.sample(); // always drain: clicks latched while dead must not fire next round
+      const inp = me.alive && !this.paused ? this.withCall(cmd) : idleInput(me.yaw, me.pitch, me.slot);
+      if (!me.alive) this.call = this.mark = null;
+      const { events } = core.command(inp, now);
+      this.controls.sync(me);
+      if (events.length) { this.handle(events); this.renderer.onEvents(m, events, this.viewTarget().id); }
+      const b = core.bundle();
+      if (b) link.send({ t: "cmds", cmds: b });
+      this.acc -= NET.tick;
+      if (m.phase !== "buy" && this.buyOpen && !freeMode(m)) this.toggleBuy(false);
+    }
+    core.render(now, dt);
+    for (const p of m.players) { // others are placed per frame already: no blending between ticks for them
+      if (p.id === this.local) continue;
+      const q = this.prev.get(p.id);
+      if (q) { q.x = p.pos.x; q.y = p.pos.y; q.z = p.pos.z; q.yaw = p.yaw; } else this.prev.set(p.id, { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw });
+    }
+    if (link.closed && !m.over && !this.lost) { this.lost = true; this.say(link.closed, "bad", 6); this.pushHud(); }
+  }
+  private lost = false;
+
+  /** Online: the round trip in ms (0 offline). */
+  get ping() { return this.opts.online ? Math.round(this.opts.online.core.rtt * 1000) : 0; }
+
+  /**
    * A player's position and facing between the last two rule steps (teleports snap). Returns that player's one
    * reused object (read it this frame, don't keep it): no allocation per player per frame.
    */
@@ -357,6 +408,7 @@ export class LocalGame {
     if (!a || Math.hypot(p.pos.x - a.x, p.pos.z - a.z) > 3) { o.x = p.pos.x; o.y = p.pos.y; o.z = p.pos.z; o.yaw = p.yaw; return o; }
     const dyaw = Math.atan2(Math.sin(p.yaw - a.yaw), Math.cos(p.yaw - a.yaw));
     o.x = a.x + (p.pos.x - a.x) * k; o.y = a.y + (p.pos.y - a.y) * k; o.z = a.z + (p.pos.z - a.z) * k; o.yaw = a.yaw + dyaw * k;
+    if (this.opts.online && p.id === this.local) { const e = this.opts.online.core.predictor.error; o.x += e.x; o.y += e.y; o.z += e.z; } // a server correction, fading out
     return o;
   }
   private poses = new Map<string, { x: number; y: number; z: number; yaw: number }>();
@@ -366,6 +418,7 @@ export class LocalGame {
   private stokeK = -1;
   private hitAlt = false; // which of the two hit-marker classes is on
   private gapPx = -1;
+  private sighted = false;
 
   /** ` (backquote) toggles a readout: fps, worst frame, draw calls, triangles. */
   togglePerf() { this.perfOn = !this.perfOn; this.dom.perf.hidden = !this.perfOn; }
@@ -375,7 +428,9 @@ export class LocalGame {
     if (t - this.perfAt < 500) return;
     if (this.perfOn) {
       const info = this.renderer.renderer.info.render;
-      this.dom.perf.textContent = `${Math.round((this.frames * 1000) / (t - this.perfAt))} fps · worst ${this.worst.toFixed(1)} ms · ${info.calls} draws · ${(info.triangles / 1000).toFixed(0)}k tris`;
+      const net = this.opts.online?.core;
+      this.dom.perf.textContent = `${Math.round((this.frames * 1000) / (t - this.perfAt))} fps · worst ${this.worst.toFixed(1)} ms · ${info.calls} draws · ${(info.triangles / 1000).toFixed(0)}k tris`
+        + (net ? ` · ping ${Math.round(net.rtt * 1000)} ms · view −${Math.round(net.clock.delay * 1000)} ms · fix ${(net.lastError * 100).toFixed(1)} cm` : "");
     }
     this.perfAt = t; this.frames = 0; this.worst = 0;
   }
@@ -384,7 +439,7 @@ export class LocalGame {
     const me = this.me;
     if (me.alive || this.m.phase === "buy" || freeMode(this.m)) return me; // free modes: you respawn in seconds
     // counted, not filtered: this runs every frame while spectating
-    const mate = (p: Player) => p.team === me.team && p.alive && p.id !== LOCAL;
+    const mate = (p: Player) => p.team === me.team && p.alive && p.id !== this.local;
     let n = 0;
     for (const p of this.m.players) if (mate(p)) n++;
     let i = n ? this.spectate % n : -1;
@@ -446,26 +501,26 @@ export class LocalGame {
         const from = m.players.find((p) => p.id === e.by)?.pos;
         if (from) this.hurt.set(e.by, { from: { ...from }, until: performance.now() + 1200 });
       }
-      if (e.t === "shot") { if (!fired.has(e.id)) { fired.add(e.id); this.sound.shot(ear, this.controls.yaw, e.id === LOCAL ? null : e.from, e.weapon); } }
-      else if (e.t === "hit" && e.by === LOCAL && e.id !== LOCAL) { hits++; head ||= e.head; }
+      if (e.t === "shot") { if (!fired.has(e.id)) { fired.add(e.id); this.sound.shot(ear, this.controls.yaw, e.id === this.local ? null : e.from, e.weapon); } }
+      else if (e.t === "hit" && e.by === this.local && e.id !== this.local) { hits++; head ||= e.head; }
       else if (e.t === "kill") {
         const killer = m.players.find((p) => p.id === e.killer), victim = m.players.find((p) => p.id === e.victim);
         const rs = this.rs; // highlights: first kill of the round, and a last-ally-standing clutch chance
-        if (e.killer === LOCAL && e.victim !== LOCAL && rs.kills === 0) this.highlights.firstBloods++;
+        if (e.killer === this.local && e.victim !== this.local && rs.kills === 0) this.highlights.firstBloods++;
         rs.kills++;
-        if (victim?.team === me.team && me.alive && !m.players.some((p) => p.alive && p.team === me.team && p.id !== LOCAL)
+        if (victim?.team === me.team && me.alive && !m.players.some((p) => p.alive && p.team === me.team && p.id !== this.local)
           && m.players.some((p) => p.alive && p.team !== me.team)) rs.clutch = true;
-        this.feed = [{ id: this.feedId++, killer: name(e.killer), victim: name(e.victim), weapon: WEAPONS[e.weapon]?.name ?? e.weapon, head: e.head, mine: e.killer === LOCAL, killerTeam: killer?.team ?? 0, at: m.time, killerHero: killer?.hero ?? "", victimHero: victim?.hero ?? "", victimTeam: victim?.team ?? 0, died: e.victim === LOCAL }, ...this.feed].slice(0, 5);
+        this.feed = [{ id: this.feedId++, killer: name(e.killer), victim: name(e.victim), weapon: WEAPONS[e.weapon]?.name ?? e.weapon, head: e.head, mine: e.killer === this.local, killerTeam: killer?.team ?? 0, at: m.time, killerHero: killer?.hero ?? "", victimHero: victim?.hero ?? "", victimTeam: victim?.team ?? 0, died: e.victim === this.local }, ...this.feed].slice(0, 5);
         const f = this.flair;
-        if (e.victim === LOCAL) f.streak = 0;
-        if (e.killer === LOCAL && victim && victim.team !== me.team) {
+        if (e.victim === this.local) f.streak = 0;
+        if (e.killer === this.local && victim && victim.team !== me.team) {
           f.streak++; killed = true;
           const foes = m.players.filter((p) => p.team !== me.team && !p.dummy);
           f.kill = { id: this.feedId++, n: f.streak, head: e.head, ace: !freeMode(m) && foes.length > 1 && f.streak >= foes.length && !foes.some((p) => p.alive), at: m.time };
         }
-        if (e.killer === LOCAL) this.sound.kill(f.streak, e.head);
-        if (e.victim === LOCAL) {
-          const mates = m.players.some((p) => p.alive && p.team === me.team && p.id !== LOCAL);
+        if (e.killer === this.local) this.sound.kill(f.streak, e.head);
+        if (e.victim === this.local) {
+          const mates = m.players.some((p) => p.alive && p.team === me.team && p.id !== this.local);
           this.say(`Killed by ${name(e.killer)}${freeMode(m) ? " · back in 2 s" : mates ? " · click to watch a teammate" : ""}`, "bad");
         }
       } else if (e.t === "plant") { this.say(`Charge planted at ${e.site}`, sideOf(m, me.team) === "atk" ? "good" : "bad"); this.sound.armed(ear, this.controls.yaw, m.charge.pos); this.objective(e.id, "plant"); }
@@ -474,15 +529,15 @@ export class LocalGame {
       else if (e.t === "ability") this.sound.ability(e.kind);
       else if (e.t === "land" || e.t === "burst" || e.t === "broken") this.sound.abilityAt(e.t, e.kind, ear, this.controls.yaw, e.pos, e.t === "burst" ? e.part : 0);
       else if (e.t === "ping" && e.team === me.team) this.sound.ping(e.kind === "enemy");
-      else if (e.t === "nogift" && e.id === LOCAL) this.say(`No teammate can afford a ${WEAPONS[e.weapon]?.name ?? e.weapon}`, "bad");
+      else if (e.t === "nogift" && e.id === this.local) this.say(`No teammate can afford a ${WEAPONS[e.weapon]?.name ?? e.weapon}`, "bad");
       else if (e.t === "call" && e.team === me.team) {
         const who = m.players.find((p) => p.id === e.id);
         this.calls = [{ id: this.feedId++, name: who?.name ?? "?", color: heroById(who?.hero ?? "").color, text: CALLS[e.call] ?? "", until: performance.now() + 5000 }, ...this.calls].slice(0, 4);
         this.sound.ping(false);
       }
-      else if (e.t === "gift" && e.to === LOCAL) this.say(`${name(e.id)} bought you a ${WEAPONS[e.weapon]?.name ?? e.weapon}`, "good");
-      else if (e.t === "request" && e.id !== LOCAL && m.players.find((p) => p.id === e.id)?.team === me.team) this.say(`${name(e.id)} asks for a ${WEAPONS[e.weapon]?.name ?? e.weapon}`, "info");
-      else if ((e.t === "pickup" || e.t === "drop") && e.id === LOCAL) this.sound.pickup();
+      else if (e.t === "gift" && e.to === this.local) this.say(`${name(e.id)} bought you a ${WEAPONS[e.weapon]?.name ?? e.weapon}`, "good");
+      else if (e.t === "request" && e.id !== this.local && m.players.find((p) => p.id === e.id)?.team === me.team) this.say(`${name(e.id)} asks for a ${WEAPONS[e.weapon]?.name ?? e.weapon}`, "info");
+      else if ((e.t === "pickup" || e.t === "drop") && e.id === this.local) this.sound.pickup();
       else if (e.t === "round") this.endRound(e.winner === me.team, e.reason, e.round); // the round-end card, no banner
       else if (e.t === "phase" && e.phase === "buy" && e.round > 1) { // the Objective banner announces the round
         this.spectate = 0;
@@ -493,7 +548,7 @@ export class LocalGame {
         rs.funds = me.funds; rs.myKills = me.kills; rs.kills = 0; rs.clutch = false; rs.objective = "";
         if (!freeMode(m)) this.flair.streak = 0;
       }
-      else if (e.t === "match" && m.mode === "deathmatch") this.say(e.top === LOCAL ? "Victory · most kills" : e.top ? `${name(e.top)} wins` : "Draw", e.top === LOCAL ? "good" : "bad", 10);
+      else if (e.t === "match" && m.mode === "deathmatch") this.say(e.top === this.local ? "Victory · most kills" : e.top ? `${name(e.top)} wins` : "Draw", e.top === this.local ? "good" : "bad", 10);
       else if (e.t === "match") this.say(e.winner === "draw" ? "Draw" : e.winner === me.team ? "Victory" : "Defeat", e.winner === me.team ? "good" : "bad", 10);
     }
     if (hits || killed) {
@@ -523,7 +578,7 @@ export class LocalGame {
     if (f.gain && now - f.gain.at > 1.6) f.gain = null;
     if (f.ult && now - f.ult.at > 2.6) f.ult = null;
     const left = m.players.filter((p) => p.alive && p.team !== me.team).length;
-    const alone = !freeMode(m) && me.alive && (m.phase === "combat" || m.phase === "planted") && left > 0 && !m.players.some((p) => p.alive && p.team === me.team && p.id !== LOCAL);
+    const alone = !freeMode(m) && me.alive && (m.phase === "combat" || m.phase === "planted") && left > 0 && !m.players.some((p) => p.alive && p.team === me.team && p.id !== this.local);
     const { at: _k, ...kill } = f.kill ?? { at: 0 };
     return { kill: f.kill ? (kill as HudState["flair"]["kill"]) : null, gain: f.gain ? { id: f.gain.id, amount: f.gain.amount } : null, ult: f.ult?.id ?? null, clutch: alone ? left : null };
   }
@@ -535,7 +590,7 @@ export class LocalGame {
   private roundEnd: HudState["roundEnd"] = null;
   private objective(id: string, what: "plant" | "defuse") {
     this.objectives.set(id, (this.objectives.get(id) ?? 0) + 1);
-    if (this.m.players.find((p) => p.id === id)?.team === this.me.team) this.rs.objective = id === LOCAL ? what : `${what} (team)`;
+    if (this.m.players.find((p) => p.id === id)?.team === this.me.team) this.rs.objective = id === this.local ? what : `${what} (team)`;
   }
   private mvpOf(p: Player | undefined, damage: number, kills: number): Mvp | null {
     return p ? { name: p.name, hero: p.hero, ally: p.team === this.me.team, kills, damage: Math.round(damage) } : null;
@@ -567,7 +622,7 @@ export class LocalGame {
 
   /** Running players make footsteps every ~2 m; walking and crouching are silent. Called once per rule step. */
   private stride = new Map<string, number>();
-  private announcer = new Announcer(LOCAL, (c) => this.sound.cue(c)); // round calls: Attack!, 30 seconds, …
+  private announcer = new Announcer(this.local, (c) => this.sound.cue(c)); // round calls: Attack!, 30 seconds, …
   private wheel: CommWheel | null = null;
   private call: number | null = null; // picked on the comm wheel, rides along with the next input
   private tac: MapPing | null = null;
@@ -604,7 +659,7 @@ export class LocalGame {
   private finish() {
     this.recorded = true;
     const m = this.m, me = this.me, them = (1 - me.team) as Team;
-    const result = m.mode === "deathmatch" ? (m.result?.top === LOCAL ? "win" : m.result?.top ? "loss" : "draw")
+    const result = m.mode === "deathmatch" ? (m.result?.top === this.local ? "win" : m.result?.top ? "loss" : "draw")
       : m.result?.winner === "draw" ? "draw" : m.result?.winner === me.team ? "win" : "loss";
     this.over = {
       result, us: m.score[me.team], them: m.score[them], kills: me.kills, deaths: me.deaths, assists: me.assists,
@@ -617,7 +672,7 @@ export class LocalGame {
       const score = p.kills * 150 + p.damage + 100 * (this.objectives.get(p.id) ?? 0);
       if (score > best) { best = score; this.over.mvp = this.mvpOf(p, p.damage, p.kills); }
     }
-    recordMatch({
+    if (!this.opts.online) recordMatch({ // online, the server writes the result
       at: Date.now(), result, score: [this.over.us, this.over.them], hero: me.hero, map: m.map.id, difficulty: this.opts.difficulty,
       kills: me.kills, deaths: me.deaths, assists: me.assists, headshots: me.headshots, seconds: this.over.seconds,
     }, me.shots, me.hits);
@@ -664,20 +719,21 @@ export class LocalGame {
       aiming: this.controls.aiming ? { name: hero.abilities[this.controls.aiming].name, key: keyLabel(keys[`ability${this.controls.aiming}`]), turn: hero.abilities[this.controls.aiming].kind === "wall" } : null,
       keys: { use: keyLabel(keys.use), reload: keyLabel(keys.reload), primary: keyLabel(keys.primary), sidearm: keyLabel(keys.sidearm), knife: keyLabel(keys.knife), dropCharge: keyLabel(keys.dropCharge ?? "Digit4"), reset: keyLabel(keys.reset), ult: keyLabel(keys.abilityX) },
       buyOpen: this.buyOpen, boardOpen: this.boardOpen || m.over, paused: this.paused, locked: this.controls.locked, flair: this.flairOf(m, me), status: statusOf(v, now),
+      net: this.opts.online ? { ping: this.ping, lost: this.lost } : undefined,
       board: m.players.map((p) => {
         const ally = p.team === me.team;
-        return { id: p.id, name: p.name, hero: p.hero, color: heroById(p.hero).color, team: p.team, alive: p.alive, kills: p.kills, deaths: p.deaths, assists: p.assists, funds: p.funds, me: p.id === LOCAL,
+        return { id: p.id, name: p.name, hero: p.hero, color: heroById(p.hero).color, team: p.team, alive: p.alive, kills: p.kills, deaths: p.deaths, assists: p.assists, funds: p.funds, me: p.id === this.local,
           damage: Math.round(p.damage), ult: p.ult, ultCost: heroById(p.hero).abilities.X.cost ?? 6,
           weapon: ally && p.primary ? WEAPONS[p.primary]?.name ?? p.primary : null, armor: ally ? Math.ceil(p.armor) : 0, charge: ally && atk && c.state === "carried" && c.carrier === p.id };
       }),
-      spectating: target.id !== LOCAL ? { name: target.name, hero: target.hero } : null,
+      spectating: target.id !== this.local ? { name: target.name, hero: target.hero } : null,
       chargeCam: this.chargeCam(),
       over: this.over,
       history: this.history(), bought: { ...me.bought }, lossBonus: ECONOMY.loss[Math.min(m.lossStreak[me.team], 2)]!,
       roundEnd: m.phase === "end" ? this.roundEnd : null,
       dots: m.players.filter((p) => p.team === me.team || p.buffs.revealed > now || (p.alive && this.visibleToTeam(p)))
-        .map((p) => ({ x: p.pos.x, z: p.pos.z, ally: p.team === me.team, alive: p.alive, me: p.id === LOCAL, yaw: p.yaw })),
-      view: { x: target.pos.x, z: target.pos.z, yaw: target.id === LOCAL ? this.controls.yaw : target.yaw },
+        .map((p) => ({ x: p.pos.x, z: p.pos.z, ally: p.team === me.team, alive: p.alive, me: p.id === this.local, yaw: p.yaw })),
+      view: { x: target.pos.x, z: target.pos.z, yaw: target.id === this.local ? this.controls.yaw : target.yaw },
       // hidden from defenders: no coordinates either (a 0,0 that nothing draws), or a DOM peek finds the carrier
       charge: sideOf(m, me.team) === "atk" || c.state === "planted" ? { x: c.state === "carried" ? (m.players.find((p) => p.id === c.carrier)?.pos.x ?? c.pos.x) : c.pos.x, z: c.state === "carried" ? (m.players.find((p) => p.id === c.carrier)?.pos.z ?? c.pos.z) : c.pos.z, state: c.state } : { x: 0, z: 0, state: "hidden" },
       owned: { primary: me.primary, sidearm: me.sidearm, armor: me.armor, charges: { C: me.charges.C, Q: me.charges.Q } },
@@ -686,7 +742,7 @@ export class LocalGame {
       practiceOpts: m.practice ? { ...m.practice, open: this.practiceOpen } : null,
       map: m.map.id,
       tac: { open: !!this.tac?.open, x: this.tac?.x ?? 0, z: this.tac?.z ?? 0 },
-      objective: objectiveOf(m, LOCAL, this.renderer.camera, this.opts.settings.keys.use),
+      objective: objectiveOf(m, this.local, this.renderer.camera, this.opts.settings.keys.use),
       ...this.extras(),
     });
   }
@@ -725,7 +781,7 @@ export class LocalGame {
     if (m.mode === "deathmatch") {
       out.dots = [{ x: me.pos.x, z: me.pos.z, ally: true, alive: me.alive, me: true }];
       out.us = me.kills;
-      out.them = Math.max(0, ...m.players.filter((p) => p.id !== LOCAL).map((p) => p.kills)); // the best of the rest
+      out.them = Math.max(0, ...m.players.filter((p) => p.id !== this.local).map((p) => p.kills)); // the best of the rest
       if (me.alive) out.hint = `${key("buy")}: any gun, free · first to ${MODES.deathmatch.winKills} kills`;
     }
     const show = !freeMode(m) && (m.phase === "end" || m.phase === "over" || (!me.alive && m.phase !== "buy")); // free modes: no rounds to report
@@ -748,19 +804,19 @@ export class LocalGame {
       else if (p.spotted > m.time || p.buffs.revealed > m.time) this.seen.set(p.id, { x: p.pos.x, z: p.pos.z, t: m.time });
       else { const g = this.seen.get(p.id); if (g && m.time - g.t < GHOST) out.ghosts.push({ x: g.x, z: g.z, fade: 1 - (m.time - g.t) / GHOST }); }
     }
-    const view = this.viewTarget(), yaw = view.id === LOCAL ? this.controls.yaw : view.yaw;
+    const view = this.viewTarget(), yaw = view.id === this.local ? this.controls.yaw : view.yaw;
     for (const [id, h] of this.hurt) {
       if (nowMs > h.until) { this.hurt.delete(id); continue; }
       const dx = h.from.x - view.pos.x, dz = h.from.z - view.pos.z;
       const ahead = dx * -Math.sin(yaw) + dz * -Math.cos(yaw), right = dx * Math.cos(yaw) + dz * -Math.sin(yaw);
       out.hurt.push({ angle: Math.atan2(right, ahead), fade: Math.min(1, (h.until - nowMs) / 600) });
     }
-    out.mates = m.players.filter((p) => p.team === me.team && p.id !== LOCAL)
+    out.mates = m.players.filter((p) => p.team === me.team && p.id !== this.local)
       .map((p) => ({ name: p.name, hero: p.hero, color: heroById(p.hero).color, weapon: p.primary ? WEAPONS[p.primary]?.name ?? p.primary : null, armor: Math.ceil(p.armor), funds: p.funds }));
     out.request = me.request?.weapon ?? null;
     if (!me.alive) return out;
     const close = (at: { x: number; z: number }, r: number) => Math.hypot(at.x - me.pos.x, at.z - me.pos.z) < r;
-    const carrying = m.charge.state === "carried" && m.charge.carrier === LOCAL;
+    const carrying = m.charge.state === "carried" && m.charge.carrier === this.local;
     const drop = m.drops.find((d) => close(d.pos, 1.8));
     if (me.orbT > 0) out.progress = { label: "Taking Cell", value: me.orbT / ORB_TIME, left: ORB_TIME - me.orbT };
     else if (!carrying && out.orbs.some((o) => close(o, 1.3)) && m.phase !== "buy") out.hint = `Hold ${key("use")} to take the Cell · +1 ultimate point`;

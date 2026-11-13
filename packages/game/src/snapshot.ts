@@ -1,10 +1,11 @@
 // What the Match Durable Object sends each client 20 times a second: only what the screen needs,
 // with numbers rounded (2 decimals for positions, 3 for angles) to keep it small.
 import type { Effect, GameEvent, Match, Player } from "./match";
+import { predState } from "./net";
 import type { Vec } from "./map";
 
-/** 2: casts (windup / release), specials, statuses and the thrown / device fields of effects. */
-export const PROTOCOL = 2;
+/** 3: sent as diffs (net.ts), with the viewer's own player at full precision (`me`) for prediction. */
+export const PROTOCOL = 3;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const o2 = (v: number | undefined) => (v === undefined ? undefined : r2(v));
@@ -45,7 +46,7 @@ export function snapshot(m: Match, viewer?: string) {
     pings: m.pings.filter((g) => mine(g.team)).map((g) => ({ id: g.id, owner: g.owner, kind: g.kind, x: r2(g.pos.x), y: r2(g.pos.y), z: r2(g.pos.z), until: r2(g.until) })),
     players: m.players.map((p) => {
       const base = {
-        id: p.id, team: p.team, hero: p.hero, bot: p.bot, alive: p.alive, crouching: p.crouching, slot: p.slot, primary: p.primary, sidearm: p.sidearm,
+        id: p.id, name: p.name, team: p.team, hero: p.hero, bot: p.bot, alive: p.alive, crouching: p.crouching, slot: p.slot, primary: p.primary, sidearm: p.sidearm,
         x: r2(p.pos.x), y: r2(p.pos.y), z: r2(p.pos.z), vx: r2(p.vel.x), vz: r2(p.vel.z), yaw: r3(p.yaw), pitch: r3(p.pitch),
         hp: Math.ceil(p.hp), acting: p.acting, revealed: p.buffs.revealed > m.time, k: p.kills, d: p.deaths, a: p.assists,
         spotted: !mine(p.team) && p.spotted > m.time, ads: p.ads, ...castOf(p, m.time),
@@ -56,6 +57,8 @@ export function snapshot(m: Match, viewer?: string) {
     }),
     events: visibleEvents(m, m.events, viewer),
     result: m.result,
+    // the viewer's own player as the rules hold it (net.ts Predictor resets to this and replays)
+    me: viewer && m.players.some((p) => p.id === viewer) ? predState(m.players.find((p) => p.id === viewer)!) : null,
   };
 }
 export type Snapshot = ReturnType<typeof snapshot>;

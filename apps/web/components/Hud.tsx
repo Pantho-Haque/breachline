@@ -127,6 +127,7 @@ export function Hud({ s }: { s: HudState }) {
       {s.chargeCam && <div className="hint panel charge-cam">Watching the Charge · move the mouse to look around · scroll to zoom</div>}
       {/* whose view this is: the vitals and ammo below are theirs while you're dead */}
       {s.spectating && <div className="spec panel"><Portrait hero={s.spectating.hero} size={26} team="ally" /><small>SPECTATING</small><b>{s.spectating.name}</b><span>({heroById(s.spectating.hero).name})</span></div>}
+      {s.net && <div className={`net-ping ${s.net.lost ? "lost" : s.net.ping > 180 ? "bad" : s.net.ping > 100 ? "ok" : "good"}`} title="Round trip to the match server">{s.net.lost ? "Disconnected" : `${s.net.ping} ms`}</div>}
       {s.status.length > 0 && <div className="status-pills" aria-label="Effects on you">
         {s.status.map((x) => <div key={x.id} className={`spill ${x.good ? "good" : "bad"} ${x.id}`}>{x.label}{x.left !== null && <b>{x.left.toFixed(1)}</b>}</div>)}
       </div>}

@@ -95,3 +95,7 @@
 .special-ammo .pips { display: flex; gap: 4px; justify-content: flex-end; margin-bottom: 6px; }
 .special-ammo .pips i { width: 7px; height: 20px; clip-path: polygon(50% 0, 100% 30%, 50% 100%, 0 30%); background: rgba(125, 255, 208, 0.18); }
 .special-ammo .pips i.on { background: #7dffd0; box-shadow: 0 0 6px #3be0aa; }
+
+/* Online: the round trip to the match server, beside the match clock (the kill feed owns the top right) */
+.net-ping { position: absolute; top: 60px; left: calc(50% + 74px); font: 700 0.72rem / 1 ui-monospace, monospace; letter-spacing: 0.06em; padding: 4px 7px; background: rgba(0, 0, 0, 0.45); border-radius: 4px; pointer-events: none; }
+.net-ping.good { color: #7be36b; } .net-ping.ok { color: #ffd166; } .net-ping.bad, .net-ping.lost { color: #ff6b6b; }

@@ -13,7 +13,7 @@ async function guest(name = "Ada") {
 
 describe("api", () => {
   it("is healthy and reports the protocol", async () => {
-    expect(await (await call("/api/health")).json()).toEqual({ ok: true, protocol: 2 });
+    expect(await (await call("/api/health")).json()).toEqual({ ok: true, protocol: 3 });
   });
 
   it("creates a guest with a signed session cookie", async () => {
