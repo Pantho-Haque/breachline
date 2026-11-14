@@ -339,6 +339,13 @@ table.list th { color: var(--muted); font-weight: 600; font-size: 0.72rem; lette
 .vs-x { font: 900 3rem / 1 var(--display); letter-spacing: 0.1em; margin: 14px 0 16px; color: var(--muted); }
 .vs-bar { height: 4px; background: rgba(255, 255, 255, 0.1); overflow: hidden; margin-top: 8px; }
 .vs-bar i { display: block; height: 100%; background: var(--accent); transform-origin: left; transition: transform 0.2s; }
+.vs-sub { color: var(--muted); font-size: 0.8rem; margin: 8px 0 0; }
+.vs-actions { display: flex; gap: 10px; justify-content: center; margin-top: 12px; }
+/* game-file download over a hero stage (components/HeroStage.tsx FileStatus) */
+.file-status { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2; width: min(340px, calc(100% - 32px)); display: grid; gap: 8px; justify-items: center; padding: 14px 18px; text-align: center; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; animation: fade 0.4s both; }
+.file-status b { color: var(--text); font-size: 0.85rem; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
+.file-status .vs-bar { width: 100%; margin: 0; }
+.file-status small { color: var(--muted); font-size: 0.75rem; }
 @media (max-width: 900px) { .versus { grid-template-columns: 1fr; align-content: center; } }
 
 /* Portrait (components/Portrait.tsx): rendered hero art in a frame; team colour wins over hero colour */

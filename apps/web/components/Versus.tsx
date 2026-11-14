@@ -2,6 +2,7 @@
 // The match-loading screen: both line-ups, the map, and the load bar.
 import Link from "next/link";
 import { MODES, heroById, type GameMap, type Mode, type Side } from "@breachline/game";
+import { loadFraction, loadLabel, type LoadState } from "./HeroStage";
 import { MapPreview } from "./MapPreview";
 import { Portrait } from "./Portrait";
 import "./onboarding.css";
@@ -23,7 +24,8 @@ function Card({ s, i, side }: { s: Slot; i: number; side: "us" | "them" }) {
 
 const word = { atk: "Attacking", def: "Defending" } as const;
 
-export function Versus({ map, us, them, progress, error, mode = "standard", side }: { map: GameMap; us: Slot[]; them: Slot[]; progress: number; error: string | null; mode?: Mode; side?: Side }) {
+/** `onRetry`: shown with the error when trying again can help (a failed download). */
+export function Versus({ map, us, them, load, error, onRetry, mode = "standard", side }: { map: GameMap; us: Slot[]; them: Slot[]; load: LoadState; error: string | null; onRetry?: () => void; mode?: Mode; side?: Side }) {
   // practice: just the map; deathmatch: everyone in one free-for-all list; otherwise team against team
   const solo = mode === "practice", ffa = mode === "deathmatch", teams = !solo && !ffa;
   const left = solo ? [] : ffa ? [...us, ...them] : us, right = solo || ffa ? [] : them;
@@ -45,16 +47,19 @@ export function Versus({ map, us, them, progress, error, mode = "standard", side
         {!solo && <div className="vs-x">{ffa ? "FFA" : "VS"}</div>}
         {goal && <p className={`vs-goal ${side}`}>{goal}</p>}
         {error ? (
-          <>
-            <p>Couldn&apos;t load the game files: {error}</p>
-            <p className="muted">Run <kbd>pnpm assets</kbd> (or <kbd>pnpm dev</kbd>, which runs it) so the heroes and animations are copied into the app.</p>
-            <Link className="btn" href="/">Back</Link>
-          </>
+          <div role="alert">
+            <p>{error}</p>
+            <div className="vs-actions">
+              {onRetry && <button type="button" className="btn primary" onClick={onRetry}>Try again</button>}
+              <Link className="btn" href="/">Back to menu</Link>
+            </div>
+          </div>
         ) : (
-          <>
-            <div className="eyebrow">{progress < 1 ? "Loading heroes" : "Preparing the map"}</div>
-            <div className="vs-bar"><i style={{ transform: `scaleX(${progress})` }} /></div>
-          </>
+          <div role="status">
+            <div className="eyebrow">{loadLabel(load) ?? (load.phase === "done" ? "Preparing the map" : "Loading heroes")}</div>
+            <div className="vs-bar"><i style={{ transform: `scaleX(${loadFraction(load)})` }} /></div>
+            {loadLabel(load) && <p className="vs-sub">{load.update ? "A new version of the game files." : "Only this once: the files are kept on this device."}</p>}
+          </div>
         )}
       </div>
       <div className="vs-team">

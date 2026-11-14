@@ -6,6 +6,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { buildGuns, GUN_FILES, type GunModel } from "./guns";
+import { fileUrl } from "./store";
 
 const BASE = process.env.NEXT_PUBLIC_ASSETS_URL || "/assets";
 const FORMAT = process.env.NEXT_PUBLIC_ASSET_FORMAT === "glb" ? "glb" : "fbx";
@@ -97,17 +98,14 @@ function toStandard(root: THREE.Object3D) {
 
 async function loadObject(url: string, format = FORMAT): Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }> {
   if (format === "glb") {
-    const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
+    const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(fileUrl(url));
     return { scene: gltf.scene, animations: gltf.animations };
   }
-  const fbx = await new FBXLoader().loadAsync(url);
+  const fbx = await new FBXLoader().loadAsync(fileUrl(url));
   return { scene: fbx, animations: fbx.animations };
 }
 
-export async function loadAssets(heroIds: string[], onProgress: (done: number, total: number) => void): Promise<Assets> {
-  const total = heroIds.length + (FORMAT === "glb" ? 1 : CLIPS.length) + 1;
-  let done = 0;
-  const tick = () => onProgress(++done, total);
+export async function loadAssets(heroIds: string[]): Promise<Assets> {
   const heroes = new Map<string, HeroAsset>();
   const clips = new Map<ClipName, THREE.AnimationClip>();
   const keep = (name: ClipName, clip: THREE.AnimationClip) => {
@@ -122,16 +120,14 @@ export async function loadAssets(heroIds: string[], onProgress: (done: number, t
   const animJobs = FORMAT === "glb"
     ? [loadObject(`${BASE}/anims.glb`).then(({ animations }) => {
         for (const name of CLIPS) { const c = animations.find((a) => a.name === name); if (c) keep(name, c); }
-        tick();
       })]
     : CLIPS.map(async (name) => {
         const { animations } = await loadObject(`${BASE}/anims/${name}.${FORMAT}`);
         if (animations[0]) keep(name, animations[0]);
-        tick();
       });
   // Guns are glb in both modes: raw pack files locally, meshopt-compressed for deploys.
   const gunScenes = new Map<string, THREE.Object3D>();
-  const gunJob = Promise.all(GUN_FILES.map((f) => loadObject(`${BASE}/guns/${f}.glb`, "glb").then(({ scene }) => { gunScenes.set(f, scene); }, () => {}))).then(tick);
+  const gunJob = Promise.all(GUN_FILES.map((f) => loadObject(`${BASE}/guns/${f}.glb`, "glb").then(({ scene }) => { gunScenes.set(f, scene); }, () => {})));
   await Promise.all([
     gunJob,
     ...animJobs,
@@ -142,7 +138,6 @@ export async function loadAssets(heroIds: string[], onProgress: (done: number, t
       let hips = 0;
       scene.traverse((o) => { if (!hips && /Hips$/.test(o.name)) hips = o.position.length(); });
       heroes.set(id, { model: scene, scale: 1.8 / height, hips });
-      tick();
     }),
   ]);
 

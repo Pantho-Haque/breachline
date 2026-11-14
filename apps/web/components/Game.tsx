@@ -18,7 +18,7 @@ import { CrosshairMarks } from "./CrosshairMarks";
 import { Hud } from "./Hud";
 import { MatchSummary } from "./MatchSummary";
 import { Scoreboard } from "./Scoreboard";
-import { sharedAssets } from "./HeroStage";
+import { DOWNLOAD_FAILED, sharedAssets, type LoadState } from "./HeroStage";
 import { Versus, type Slot } from "./Versus";
 
 /** Online: the loading screen's line-ups from the party's real seats, bots in the empty ones as the host seats them. */
@@ -48,7 +48,7 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
   const perf = useRef<HTMLDivElement>(null);
   const game = useRef<LocalGame | null>(null);
   const [hud, setHud] = useState<HudState | null>(null);
-  const [progress, setProgress] = useState(0);
+  const [files, setFiles] = useState<LoadState>({ phase: "download", loaded: 0, total: 0, update: false });
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [name, setName] = useState("Player");
@@ -102,7 +102,7 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
     setName(callsign(profile.name));
     const intro = new Promise((r) => setTimeout(r, INTRO_MS));
     // Every hero can appear, so load them all once (shared with the menu and agent select).
-    const { assets, off } = sharedAssets(setProgress);
+    const { assets, off } = sharedAssets(setFiles);
     // online: the match connection opens while the assets load (the host is already running the match)
     const party = Party.current;
     const link = !online ? Promise.resolve(undefined)
@@ -176,7 +176,7 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
 
       {!ready && (
         <Versus
-          map={MAPS[map]} progress={progress} error={error} mode={mode} side={side ?? party?.side}
+          map={MAPS[map]} load={files} error={error} onRetry={error === DOWNLOAD_FAILED ? () => { setError(null); setRun((r) => r + 1); } : undefined} mode={mode} side={side ?? party?.side}
           {...(online && party ? party : {
             us: [{ name, hero, me: true }, ...[0, 1].map((i) => ({ name: botNames(name)[i]!, hero: allies[i] }))],
             them: [2, 3, 4].map((i, k) => ({ name: botNames(name)[i]!, hero: enemies[k] })),

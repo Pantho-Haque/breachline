@@ -1,4 +1,5 @@
-import { existsSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import type { NextConfig } from "next";
 
 // The game reads the compressed .glb set once `pnpm assets:glb` has built it (dev and local production builds alike):
@@ -6,10 +7,24 @@ import type { NextConfig } from "next";
 const glb = !process.env.NEXT_PUBLIC_ASSET_FORMAT && existsSync("public/assets-glb/anims.glb");
 if (glb) console.log("Assets: public/assets-glb (compressed). Rerun `pnpm assets:glb` after changing assets-src/.");
 
+// Every model and texture with a hash of its content: players keep the files on their device and fetch one again only
+// when its hash changes (client/store.ts). Read once per build or dev-server start.
+const assetsUrl = process.env.NEXT_PUBLIC_ASSETS_URL || (glb ? "/assets-glb" : "/assets");
+const manifest: Record<string, [string, number]> = {};
+for (const dir of [assetsUrl, "/textures"]) {
+  if (!dir.startsWith("/") || !existsSync(`public${dir}`)) continue; // a CDN URL: loaded straight from there
+  for (const rel of readdirSync(`public${dir}`, { recursive: true, encoding: "utf8" }).sort()) {
+    const file = `public${dir}/${rel}`;
+    if (!/\.(glb|fbx|webp|hdr)$/.test(rel) || !statSync(file).isFile()) continue;
+    const data = readFileSync(file);
+    manifest[`${dir}/${rel.split("\\").join("/")}`] = [createHash("sha1").update(data).digest("hex").slice(0, 10), data.length];
+  }
+}
+
 const config: NextConfig = {
   transpilePackages: ["@breachline/game"],
   devIndicators: false,
-  env: { ...(glb ? { NEXT_PUBLIC_ASSET_FORMAT: "glb", NEXT_PUBLIC_ASSETS_URL: "/assets-glb" } : {}) },
+  env: { ...(glb ? { NEXT_PUBLIC_ASSET_FORMAT: "glb", NEXT_PUBLIC_ASSETS_URL: "/assets-glb" } : {}), NEXT_PUBLIC_ASSET_MANIFEST: JSON.stringify(manifest) },
   // Files in public/ keep their names, so they can't be immutable: a week fresh, then served from cache while the CDN
   // checks for a new copy (a month). Without this they were revalidated on every visit. (/_next/static is hashed and
   // immutable already.)

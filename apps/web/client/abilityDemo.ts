@@ -11,6 +11,7 @@ import { CLUSTER, EXPOSED, LANCE, TALONS, TURRET, flightAt, type Ability, type A
 import type { ClipName } from "./assets";
 import { Fx, noAura, type Aura } from "./fx";
 import { FLIGHT_PROP, animateProp, propMesh, setBlades, type PropLook } from "./props";
+import { fileUrl } from "./store";
 
 export const LOOP = 3.6;
 const ENEMY = "#ff3b6b"; // lib/team.ts default enemy highlight (relative import breaks the vitest-free alias)
@@ -732,7 +733,7 @@ void TO_RADIUS;
 function brickCover() {
   const g = new THREE.Group(), loader = new THREE.TextureLoader();
   const tex = (dir: string, name: string, size: number, srgb = false) => {
-    const t = loader.load(`/textures/${dir}/${name}.webp`);
+    const t = loader.load(fileUrl(`/textures/${dir}/${name}.webp`));
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.setScalar(1 / size);
     t.anisotropy = 4;

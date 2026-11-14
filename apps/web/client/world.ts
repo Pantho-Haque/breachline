@@ -9,6 +9,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { CELL, walkable, type Box, type GameMap, type Rect } from "@breachline/game";
 import type { Settings } from "@/lib/storage";
 import { siteSigns, type SiteSigns } from "./sites";
+import { fileUrl } from "./store";
 
 // CC0 PBR sets from Poly Haven (see CREDITS.md), shipped as WebP in public/textures/<dir>/. size = metres per tile.
 const SURFACES = {
@@ -33,7 +34,7 @@ function material(s: Surface, preset: Settings["preset"], manager: THREE.Loading
   const { dir, size } = SURFACES[s];
   const loader = new THREE.TextureLoader(manager);
   const load = (name: string, srgb = false) => {
-    const t = loader.load(`/textures/${dir}/${name}.webp`, s === "planks" && srgb ? crateFrame : undefined);
+    const t = loader.load(fileUrl(`/textures/${dir}/${name}.webp`), s === "planks" && srgb ? crateFrame : undefined);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.setScalar(1 / size);
     t.anisotropy = preset === "high" ? 8 : preset === "medium" ? 4 : 1;
@@ -418,7 +419,7 @@ function lights(scene: THREE.Scene, map: GameMap, settings: Settings, dome: THRE
   if (hdri) {
     // Equirect HDRI as image-based light; WebGLRenderer prefilters it (PMREM) on first use.
     const toSun = sun.position.clone().sub(sun.target.position).normalize();
-    new HDRLoader(manager).load("/textures/sky.hdr", (t) => { gradeSky(t, theme, toSun); t.mapping = THREE.EquirectangularReflectionMapping; scene.environment = t; scene.background = t; scene.backgroundIntensity = theme.skyIntensity; dome.visible = false; });
+    new HDRLoader(manager).load(fileUrl("/textures/sky.hdr"), (t) => { gradeSky(t, theme, toSun); t.mapping = THREE.EquirectangularReflectionMapping; scene.environment = t; scene.background = t; scene.backgroundIntensity = theme.skyIntensity; dome.visible = false; });
     scene.environmentIntensity = theme.env; // sky-only image light (gradeSky): the fill that keeps shaded walls textured
   }
 }

@@ -1,25 +1,68 @@
 "use client";
 // A hero model idling on a lit pedestal: the menu backdrop and the agent-select preview. In agent select an
 // ability can be demonstrated on the same canvas (client/abilityDemo.ts): the camera pulls back to a training floor.
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { HEROES, heroById, type AbilityKey } from "@breachline/game";
 import { AbilityDemo } from "@/client/abilityDemo";
 import { loadAssets, type Assets, type ClipName } from "@/client/assets";
 import { gunMesh, holdKind, measureHolds } from "@/client/guns";
+import { download, type Download } from "@/client/store";
+
+/** download: fetching game files (bytes in loaded/total; total 0 = all already on this device); prepare: reading them. */
+export interface LoadState extends Download { phase: "download" | "prepare" | "done" | "failed" }
+export const DOWNLOAD_FAILED = "Couldn't download the game files. Check your connection and try again.";
+/** The loading bar's fill, 0..1. */
+export const loadFraction = (s: LoadState) => (s.phase !== "download" ? 1 : s.total ? Math.min(1, s.loaded / s.total) : 0);
+const mb = (n: number) => (n / 1048576).toFixed(1);
+/** "Downloading game files · 4.2 / 12.8 MB"; null when there's nothing worth saying (files already here). */
+export function loadLabel(s: LoadState) {
+  if (s.phase === "failed") return DOWNLOAD_FAILED;
+  if (s.phase !== "download" || !s.total) return null;
+  return `${s.update ? "Updating" : "Downloading"} game files · ${mb(s.loaded)} / ${mb(s.total)} MB`;
+}
 
 // One load per tab: menu → select → play reuse the same parsed models (the renderer clones them, never mutates).
 let job: Promise<Assets> | null = null;
-let progress = 0;
-const listeners = new Set<(p: number) => void>();
-export function sharedAssets(onProgress?: (p: number) => void): { assets: Promise<Assets>; off: () => void } {
-  if (onProgress) { listeners.add(onProgress); onProgress(progress); }
+let state: LoadState = { phase: "download", loaded: 0, total: 0, update: false };
+const listeners = new Set<(s: LoadState) => void>();
+const emit = (s: LoadState) => { state = s; listeners.forEach((f) => f(s)); };
+export function sharedAssets(onState?: (s: LoadState) => void): { assets: Promise<Assets>; off: () => void } {
+  if (onState) { listeners.add(onState); onState(state); }
   if (!job) {
-    job = loadAssets(HEROES.map((h) => h.id), (d, t) => { progress = d / t; listeners.forEach((f) => f(progress)); });
-    job.catch(() => { job = null; progress = 0; }); // let the next screen retry
+    emit({ phase: "download", loaded: 0, total: 0, update: false });
+    let live = true; // once this attempt fails, files still arriving from it must not overwrite the failure (or a retry's bar)
+    job = download((d) => { if (live) emit({ ...d, phase: "download" }); })
+      .then(() => { emit({ ...state, phase: "prepare" }); return loadAssets(HEROES.map((h) => h.id)); })
+      .then((a) => { emit({ ...state, phase: "done" }); return a; }, (e: unknown) => {
+        console.error(e);
+        live = false;
+        job = null; // the next call retries; files that did arrive are kept
+        emit({ ...state, phase: "failed" });
+        throw new Error(DOWNLOAD_FAILED);
+      });
   }
-  return { assets: job, off: () => { if (onProgress) listeners.delete(onProgress); } };
+  return { assets: job, off: () => { if (onState) listeners.delete(onState); } };
+}
+
+/** The download bar over a hero stage (menu, agent select) while game files arrive, or the failure with a retry. */
+function FileStatus({ onRetry }: { onRetry: () => void }) {
+  const [s, setS] = useState(state);
+  useEffect(() => sharedAssets(setS).off, []);
+  const label = loadLabel(s);
+  if (!label) return null;
+  return (
+    <div className="file-status" role="status">
+      <b>{label}</b>
+      {s.phase === "failed" ? <button type="button" className="btn" onClick={onRetry}>Try again</button> : (
+        <>
+          <div className="vs-bar"><i style={{ transform: `scaleX(${loadFraction(s)})` }} /></div>
+          <small>{s.update ? "A new version of the game files." : "Only this once: the files are kept on this device."}</small>
+        </>
+      )}
+    </div>
+  );
 }
 
 const WEAPON = "lancer";
@@ -40,6 +83,7 @@ export function HeroStage({ hero, ability, className }: { hero: string; ability?
   const setDemo = useRef<(k: AbilityKey | null) => void>(() => {});
   const want = useRef(hero);
   want.current = hero;
+  const retry = useRef(() => {});
   const wantDemo = useRef(ability);
   wantDemo.current = ability;
 
@@ -47,6 +91,7 @@ export function HeroStage({ hero, ability, className }: { hero: string; ability?
     // A fresh canvas per mount: a context lost on unmount can't be reused (React dev mounts twice).
     const el = document.createElement("canvas");
     el.style.cssText = "width:100%;height:100%;display:block";
+    el.setAttribute("aria-hidden", "true");
     let renderer: THREE.WebGLRenderer;
     try { renderer = new THREE.WebGLRenderer({ canvas: el, antialias: true, alpha: true }); } catch { return; } // no WebGL: CSS backdrop only
     box.current!.prepend(el);
@@ -133,9 +178,8 @@ export function HeroStage({ hero, ability, className }: { hero: string; ability?
       if (demo?.active) demo.end();
       setDemo.current(wantDemo.current ?? null);
     };
-    const { assets: p } = sharedAssets();
     let alive = true;
-    p.then((a) => {
+    const onAssets = (a: Assets) => {
       if (!alive) return;
       assets = a;
       setHero.current(want.current);
@@ -145,7 +189,10 @@ export function HeroStage({ hero, ability, className }: { hero: string; ability?
       // agent select switches heroes: compile every model's materials now, not on the click that shows it
       for (const h of a.heroes.values()) renderer.compile(h.model, camera, scene);
       demo.warm(renderer, scene, camera);
-    }, () => {});
+    };
+    // a failed download shows "Try again" (FileStatus): that starts a fresh load, which this stage waits on
+    retry.current = () => void sharedAssets().assets.then((a) => alive && onAssets(a), () => {});
+    retry.current();
 
     const resize = () => {
       const w = el.clientWidth, h = el.clientHeight;
@@ -200,11 +247,12 @@ export function HeroStage({ hero, ability, className }: { hero: string; ability?
   useEffect(() => { setDemo.current(ability ?? null); }, [ability]);
 
   return (
-    <div ref={box} className={className} aria-hidden="true">
-      <div ref={flashEl} className="ap-flash" />
-      <div ref={hudEl} className="ap-hud"><span /><i /></div>
-      <div ref={tagA} className="ap-tag" />
-      <div ref={tagB} className="ap-tag" />
+    <div ref={box} className={className}>
+      <div ref={flashEl} className="ap-flash" aria-hidden="true" />
+      <div ref={hudEl} className="ap-hud" aria-hidden="true"><span /><i /></div>
+      <div ref={tagA} className="ap-tag" aria-hidden="true" />
+      <div ref={tagB} className="ap-tag" aria-hidden="true" />
+      <FileStatus onRetry={() => retry.current()} />
     </div>
   );
 }
