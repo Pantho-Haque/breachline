@@ -31,10 +31,10 @@ export function CallFeed({ calls }: { calls: HudState["calls"] }) {
 }
 
 /** Practice range: what you've done to each target since the last reset. */
-export function PracticePanel({ rows, reset }: { rows: NonNullable<HudState["practice"]>; reset: string }) {
+export function PracticePanel({ rows, reset, top }: { rows: NonNullable<HudState["practice"]>; reset: string; top: number }) {
   const cell = { padding: "2px 8px", textAlign: "right" as const, fontVariantNumeric: "tabular-nums" };
   return (
-    <div className="panel" style={{ left: 12, top: 190, padding: "10px 12px", fontSize: 13 }}>
+    <div className="panel" style={{ left: 12, top, padding: "10px 12px", fontSize: 13 }}>
       <div className="muted" style={{ fontSize: 11, letterSpacing: 1, marginBottom: 4 }}>TARGETS · {reset.toUpperCase()} TO RESET</div>
       <table style={{ borderCollapse: "collapse" }}>
         <thead className="muted" style={{ fontSize: 11 }}><tr><th style={{ ...cell, textAlign: "left" }}>Target</th><th style={cell}>Last</th><th style={cell}>Total</th><th style={cell}>Hits</th><th style={cell}>Heads</th></tr></thead>

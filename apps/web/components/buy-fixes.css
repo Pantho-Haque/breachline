@@ -49,3 +49,6 @@
   .bx-detail { overflow: visible; }
   .bx { --card-h: 92px; } /* over the max-height:720px rule above */
 }
+/* the Armory is the whole screen and shows its own credits, timer and loadout: the HUD under it is hidden (its round
+   clock drew over the "No primary" slot at 1280×720) */
+.stage:has(.bx) .hud { visibility: hidden; }

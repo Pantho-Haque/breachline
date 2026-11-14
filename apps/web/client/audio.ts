@@ -29,11 +29,11 @@ const GUN_VOICES: Record<string, Voice> = {
   pip: { freq: 2600, gain: 0.45, decay: 0.09, crack: 0.15, thump: [220, 90, 0.05, 0.25], tail: 0.15 },
   needle: { freq: 1500, gain: 0.6, decay: 0.2, crack: 0.35, thump: [160, 50, 0.12, 0.5], tail: 0.4 },
   hornet: { freq: 3000, gain: 0.35, decay: 0.06, crack: 0.1, thump: [260, 120, 0.04, 0.2], tail: 0.1 },
-  wasp: { freq: 2400, gain: 0.38, decay: 0.07, crack: 0.12, thump: [230, 100, 0.045, 0.22], tail: 0.12 },
+  wasp: { freq: 1100, gain: 0.34, decay: 0.06, crack: 0.04, thump: [200, 90, 0.04, 0.2], tail: 0.06 }, // suppressed: a muffled cough
   brute: { freq: 900, gain: 0.75, decay: 0.32, crack: 0.2, thump: [110, 40, 0.18, 0.7], tail: 0.6 },
   ranger: { freq: 1900, gain: 0.5, decay: 0.11, crack: 0.3, thump: [180, 70, 0.07, 0.35], tail: 0.25 },
   lancer: { freq: 1700, gain: 0.52, decay: 0.12, crack: 0.32, thump: [170, 60, 0.08, 0.4], tail: 0.3 },
-  halberd: { freq: 2000, gain: 0.48, decay: 0.1, crack: 0.28, thump: [190, 70, 0.06, 0.35], tail: 0.25 },
+  halberd: { freq: 1000, gain: 0.44, decay: 0.08, crack: 0.12, thump: [170, 65, 0.06, 0.32], tail: 0.12 }, // suppressed: the supersonic crack stays, quieter
   kite: { freq: 1400, gain: 0.6, decay: 0.2, crack: 0.5, thump: [150, 50, 0.12, 0.5], tail: 0.6, bolt: true },
   longbow: { freq: 1000, gain: 0.8, decay: 0.3, crack: 0.7, thump: [120, 35, 0.2, 0.75], tail: 1.0, bolt: true },
   gale: { freq: 1500, gain: 0.5, decay: 0.1, crack: 0.25, thump: [150, 60, 0.07, 0.4], tail: 0.25 },

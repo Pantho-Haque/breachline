@@ -9,6 +9,7 @@ import { AbilityIcon } from "@/components/AbilityIcon";
 import { AbilityPreview } from "@/components/AbilityPreview";
 import { MapPreview } from "@/components/MapPreview";
 import { Portrait } from "@/components/Portrait";
+import { MasteryBadge } from "@/components/Mastery";
 import { callsign, load, save, type Profile } from "@/lib/storage";
 import { music, uiHandlers, uiSound } from "@/client/music";
 import "@/components/onboarding.css";
@@ -39,6 +40,8 @@ export default function Select() {
   const [setup, setSetup] = useState<Setup | null>(null);
   const [pick, setPick] = useState("kestrel");
   const [locked, setLocked] = useState(false);
+  const [mastery, setMastery] = useState<Record<string, number>>({}); // this browser's hero mastery XP (after mount: it's local storage)
+  useEffect(() => setMastery(load("mastery")), []);
   const [bots, setBots] = useState<(string | null)[]>([null, null]);
   const [left, setLeft] = useState(PICK_SECONDS);
   const [demo, setDemo] = useState<{ hero: string; k: AbilityKey } | null>(null); // ability shown on the stage
@@ -183,6 +186,7 @@ export default function Select() {
         <div className="eyebrow" style={{ color: hero.color }}>{hero.role} <span className="sel-role-why">· {ROLE[hero.role]}</span>
           {view !== pick && <b className="sel-taken-badge">Taken by {takenBy(view)}</b>}</div>
         <h2 className="sel-h2"><Portrait hero={hero.id} size={48} />{hero.name}</h2>
+        <div className="sel-mastery"><MasteryBadge xp={mastery[hero.id] ?? 0} long /></div>
         <p className="muted">{hero.blurb}</p>
         <ul className="sel-abilities">
           {KEYS.map((k) => {
@@ -217,6 +221,7 @@ export default function Select() {
               <Portrait hero={h.id} variant="card" size={60} />
               <small>{h.name}</small>
               <b className="sel-chip">{takenByBot(h.id) ? `${takenBy(h.id)}` : h.role}</b>
+              {mastery[h.id] ? <MasteryBadge xp={mastery[h.id]!} /> : null}
             </button>
           ))}
         </div>

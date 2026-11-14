@@ -4,11 +4,12 @@
 // match. No game server: the host's browser runs the match.
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
+import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { HEROES, heroById } from "@breachline/game";
 import { Portrait } from "@/components/Portrait";
 import { load, save } from "@/lib/storage";
 import { Party } from "@/client/p2p";
+import { PartySelect } from "@/components/PartySelect";
 import "./online.css";
 
 const noop = () => () => {};
@@ -24,8 +25,16 @@ function Online() {
   useSyncExternalStore(party ? (f) => party.subscribe(f) : noop, () => party?.version ?? 0, () => 0);
 
   useEffect(() => { setName(load("profile").name); setParty(Party.current); }, []); // back from a match: the same party
+  // from the menu: ?create=1 makes a party at once, ?code=XXXXXX&join=1 joins one (with your saved callsign)
+  const auto = useRef(false);
+  useEffect(() => {
+    if (auto.current || !name || Party.current) return;
+    auto.current = true;
+    if (q.get("create") === "1") void run(() => Party.create(name.trim()));
+    else if (q.get("join") === "1" && code.length === 6) void run(() => Party.join(code, name.trim()));
+  }, [name]); // eslint-disable-line react-hooks/exhaustive-deps
   // the host started: everyone to the match
-  useEffect(() => { if (party?.match) router.push(`/play?${new URLSearchParams({ online: party.match })}`); }, [party, party?.match, router]);
+  useEffect(() => { if (party?.match) router.push(`/play?${new URLSearchParams({ online: party.match, map: party.map })}`); }, [party, party?.match, router]);
 
   const run = async (f: () => Promise<Party>) => {
     const n = name.trim();
@@ -45,6 +54,7 @@ function Online() {
   const link = party && typeof location !== "undefined" ? `${location.origin}/online?code=${party.code}` : "";
   const named = name.trim().length > 0;
 
+  if (party?.phase === "select") return <PartySelect party={party} />;
   return (
     <main className="online">
       <header className="online-head">
@@ -90,20 +100,11 @@ function Online() {
           </div>
           {mine && (
             <div className="panel online-card">
-              <h2>Your hero</h2>
-              <div className="online-heroes">
-                {HEROES.map((h) => {
-                  const taken = members.some((m) => m.pid !== party.me && m.team === mine.team && m.hero === h.id);
-                  return (
-                    <button key={h.id} type="button" className="online-hero" aria-pressed={mine.hero === h.id} disabled={taken} title={taken ? "A teammate has this hero" : h.blurb} onClick={() => party.change({ t: "hero", hero: h.id })}>
-                      <Portrait hero={h.id} size={44} /><span>{h.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              <h2>Ready up</h2>
+              <p className="muted" style={{ margin: 0 }}>When everyone is ready, the host starts hero select: 40 seconds to pick and lock in, then the match loads.</p>
               <div className="online-actions">
                 <button type="button" className="online-btn alt" onClick={() => party.change({ t: "ready", ready: !mine.ready })}>{mine.ready ? "Not ready" : "Ready"}</button>
-                {party.host && <button type="button" className="online-btn" disabled={!members.every((m) => m.ready)} onClick={start}>Start match</button>}
+                {party.host && <button type="button" className="online-btn" disabled={!members.every((m) => m.ready)} onClick={start}>Start hero select</button>}
                 {!party.host && <span className="muted">The host starts when everyone is ready.</span>}
               </div>
             </div>

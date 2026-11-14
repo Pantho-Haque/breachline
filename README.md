@@ -15,7 +15,14 @@ pnpm dev            # copies the heroes and animations into the app, then starts
 pnpm play           # the same game as a production build: much faster than dev mode (play and judge speed here)
 ```
 
-Open http://localhost:3000, pick a hero and bot difficulty, press **Play vs bots**, then click the game to capture the mouse.
+Open http://localhost:3000. The Play tab is the hub: under **Vs bots** pick a mode tile (Standard, Fast, Deathmatch,
+Practice Range) and a difficulty, then **Play**: hero select (40 s, lock in), the loading screen, the match. Under
+**Online with friends**, create a party or join one by code (see below). Every finished match earns account XP
+(`lib/progress.ts`: match, rounds won, kills, a win bonus, double for the first win of the day), shown as your level
+on the menu and counted up on the match summary. Each hero also levels on its own (hero mastery: Bronze to Master, a
+tier every five levels), shown on hero select, the summary and the Career tab.
+New players get **Training** first on the hub (`/play?mode=practice&tutorial=1`, `client/tutorial.ts`): 12 steps on
+the range, each done by doing it (look, move, jump, crouch, buy, shoot, headshot, aim, reload, swap, ability, ult).
 `pnpm dev` is for editing: unminified code and React's checks make it stutter (on an M2, frames over 33 ms several
 times a second); `pnpm play` runs what Vercel serves (60 fps steady, ~400 fps of headroom).
 
@@ -27,6 +34,11 @@ Buy menu gun art (`apps/web/public/ui/guns/`: `<id>.webp` flat silhouettes for t
 three-quarter colour renders for the cards and detail pane) comes from the same gun models: `PW=… CHROME=… node tools/gun-icons.mjs`
 (no dev server needed). Armor icons are hand-drawn SVGs in `apps/web/public/ui/armor/`.
 During the buy phase (25 s on pistol rounds, 15 s otherwise) you can test-fire any gun: no ammo is used and nobody is hurt.
+Guns (`client/guns.ts`): the Wasp and Halberd carry suppressors (a small flash, a muffled report), the Ranger, Lancer
+and Mauler a handstop under the support hand, and every gun shows worn bare metal along its hard edges up close.
+Bullets leave holes by what they hit (`client/fx.ts` SURFACES): chipped craters in brick, plaster and concrete, splinters
+in crates, bright punched rings in steel, with sparks, sawdust or grit to match; a shot through cover holes it going in,
+and the floor stops bullets.
 The buy menu (the Armory, full screen) shows every gun as a card with a lit colour render, by class (Halberd is the scoped
 tan AK, Mauler the olive AK on a bipod), with what each buy
 really costs (heavy over a light you just bought is the difference), owned / equipped / can't-afford states, a gun's
@@ -113,14 +125,31 @@ tools/           convert.mjs + convert.py (Blender → compressed .glb), portrai
 
 ```sh
 pnpm typecheck
-pnpm test           # rules, netcode, a full bots-only match, local storage
+pnpm test           # ~800 unit tests: rules, netcode, the online host and party, the training, storage, views
+pnpm test:soak      # long randomised matches on every map and mode (~3 min): invariants, determinism, physics
+pnpm test:coverage  # the same unit tests with line and branch coverage
 pnpm build          # production build of the web app
+E2E_URL=http://localhost:3000 pnpm test:e2e       # 38 scenarios in a real browser (start `pnpm play` first)
+ONLINE_URL=http://localhost:3000 pnpm test:online # two browsers play one peer-to-peer match: ping, prediction, bandwidth
 ```
+
+What each layer guards:
+- **Rules** (`packages/game`): every ability's timeline, the economy (no credits from thin air), collision, wall
+  penetration, bots, and randomised soaks that check nothing goes NaN, out of the map or out of range.
+- **Online host and party** (`room.test.ts`, `party.test.ts`, `p2p.test.ts`): every guest message is untrusted. Size
+  and rate limits, clamped inputs, 20 s of a hostile guest's garbage, diff snapshots that rebuild the host's view
+  exactly, a fake peer-to-peer network for joining, hero select, the match pipe, leaving, and peers posing as the host.
+- **Training** (`tutorial-match.test.ts`): every hero finishes every step against the real rules, on every map.
+- **Browser** (`e2e/run.mjs`): menus, buy, HUD, rounds, plant and defuse, audio, avatars, first-person hands and
+  arms (the sleeve's cut closed, no joint twisted over 40°, forearm and wrist keep 90% of their thickness), bullet holes by surface, the full training, performance, and UI text (`e2e/ui-audit.mjs`: no text over other text, cut off or truncated on the menus, HUD, Armory and summary at 1280×720 and 1024×640; overlaps confirmed by pixels).
+- The suites were checked by breaking the code on purpose (rate limit, size limit, input clamps, lobby rules, host
+  checks, the arm rig): each break makes a test fail.
 
 ## Online play (peer to peer, no server)
 
-**Play online** on the menu (`/online`): one player creates a party and hosts it in their own tab (the match runs
-there, in a Web Worker); up to five friends join with the 6-letter code or invite link, over WebRTC. Free public
+**Online with friends** on the menu (`/online`): one player creates a party and hosts it in their own tab (the match
+runs there, in a Web Worker); up to five friends join with the 6-letter code or invite link, over WebRTC. Pick teams
+and ready up; the host starts hero select (40 s, live picks, lock in), then everyone loads into the match. Free public
 Nostr relays introduce the browsers (through [Trystero](https://github.com/dmotz/trystero)); game data then goes
 browser to browser. Nothing to run or pay for: `pnpm play` locally, then a normal and a private window.
 How it works: [multiplayer.html](multiplayer.html); the netcode and its tests: [docs/netcode.md](docs/netcode.md).

@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { MAPS, MODES, sideOf, type Difficulty, type Mode, type Side } from "@breachline/game";
+import { MAPS, MODES, seatPlayers, sideOf, type Difficulty, type Mode, type Side } from "@breachline/game";
 import { LocalGame, botNames, type HudState } from "@/client/game";
 import { OnlineLink } from "@/client/online";
 import { Party } from "@/client/p2p";
@@ -13,12 +13,22 @@ import { BuyMenu } from "./BuyMenu";
 import { HowToPlay } from "./HowToPlay";
 import { SettingsPanel } from "./SettingsPanel";
 import { PracticePanel } from "./PracticePanel";
+import { TutorialCard } from "./TutorialCard";
 import { CrosshairMarks } from "./CrosshairMarks";
 import { Hud } from "./Hud";
 import { MatchSummary } from "./MatchSummary";
 import { Scoreboard } from "./Scoreboard";
 import { sharedAssets } from "./HeroStage";
-import { Versus } from "./Versus";
+import { Versus, type Slot } from "./Versus";
+
+/** Online: the loading screen's line-ups from the party's real seats, bots in the empty ones as the host seats them. */
+function partyLineup(): { us: Slot[]; them: Slot[]; side: Side } | null {
+  const p = Party.current, me = p?.members.find((m) => m.pid === p.me);
+  if (!p || !me) return null;
+  const all = seatPlayers(p.members), slot = (x: (typeof all)[number]): Slot => ({ name: x.name, hero: x.hero, me: x.id === p.me });
+  const us = all.filter((x) => x.team === me.team).sort((a, b) => Number(b.id === p.me) - Number(a.id === p.me));
+  return { us: us.map(slot), them: all.filter((x) => x.team !== me.team).map(slot), side: me.team === 0 ? "atk" : "def" }; // team 0 attacks first
+}
 
 const INTRO_MS = 4000; // the versus screen stays at least this long
 
@@ -26,9 +36,11 @@ export interface MatchSetup {
   hero: string; difficulty: Difficulty; map: keyof typeof MAPS; allies: string[]; enemies: string[]; mode?: Mode;
   /** An online match (the party lobby started it): the host's match decides the map, heroes and teams. */
   online?: { mid: string };
+  /** Practice only: the guided training. */
+  tutorial?: boolean;
 }
 
-export default function Game({ hero, difficulty, map, allies, enemies, mode, online }: MatchSetup) {
+export default function Game({ hero, difficulty, map, allies, enemies, mode, online, tutorial }: MatchSetup) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const blind = useRef<HTMLDivElement>(null);
   const stoke = useRef<HTMLDivElement>(null);
@@ -47,6 +59,7 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
   const [run, setRun] = useState(0); // bumped by "Play again": a fresh match with the same setup
   const [teamStyle] = useState(() => teamVars(load("settings"))); // --ally / --enemy for the HUD
   const lineup = `${allies.join()}|${enemies.join()}`;
+  const party = online ? partyLineup() : null;
   const [askLeave, setAskLeave] = useState(false); // the browser's Back during a match: the pause menu's leave confirm
   const hudNow = useRef(hud);
   hudNow.current = hud;
@@ -98,7 +111,7 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
     Promise.all([assets, link])
       .then(([assets, link]) => {
         if (cancelled || !canvas.current) { link?.close(); return; }
-        const g = new LocalGame(canvas.current, assets, { hero, difficulty, name: profile.name, settings, map, allies, enemies, mode, online: link }, setHud, { blind: blind.current!, stoke: stoke.current!, crosshair: crosshair.current!, perf: perf.current! });
+        const g = new LocalGame(canvas.current, assets, { hero, difficulty, name: profile.name, settings, map, allies, enemies, mode, online: link, tutorial }, setHud, { blind: blind.current!, stoke: stoke.current!, crosshair: crosshair.current!, perf: perf.current! });
         game.current = g;
         setSide(sideOf(g.m, g.me.team)); // offline you are team 0; online, wherever the lobby put you
         if (process.env.NODE_ENV === "development" || process.env.NEXT_PUBLIC_PERF) (window as unknown as { __bl: LocalGame }).__bl = g; // NEXT_PUBLIC_PERF: a production build for e2e/profile.mjs
@@ -115,7 +128,7 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
     window.addEventListener("resize", onResize);
     window.addEventListener("keydown", onKey);
     return () => { cancelled = true; off(); window.removeEventListener("resize", onResize); window.removeEventListener("keydown", onKey); game.current?.stop(); game.current = null; }; // stop() also silences queued lines and the beep
-  }, [hero, difficulty, map, lineup, mode, run, online?.mid]); // `lineup` stands in for the two arrays
+  }, [hero, difficulty, map, lineup, mode, run, online?.mid, tutorial]); // `lineup` stands in for the two arrays
 
   const g = game.current;
   const clickStage = () => {
@@ -132,6 +145,7 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
       <div className="perf panel" ref={perf} hidden />
       <div className="crosshair" ref={crosshair} hidden={!hud || !!hud.over}><CrosshairMarks c={cross} /></div>
       {hud && <Hud s={hud} />}
+      {hud?.tutorial && !hud.paused && !hud.buyOpen && <TutorialCard t={hud.tutorial} />}
       {hud && hud.boardOpen && !hud.over && !hud.paused && !hud.buyOpen && <Scoreboard s={hud} />}
       {hud?.practiceOpts && g && <PracticePanel s={hud} keys={keys} act={{ hero: (id) => g.practiceHero(id), toggle: (k) => g.practiceToggle(k), reset: () => g.practiceReset(), close: () => g.togglePractice(false), open: () => g.togglePractice(true) }} />}
       {hud && hud.buyOpen && !hud.over && g && <BuyMenu s={hud} onBuy={(i) => g.buy(i)} onSell={(i) => g.sell(i)} onRequest={(i) => g.request(i)} onClose={() => g.toggleBuy(false)} />}
@@ -162,9 +176,11 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
 
       {!ready && (
         <Versus
-          map={MAPS[map]} progress={progress} error={error} mode={mode} side={side}
-          us={[{ name, hero, me: true }, ...[0, 1].map((i) => ({ name: botNames(name)[i]!, hero: allies[i] }))]}
-          them={[2, 3, 4].map((i, k) => ({ name: botNames(name)[i]!, hero: enemies[k] }))}
+          map={MAPS[map]} progress={progress} error={error} mode={mode} side={side ?? party?.side}
+          {...(online && party ? party : {
+            us: [{ name, hero, me: true }, ...[0, 1].map((i) => ({ name: botNames(name)[i]!, hero: allies[i] }))],
+            them: [2, 3, 4].map((i, k) => ({ name: botNames(name)[i]!, hero: enemies[k] })),
+          })}
         />
       )}
       {hud && !hud.locked && !hud.paused && !hud.buyOpen && !hud.over && !hud.practiceOpts?.open && (

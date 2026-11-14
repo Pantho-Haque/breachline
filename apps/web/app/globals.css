@@ -243,7 +243,7 @@ table.list th { color: var(--muted); font-weight: 600; font-size: 0.72rem; lette
 .home-tab { all: unset; cursor: pointer; box-sizing: border-box; width: 100%; padding: 12px 10px; text-align: center; font: 700 0.8rem / 1.25 var(--display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); border-right: 2px solid transparent; transition: color 0.15s, border-color 0.15s; }
 .home-tab:hover, .home-tab:focus-visible { color: var(--text); }
 .home-tab[aria-pressed="true"] { color: var(--text); border-right-color: var(--accent); }
-.home-main { position: relative; z-index: 2; align-self: center; padding: 32px clamp(20px, 3vw, 48px); max-height: 100vh; overflow: auto; }
+.home-main { position: relative; z-index: 2; align-self: center; padding: 32px clamp(20px, 3vw, 48px); max-height: 100%; min-height: 0; overflow: auto; } /* its grid row (the window less the footer), not 100vh: taller content scrolls instead of running under the footer */
 .home-in { animation: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 .home-logo { margin: 6px 0 14px; font: 900 clamp(2.8rem, 5.4vw, 5.2rem) / 0.9 var(--display); letter-spacing: 0.04em; display: flex; flex-wrap: wrap; }
 .home-logo > span { white-space: nowrap; }
@@ -259,8 +259,6 @@ table.list th { color: var(--muted); font-weight: 600; font-size: 0.72rem; lette
 .home-play span { font: 900 2.2rem / 1 var(--display); letter-spacing: 0.18em; text-transform: uppercase; }
 .home-play small { font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; font-size: 0.72rem; opacity: 0.75; }
 .home-play:hover { transform: translateX(6px); }
-.home-online { all: unset; cursor: pointer; display: block; margin-top: 14px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; font-size: 0.78rem; color: var(--accent); }
-.home-online:hover, .home-online:focus-visible { text-decoration: underline; }
 .home-play:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
 .home-play:active { transform: translateX(6px) scale(0.98); }
 .home-record { display: flex; gap: 22px; margin-top: 22px; color: var(--muted); font-size: 0.85rem; }
@@ -361,3 +359,58 @@ table.list th { color: var(--muted); font-weight: 600; font-size: 0.72rem; lette
 .home-tab:focus-visible { color: var(--text); outline: 2px solid var(--accent); outline-offset: -4px; }
 .home-play:focus-visible, .sel-lock:focus-visible { box-shadow: inset 0 0 0 3px #fff; }
 .sel-tile:focus-visible, .sel-abilities .ap-row:focus-visible { outline: 2px solid var(--hero, var(--accent)); outline-offset: 2px; }
+
+/* Play hub (app/page.tsx): who you are, then vs bots (mode tiles, difficulty, Play), then online with friends */
+.home-card-me { display: flex; gap: 18px; align-items: end; flex-wrap: wrap; margin: 18px 0 20px; }
+.home-card-me input { width: 190px; }
+.home-level { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: center; min-width: 210px; }
+.home-level > b { grid-row: span 2; display: grid; place-items: center; width: 40px; height: 40px; border: 2px solid var(--accent); border-radius: 50%; font: 900 1.1rem var(--display); color: var(--accent); }
+.home-level span { font: 700 0.72rem var(--display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
+.home-level i { display: block; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.home-level em { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.home-bonus { grid-column: 2; color: var(--atk); font-weight: 700; font-size: 0.74rem; }
+.home-sec { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.home-sec > span { font: 800 0.8rem var(--display); letter-spacing: 0.18em; text-transform: uppercase; }
+.home-sec > small { color: var(--muted); font-size: 0.78rem; }
+.home-sec .seg { margin-left: auto; }
+.home-modes { margin-bottom: 18px; max-width: 600px; }
+/* the guided training: a bordered call to action until finished, then a quiet link-sized row */
+.home-train { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 2px; max-width: 600px; width: 100%; margin-bottom: 16px; padding: 10px 14px; border: 1px solid var(--accent); border-left-width: 3px; border-radius: 4px; background: color-mix(in srgb, var(--accent) 10%, transparent); transition: background 0.15s; }
+.home-train b { font: 800 0.95rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.home-train small { color: var(--muted); font-size: 0.8rem; }
+.home-train:hover, .home-train:focus-visible { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.home-train:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.home-train.done { padding: 6px 12px; border-color: var(--line); background: transparent; }
+.home-train.done b { font-size: 0.78rem; color: var(--text, #e8ecf2); }
+.home-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+.home-tile { all: unset; cursor: pointer; box-sizing: border-box; display: grid; gap: 4px; align-content: start; min-height: 88px; padding: 12px; border: 1px solid var(--line); border-radius: 6px; background: rgba(10, 13, 18, 0.55); transition: border-color 0.15s, background 0.15s, transform 0.15s; }
+.home-tile b { font: 800 0.95rem var(--display); letter-spacing: 0.06em; text-transform: uppercase; }
+.home-tile small { color: var(--muted); font-size: 0.74rem; line-height: 1.3; }
+.home-tile:hover { border-color: var(--line-strong); transform: translateY(-1px); }
+.home-tile[aria-checked="true"] { border-color: var(--accent); background: rgba(59, 224, 170, 0.1); box-shadow: inset 0 -3px 0 var(--accent); }
+.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.home-online-box { max-width: 600px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 6px; background: rgba(10, 13, 18, 0.55); margin-bottom: 18px; }
+.home-online-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.home-online-row input { width: 9ch; font: 800 1.05rem var(--display); letter-spacing: 0.22em; text-transform: uppercase; padding: 7px 10px; background: rgba(0, 0, 0, 0.35); color: var(--text); border: 1px solid var(--line); border-radius: 4px; }
+.home-btn { all: unset; cursor: pointer; padding: 9px 20px; background: var(--accent); color: var(--accent-ink); font: 800 0.82rem var(--display); letter-spacing: 0.14em; text-transform: uppercase; border-radius: 3px; }
+.home-btn.alt { background: rgba(255, 255, 255, 0.12); color: var(--text); }
+.home-btn:disabled { opacity: 0.4; cursor: default; }
+.home-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (max-width: 760px) { .home-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* short screens (1024×640, 1366×768 with browser bars): the play hub tightens so it fits without scrolling (the
+   party box and record line sat below the fold at 640 px) */
+@media (max-height: 780px) and (min-width: 761px) {
+  .home-main { padding-top: 18px; padding-bottom: 12px; }
+  .home-logo { font-size: clamp(2.4rem, 4.4vw, 3.6rem); margin: 2px 0 8px; }
+  .home-card-me { margin: 8px 0 10px; }
+  .home-train { margin-bottom: 10px; padding: 7px 12px; }
+  .home-modes { margin-bottom: 10px; }
+  .home-sec { margin-bottom: 6px; }
+  .home-tiles { margin-bottom: 10px; }
+  .home-tile { min-height: 72px; padding: 9px 10px; }
+  .home-play { padding: 12px 56px 10px 24px; }
+  .home-play span { font-size: 1.8rem; }
+  .home-online-box { padding: 10px 14px; margin-bottom: 10px; }
+  .home-record { margin-top: 10px; }
+}

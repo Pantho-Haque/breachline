@@ -4,11 +4,14 @@
 // 2 draw calls and every avatar/viewmodel copy shares geometry and materials.
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { WEAPONS } from "@breachline/game";
 
 /** `tint` multiplies the matte parts (furniture, polymer) so guns sharing a model still read apart; `scope` mounts
- * the pack's Scope_2 on the receiver. */
-interface Pick { file: string; length: number; bipod?: boolean; scope?: boolean; tint?: readonly [number, number, number]; load?: PartBox | MadePart; action?: PartBox }
+ * the pack's Scope_2 on the receiver; `red` a red-dot sight (aimed down, its reticle sits in the window: reticle.ts);
+ * `can` a suppressor that long (metres) on the muzzle (SUPPRESSED); `stop` a handstop under the handguard just behind
+ * the support hand (LEFT), its palm's heel against it. */
+interface Pick { file: string; length: number; bipod?: boolean; scope?: boolean; red?: boolean; can?: number; stop?: boolean; tint?: readonly [number, number, number]; load?: PartBox | MadePart; action?: PartBox }
 /** Reload parts (reload.ts moves them): the model's separate pieces lying wholly inside this box (gun-local metres:
  * x0 y0 z0 x1 y1 z1) become their own mesh. `load`: the magazine; `action`: what's worked after (slide, charging
  * handle, bolt, pump, cylinder). */
@@ -20,29 +23,57 @@ interface MadePart { make: "mag" | "shell" | "round" | "loader"; at: readonly [n
 const PICKS: Record<string, Pick> = {
   pip: { file: "Pistol_5", length: 0.21, load: { make: "mag", at: [0, -0.011, -0.0065], rake: -0.25 }, action: [-0.02, 0.044, -0.17, 0.02, 0.09, 0.045] },
   needle: { file: "Revolver_1", length: 0.3, load: { make: "loader", at: [0, 0.0465, -0.027] }, action: [-0.025, 0.02, -0.11, 0.025, 0.072, -0.039] },
-  hornet: { file: "SubmachineGun_3", length: 0.55, load: [-0.012, -0.105, -0.13, 0.012, 0.04, -0.083] },
-  wasp: { file: "SubmachineGun_2", length: 0.5, load: [-0.011, -0.108, -0.126, 0.011, 0.025, -0.083] },
+  hornet: { red: true, file: "SubmachineGun_3", length: 0.55, load: [-0.012, -0.105, -0.13, 0.012, 0.04, -0.083] },
+  wasp: { red: true, can: 0.13, file: "SubmachineGun_2", length: 0.5, load: [-0.011, -0.108, -0.126, 0.011, 0.025, -0.083] },
   brute: { file: "Shotgun_2", length: 1.0, load: { make: "shell", at: [0, -0.03, -0.13] }, action: [-0.017, -0.02, -0.42, 0.017, 0.033, -0.226] },
-  ranger: { file: "AssaultRifle2_1", length: 0.86, tint: [0.85, 0.95, 1.1], load: [-0.013, -0.122, -0.2, 0.013, 0.062, -0.106] }, // cool grey polymer
-  lancer: { file: "AssaultRifle_4", length: 0.88, load: [-0.013, -0.12, -0.262, 0.013, 0.069, -0.115] },
-  halberd: { file: "AssaultRifle_2", length: 0.88, scope: true, tint: [1.35, 1.15, 0.8], load: [-0.013, -0.12, -0.262, 0.013, 0.069, -0.115] }, // desert tan, scoped: not the Mauler's AK
+  ranger: { red: true, stop: true, file: "AssaultRifle2_1", length: 0.86, tint: [0.85, 0.95, 1.1], load: [-0.013, -0.122, -0.2, 0.013, 0.062, -0.106] }, // cool grey polymer
+  lancer: { red: true, stop: true, file: "AssaultRifle_4", length: 0.88, load: [-0.013, -0.12, -0.262, 0.013, 0.069, -0.115] },
+  halberd: { file: "AssaultRifle_2", length: 0.88, scope: true, can: 0.17, tint: [1.35, 1.15, 0.8], load: [-0.013, -0.12, -0.262, 0.013, 0.069, -0.115] }, // desert tan, scoped: not the Mauler's AK
   kite: { file: "SniperRifle_4", length: 1.1, load: [-0.01, -0.058, -0.145, 0.01, -0.012, -0.055], action: [-0.016, 0.01, -0.08, 0.055, 0.051, -0.066] },
   longbow: { file: "SniperRifle_3", length: 1.2, load: { make: "round", at: [0, 0.06, -0.1] }, action: [-0.015, 0.042, -0.062, 0.052, 0.082, -0.048] },
-  gale: { file: "Bullpup_1", length: 0.78, load: [-0.012, -0.048, 0.114, 0.012, 0.052, 0.182] },
-  mauler: { file: "AssaultRifle_2", length: 1.0, bipod: true, tint: [0.8, 1, 0.7], load: [-0.015, -0.137, -0.298, 0.015, 0.078, -0.131] }, // the pack has no LMG: an olive AK with a bipod (RPK style)
+  gale: { red: true, file: "Bullpup_1", length: 0.78, load: [-0.012, -0.048, 0.114, 0.012, 0.052, 0.182] },
+  mauler: { red: true, stop: true, file: "AssaultRifle_2", length: 1.0, bipod: true, tint: [0.8, 1, 0.7], load: [-0.015, -0.137, -0.298, 0.015, 0.078, -0.131] }, // the pack has no LMG: an olive AK with a bipod (RPK style)
   knife: { file: "Bayonet", length: 0.3 },
 };
+/** Guns with a suppressor: a small muzzle flash and a muffled report (audio.ts). */
+export const SUPPRESSED = new Set(Object.keys(PICKS).filter((id) => PICKS[id]!.can));
 /** Files to load from `<assets>/guns/<file>.glb`. */
 export const GUN_FILES = [...new Set([...Object.values(PICKS).map((p) => p.file), "Bipod", "Scope_2"])];
 
 /** A reload part: its own geometry (centred on its seat), where it sits on the gun, its lean, hidden at rest. */
 export interface GunPart { geometry: THREE.BufferGeometry; seat: THREE.Vector3; rot: number; hidden: boolean }
-export interface GunModel { geometry: THREE.BufferGeometry; muzzle: THREE.Vector3; load?: GunPart; action?: GunPart }
+/** `sight`: a red-dot's window centre (gun-local metres): the eye lines up through it when aiming. `can`: the
+ *  suppressor's length (the muzzle is at its front; the receiver, and its ejection port, didn't move). */
+export interface GunModel { geometry: THREE.BufferGeometry; muzzle: THREE.Vector3; load?: GunPart; action?: GunPart; sight?: THREE.Vector3; can?: number }
 
 // Polymer and furniture matte; metal parts take the scene's image light (envMap) so they read as steel, not slate.
 // Same programs as before (only parameters changed), shared by first person, third person and floor drops.
 const MATTE = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.05 });
 const METAL = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.7 });
+wear(MATTE, "vec3(diffuseColor.rgb * 1.5 + 0.04)", 0.25, 0);
+wear(METAL, "vec3(0.5, 0.5, 0.49)", 0.4, 0.5);
+
+/**
+ * Worn edges: a hairline of bare, polished material along a gun's hard edges (geometry attribute `edge`, hardEdges),
+ * chipped in places, ~1 px wide whatever the size of the triangle. Faded out past arm's length: third-person guns
+ * are a few pixels tall and would be all edge.
+ */
+function wear(m: THREE.MeshStandardMaterial, color: string, amount: number, polish: number) {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute vec3 edge;\nvarying vec3 vEdge;\nvarying vec3 vGunPos;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvEdge = edge;\nvGunPos = position;");
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vEdge;\nvarying vec3 vGunPos;")
+      .replace("#include <color_fragment>", `#include <color_fragment>
+        vec3 eOn = smoothstep(1.0 - fwidth(vEdge) * 1.1 - 1e-4, 1.0 - fwidth(vEdge) * 0.1, vEdge);
+        float chip = fract(sin(dot(floor(vGunPos * 70.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+        float gWear = max(max(eOn.x, eOn.y), eOn.z) * smoothstep(0.35, 0.75, chip) * (1.0 - smoothstep(1.2, 3.0, vViewPosition.z));
+        diffuseColor.rgb = mix(diffuseColor.rgb, ${color}, gWear * ${amount.toFixed(2)});`)
+      .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>\nroughnessFactor *= 1.0 - gWear * ${polish.toFixed(2)};`);
+  };
+  m.customProgramCacheKey = () => `gun-wear-${amount}`;
+}
 const BRIGHTEN = 1.6; // the pack's colours are very dark under the map's lighting
 
 interface Tris { pos: number[]; col: number[] }
@@ -104,12 +135,22 @@ export function buildGuns(scenes: Map<string, THREE.Object3D>): Map<string, GunM
       matte.pos.push(...b.matte.pos); matte.col.push(...b.matte.col);
       metal.pos.push(...b.metal.pos); metal.col.push(...b.metal.col);
     }
+    let sight: THREE.Vector3 | undefined;
+    if (pick.red) { // a red-dot a third of the way grip → muzzle (built in metres, stored in pack units), raised on a riser
+      // to the tallest point behind it so nothing of the gun stands between the eye and the window
+      const z = minZ * 0.3, seat = highest(minZ * 0.42, minZ * 0.18) * k, clear = highest(minZ * 0.42, Math.max(...zs) + 1) * k;
+      sight = redDot(metal, z * k, seat, Math.max(seat, clear), k);
+    }
+    // Muzzle: the front end, at the mean height of its last 3 cm.
+    const front = all.filter((_, i) => i % 3 === 1 && all[i + 1]! < minZ + 0.03 / k);
+    const bore = (front.reduce((a, b) => a + b, 0) / front.length) * k, can = pick.can ?? 0;
+    if (can) suppressor(metal, bore, minZ * k, can, k);
+    const hold = LEFT[id];
+    if (pick.stop && hold) handstop(matte, hold.at[1] - hold.r + 0.012, hold.at[2] + 0.052, k);
     const part = (spec: PartBox | MadePart | undefined) => !spec ? undefined : "make" in spec ? madePart(spec) : splitPart({ matte, metal }, spec, k);
     const load = part(pick.load), action = part(pick.action);
     const geo = geometry(matte, metal, k);
-    // Muzzle: the front end, at the mean height of its last 3 cm.
-    const front = all.filter((_, i) => i % 3 === 1 && all[i + 1]! < minZ + 0.03 / k);
-    models.set(id, { geometry: geo, muzzle: new THREE.Vector3(0, (front.reduce((a, b) => a + b, 0) / front.length) * k, minZ * k), load, action });
+    models.set(id, { geometry: geo, muzzle: new THREE.Vector3(0, bore, minZ * k - can), load, action, sight, can: can || undefined });
   }
   return models;
 }
@@ -119,7 +160,12 @@ function geometry(matte: Tris, metal: Tris, k: number, centre = new THREE.Vector
   const geo = new THREE.BufferGeometry(), c = centre.toArray();
   geo.setAttribute("position", new THREE.Float32BufferAttribute([...matte.pos, ...metal.pos].map((x, i) => x * k - c[i % 3]!), 3));
   geo.setAttribute("color", new THREE.Float32BufferAttribute([...matte.col, ...metal.col], 3));
-  geo.computeVertexNormals(); // flat shading: the corners share no vertices
+  // Creased normals: faces meeting at under 50° shade smoothly (barrels, grips, stocks read round), sharper edges stay
+  // hard. The helper matches corners to 1 cm, so it runs on a copy scaled to centimetres (normals don't change).
+  const cm = new THREE.BufferGeometry();
+  cm.setAttribute("position", new THREE.Float32BufferAttribute(Array.from(geo.getAttribute("position").array, (x) => x * 100), 3));
+  geo.setAttribute("normal", toCreasedNormals(cm, THREE.MathUtils.degToRad(50)).getAttribute("normal"));
+  geo.setAttribute("edge", new THREE.Float32BufferAttribute(hardEdges(geo.getAttribute("position").array), 3));
   geo.addGroup(0, matte.pos.length / 3, 0);
   geo.addGroup(matte.pos.length / 3, metal.pos.length / 3, 1);
   geo.computeBoundingSphere();
@@ -156,6 +202,90 @@ function splitPart(src: Record<"matte" | "metal", Tris>, box: PartBox, k: number
   for (const name of ["matte", "metal"] as const) { src[name].pos = keep[name].pos; src[name].col = keep[name].col; }
   const b = new THREE.Box3().setFromArray([...out.matte.pos, ...out.metal.pos].map((x) => x * k)), seat = b.getCenter(new THREE.Vector3());
   return { geometry: geometry(out.matte, out.metal, k, seat), seat, rot: 0, hidden: false };
+}
+
+/**
+ * A red-dot sight (metres, gun-local; z its middle): a riser mount from the receiver's top (`seat`) up to `top`, a hood
+ * with an open window, the emitter at the back. Added to `metal` in pack units (÷k); returns the window's centre.
+ */
+function redDot(metal: Tris, z: number, seat: number, top: number, k: number) {
+  const DARK = [0.09, 0.095, 0.11] as const, EDGE = [0.15, 0.16, 0.18] as const;
+  const box = (w: number, h: number, d: number, x: number, y: number, zz: number, c: readonly [number, number, number]) => {
+    const p = new THREE.BoxGeometry(w, h, d).toNonIndexed().translate(x, y, zz).getAttribute("position");
+    for (let i = 0; i < p.count; i++) { metal.pos.push(p.getX(i) / k, p.getY(i) / k, p.getZ(i) / k); metal.col.push(...c); }
+  };
+  const base = top + 0.004, win = base + 0.006 + 0.012; // window centre: 1.2 cm over the mount
+  const riser = top + 0.008 - seat;
+  box(0.022, riser, 0.052, 0, seat + riser / 2, z, DARK); // mount on the rail, as tall as it needs to be
+  box(0.026, 0.004, 0.034, 0, base + 0.006, z, DARK); // housing floor
+  for (const s of [-1, 1]) box(0.004, 0.026, 0.014, s * 0.0115, base + 0.006 + 0.013, z - 0.008, EDGE); // hood sides
+  box(0.027, 0.004, 0.016, 0, base + 0.006 + 0.027, z - 0.008, EDGE); // hood top
+  box(0.014, 0.01, 0.012, 0, base + 0.006 + 0.005, z + 0.013, DARK); // emitter
+  box(0.006, 0.006, 0.01, 0.014, base + 0.006 + 0.008, z + 0.004, DARK); // brightness knob
+  return new THREE.Vector3(0, win, z - 0.008);
+}
+
+/** Boxes and cylinders into a Tris (built in metres, stored in pack units like the pack's own triangles). */
+function shape(t: Tris, g: THREE.BufferGeometry, k: number, c: readonly [number, number, number]) {
+  const p = g.toNonIndexed().getAttribute("position");
+  for (let i = 0; i < p.count; i++) { t.pos.push(p.getX(i) / k, p.getY(i) / k, p.getZ(i) / k); t.col.push(...c); }
+}
+
+/** A suppressor `len` long from the muzzle (at z, bore height y) forward: a matte-black tube over the barrel's end,
+ *  ringed at both ends and a hex-cut front cap. */
+function suppressor(metal: Tris, y: number, z: number, len: number, k: number) {
+  const BODY = [0.07, 0.072, 0.08] as const, RING = [0.13, 0.135, 0.15] as const, r = len > 0.15 ? 0.019 : 0.016;
+  const tube = (rad: number, l: number, at: number, c: readonly [number, number, number], sides = 20) =>
+    shape(metal, new THREE.CylinderGeometry(rad, rad, l, sides).rotateX(Math.PI / 2).translate(0, y, at), k, c);
+  tube(r, len + 0.008, z + 0.008 - len / 2, BODY); // from 1.2 cm back over the barrel (it sits on it) to the cap
+  tube(r + 0.0012, 0.012, z + 0.006, RING); // the mount collar
+  tube(r + 0.0008, 0.008, z - len + 0.012, RING); // the front ring
+  tube(r * 0.75, 0.004, z - len + 0.002, RING, 6); // hex front cap: its face is the muzzle
+  tube(r * 0.3, 0.001, z - len + 0.0003, [0.02, 0.02, 0.02], 12); // the bore's dark mouth, just proud of it
+}
+
+/** A handstop under the handguard at height `y` (its underside), `z`: a short fin raked back, the support palm's heel
+ *  against its front. */
+function handstop(matte: Tris, y: number, z: number, k: number) {
+  const C = [0.1, 0.1, 0.11] as const;
+  shape(matte, new THREE.BoxGeometry(0.018, 0.006, 0.05).translate(0, y - 0.003, z), k, C); // rail clamp
+  shape(matte, new THREE.BoxGeometry(0.016, 0.026, 0.02).translate(0, -0.013, 0).rotateX(-0.45).translate(0, y - 0.005, z + 0.008), k, C); // the fin
+}
+
+/**
+ * Per triangle corner, one channel per edge of its triangle (the channel of the corner opposite it): 1 on a hard edge
+ * (a crease over 35°, or an open edge) falling to 0 at the opposite corner; 0 throughout for a soft one. The gun
+ * shaders draw worn metal along hard edges from it (WEAR). Corners are matched to 0.1 mm.
+ */
+export function hardEdges(p: ArrayLike<number>): Float32Array {
+  const n = p.length / 9, keys: string[] = [], fn = new Float32Array(n * 3), faces = new Map<string, number[]>();
+  const key = (v: number) => `${Math.round(p[v * 3]! * 1e4)},${Math.round(p[v * 3 + 1]! * 1e4)},${Math.round(p[v * 3 + 2]! * 1e4)}`;
+  const edge = (f: number, j: number) => { const a = keys[f * 3 + ((j + 1) % 3)]!, b = keys[f * 3 + ((j + 2) % 3)]!; return a < b ? `${a}|${b}` : `${b}|${a}`; };
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let f = 0; f < n; f++) {
+    a.fromArray(p as number[], f * 9); b.fromArray(p as number[], f * 9 + 3); c.fromArray(p as number[], f * 9 + 6);
+    c.sub(b).cross(a.sub(b)).normalize(); // 0 for a degenerate triangle: every edge reads hard (it isn't drawn anyway)
+    fn[f * 3] = c.x; fn[f * 3 + 1] = c.y; fn[f * 3 + 2] = c.z;
+    for (let v = 0; v < 3; v++) keys.push(key(f * 3 + v));
+    for (let j = 0; j < 3; j++) { const e = edge(f, j), l = faces.get(e); if (l) l.push(f); else faces.set(e, [f]); }
+  }
+  const out = new Float32Array(n * 9), COS = Math.cos(THREE.MathUtils.degToRad(35));
+  for (let f = 0; f < n; f++) for (let j = 0; j < 3; j++) {
+    const l = faces.get(edge(f, j))!;
+    const hard = l.length < 2 || l.some((g) => g !== f && fn[f * 3]! * fn[g * 3]! + fn[f * 3 + 1]! * fn[g * 3 + 1]! + fn[f * 3 + 2]! * fn[g * 3 + 2]! < COS);
+    if (hard) for (let v = 0; v < 3; v++) if (v !== j) out[(f * 3 + v) * 3 + j] = 1;
+  }
+  return out;
+}
+
+/** Tinted glass for a red-dot's window, first person only (the reticle shows through it). */
+const GLASS = new THREE.MeshBasicMaterial({ color: "#8fe9ff", transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide });
+const glassGeo = new THREE.PlaneGeometry(0.019, 0.022);
+export function sightGlass(at: THREE.Vector3) {
+  const g = new THREE.Mesh(glassGeo, GLASS);
+  g.position.copy(at);
+  g.renderOrder = 2;
+  return g;
 }
 
 /** A load the pack model lacks, built from boxes and cylinders (vertex colours: the same two materials). */
@@ -505,6 +635,8 @@ export function gunMesh(id: string, models: Map<string, GunModel>, accent: strin
   if (!model) return boxGun(id === "knife" ? "Knife" : WEAPONS[id]?.cls ?? "Rifle", accent);
   const mesh = new THREE.Mesh(model.geometry, [MATTE, METAL]);
   mesh.userData.muzzle = model.muzzle.clone();
+  if (model.sight) mesh.userData.sight = model.sight.clone();
+  if (model.can) mesh.userData.can = model.can;
   for (const name of ["load", "action"] as const) { // reload parts (reload.ts poseParts moves them)
     const part = model[name];
     if (!part) continue;

@@ -64,7 +64,7 @@ export function Hud({ s }: { s: HudState }) {
       <Objective s={s} />
       <CommWheelView w={s.wheel} />
       <CallFeed calls={s.calls} />
-      {s.practice && <PracticePanel rows={s.practice} reset={s.keys.reset} />}
+      {s.practice && <PracticePanel rows={s.practice} reset={s.keys.reset} top={mapLocBottom(s.map) + 8} />}
       <div className="top">
         {!free && <div className="avs">{s.team.map((t, i) => (
           <span key={i} className="mate">

@@ -17,9 +17,6 @@
 .pn-ult i.on { background: var(--hero, var(--atk)); }
 .pn-ult.full i { background: var(--hero, var(--atk)); box-shadow: 0 0 6px var(--hero, var(--atk)); }
 /* the round's goal in one line under the tracker (Objective.tsx goalLine): buy phase + first 8 s of rounds 1 and 5 */
-.obj-goal { position: absolute; top: 158px; left: 50%; transform: translateX(-50%); padding: 5px 14px; border-radius: 6px; white-space: nowrap; font-size: 0.86rem; font-weight: 700; letter-spacing: 0.02em; color: #fff; background: rgba(10, 13, 18, 0.78); text-shadow: 0 1px 3px #000; opacity: 0; transition: opacity 0.4s; pointer-events: none; }
-.obj-goal:empty { padding: 0; }
-.obj-goal.on { opacity: 1; }
 
 /* short screens (720p and under): percentage tops landed on the fixed-px rows above them (tracker row at 124 px, goal
    line 158-188 px). Keep the centre banners below those rows; on 900 px and up the percentages still win. */

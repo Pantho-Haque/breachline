@@ -1,12 +1,14 @@
 // Everything a player keeps, in this browser's local storage, under versioned keys.
 // Blocked or empty storage (private windows, cleared data) never breaks the game: reads fall back to defaults.
 import type { Difficulty, Mode } from "@breachline/game";
+import { today, xpFor, type XpGain } from "./progress";
 
 export type Action =
   | "forward" | "back" | "left" | "right" | "jump" | "crouch" | "walk" | "reload" | "use"
   | "buy" | "scoreboard" | "primary" | "sidearm" | "knife" | "abilityC" | "abilityQ" | "abilityE" | "abilityX" | "ping" | "drop" | "comms" | "reset" | "dropCharge" | "tacmap";
 
-export interface Profile { name: string; hero: string; difficulty: Difficulty; mode: Mode; }
+/** `trained`: finished the guided training (the menu stops offering it first). */
+export interface Profile { name: string; hero: string; difficulty: Difficulty; mode: Mode; trained: boolean }
 export interface Settings {
   sensitivity: number; // 1 = 0.0022 rad per pixel
   fov: number;
@@ -29,7 +31,8 @@ export interface MatchRecord {
   at: number; result: "win" | "loss" | "draw"; score: [number, number]; hero: string; map: string;
   difficulty: Difficulty; kills: number; deaths: number; assists: number; headshots: number; seconds: number;
 }
-export interface Stats { matches: number; wins: number; losses: number; draws: number; kills: number; deaths: number; headshots: number; shots: number; hits: number; }
+/** Lifetime totals; `xp` is the account's (lib/progress.ts), `winDay` the last day a match was won (first-win bonus). */
+export interface Stats { matches: number; wins: number; losses: number; draws: number; kills: number; deaths: number; headshots: number; shots: number; hits: number; xp: number; winDay: string; }
 
 export const DEFAULT_KEYS: Record<Action, string> = {
   forward: "KeyW", back: "KeyS", left: "KeyA", right: "KeyD", jump: "Space", crouch: "ControlLeft", walk: "ShiftLeft",
@@ -38,10 +41,12 @@ export const DEFAULT_KEYS: Record<Action, string> = {
   dropCharge: "Digit4", tacmap: "KeyM",
 };
 export const DEFAULTS = {
-  profile: { name: "Player", hero: "kestrel", difficulty: "normal", mode: "standard" } as Profile,
+  profile: { name: "Player", hero: "kestrel", difficulty: "normal", mode: "standard", trained: false } as Profile,
   settings: { sensitivity: 1, fov: 90, volume: 0.6, musicVolume: 0.5, menuSound: true, voice: true, preset: "medium", highlight: "#ff3b6b", reducedFlash: false, aimToggle: false, minimapRotate: false, keys: DEFAULT_KEYS, crosshair: DEFAULT_CROSSHAIR } as Settings,
   history: [] as MatchRecord[],
-  stats: { matches: 0, wins: 0, losses: 0, draws: 0, kills: 0, deaths: 0, headshots: 0, shots: 0, hits: 0 } as Stats,
+  stats: { matches: 0, wins: 0, losses: 0, draws: 0, kills: 0, deaths: 0, headshots: 0, shots: 0, hits: 0, xp: 0, winDay: "" } as Stats,
+  /** hero id → mastery XP (lib/progress.ts masteryOf) */
+  mastery: {} as Record<string, number>,
 };
 type Key = keyof typeof DEFAULTS;
 const storageKey = (k: Key) => `breachline:v1:${k}`;
@@ -68,6 +73,7 @@ export function load<K extends Key>(k: K): (typeof DEFAULTS)[K] {
     if (!raw) return structuredClone(fallback);
     const value = JSON.parse(raw);
     if (k === "history") return (Array.isArray(value) ? value.filter(isRecord) : []) as (typeof DEFAULTS)[K];
+    if (k === "mastery") return Object.fromEntries(Object.entries(isObj(value) ? value : {}).filter(([, v]) => typeof v === "number" && Number.isFinite(v) && v >= 0)) as (typeof DEFAULTS)[K];
     const merged = typed(fallback as object, value) as Record<string, unknown>;
     if (k === "profile") {
       merged.difficulty = oneOf(merged.difficulty, ["easy", "normal", "hard"], DEFAULTS.profile.difficulty);
@@ -112,11 +118,20 @@ export function callsign(raw: string | null | undefined): string {
   return s || "Player";
 }
 
-export function recordMatch(rec: MatchRecord, shots: number, hits: number) {
+/** What a finished match earned: account XP (and the total before and after), and the hero's mastery XP. */
+export interface MatchXp { gain: XpGain; before: number; after: number; hero: { id: string; gain: number; before: number; after: number } }
+
+/** Saves a finished match; returns the XP it earned, the account and hero mastery totals before and after. */
+export function recordMatch(rec: MatchRecord, shots: number, hits: number): MatchXp {
   save("history", [rec, ...load("history")].slice(0, 20));
-  const s = load("stats");
+  const s = load("stats"), day = today(new Date(rec.at));
+  const gain = xpFor(rec, s.winDay !== day), before = s.xp;
   s.matches++;
-  if (rec.result === "win") s.wins++; else if (rec.result === "loss") s.losses++; else s.draws++;
+  if (rec.result === "win") { s.wins++; s.winDay = day; } else if (rec.result === "loss") s.losses++; else s.draws++;
   s.kills += rec.kills; s.deaths += rec.deaths; s.headshots += rec.headshots; s.shots += shots; s.hits += hits;
+  s.xp += gain.total;
   save("stats", s);
+  const mastery = load("mastery"), was = mastery[rec.hero] ?? 0, earned = gain.total - gain.firstWin;
+  save("mastery", { ...mastery, [rec.hero]: was + earned });
+  return { gain, before, after: s.xp, hero: { id: rec.hero, gain: earned, before: was, after: was + earned } };
 }

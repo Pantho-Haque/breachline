@@ -587,7 +587,8 @@ export class BotController {
           }
           break;
         }
-        case "concuss": done = throwAt(key, ab.kind, range, defuseSpot ?? near(range, true)?.pos, ab.radius ?? 3); break;
+        // a defuser, an enemy behind cover, or one in sight 6 m+ away (dazed before the duel)
+        case "concuss": done = throwAt(key, ab.kind, range, defuseSpot ?? near(range, true)?.pos ?? (target && d2(eye, target.pos) > 6 && d2(eye, target.pos) <= range ? target.pos : undefined), ab.radius ?? 3); break;
         case "reveal": {
           const site = center(m.map.sites[this.plan[p.team]]), ds = d2(p.pos, site);
           if (side === "atk" && m.phase === "combat" && ds > 8 && ds < range && once("lantern")) {

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { DEFAULT_CROSSHAIR, DEFAULT_KEYS, load, recordMatch, save } from "./storage";
+import { DEFAULT_CROSSHAIR, DEFAULT_KEYS, load, recordMatch, save, type MatchRecord } from "./storage";
+import { MASTERY_TIERS, levelOf, masteryOf, masteryToNext, today, xpFor, xpToNext } from "./progress";
 
 const memory = () => {
   const m = new Map<string, string>();
@@ -11,8 +12,10 @@ describe("local storage", () => {
 
   it("returns defaults when empty, round-trips a save", () => {
     expect(load("profile").name).toBe("Player");
-    save("profile", { name: "Ada", hero: "murk", difficulty: "hard", mode: "fast" });
-    expect(load("profile")).toEqual({ name: "Ada", hero: "murk", difficulty: "hard", mode: "fast" });
+    save("profile", { name: "Ada", hero: "murk", difficulty: "hard", mode: "fast", trained: true });
+    expect(load("profile")).toEqual({ name: "Ada", hero: "murk", difficulty: "hard", mode: "fast", trained: true });
+    localStorage.setItem("breachline:v1:profile", JSON.stringify({ name: "Old" })); // a save from before training existed
+    expect(load("profile").trained).toBe(false);
   });
 
   it("fills keys added after an old save", () => {
@@ -61,5 +64,70 @@ describe("local storage", () => {
     expect(s.matches).toBe(25);
     expect(s.wins).toBe(12);
     expect(s.kills).toBe(50);
+  });
+
+  it("hero mastery: each hero levels on its own from its matches' XP, without the first-win doubling", () => {
+    const rec = (hero: string, result: MatchRecord["result"], at: number): MatchRecord => ({ at, result, score: [5, 3], hero, map: "kiln", difficulty: "normal", kills: 4, deaths: 2, assists: 1, headshots: 1, seconds: 600 });
+    const day = new Date(2026, 10, 14, 12).getTime();
+    const first = recordMatch(rec("kestrel", "win", day), 10, 4); // the day's first win: account XP doubles, mastery doesn't
+    expect(first.gain.firstWin).toBeGreaterThan(0);
+    expect(first.hero).toEqual({ id: "kestrel", gain: first.gain.total - first.gain.firstWin, before: 0, after: first.gain.total - first.gain.firstWin });
+    const second = recordMatch(rec("kestrel", "win", day + 1000), 10, 4);
+    expect(second.gain.firstWin).toBe(0);
+    expect(second.hero.before).toBe(first.hero.after);
+    expect(second.hero.after).toBe(first.hero.after + second.gain.total);
+    const other = recordMatch(rec("anvil", "loss", day + 2000), 10, 4);
+    expect(other.hero.before).toBe(0);
+    expect(load("mastery")).toEqual({ kestrel: second.hero.after, anvil: other.hero.after });
+  });
+
+  it("a corrupt mastery save keeps only real non-negative numbers", () => {
+    localStorage.setItem("breachline:v1:mastery", JSON.stringify({ kestrel: 500, anvil: "lots", mend: -4, lumen: null, murk: 1e400 }));
+    expect(load("mastery")).toEqual({ kestrel: 500 });
+    localStorage.setItem("breachline:v1:mastery", "[1,2]");
+    expect(load("mastery")).toEqual({});
+    localStorage.setItem("breachline:v1:mastery", "{not json");
+    expect(load("mastery")).toEqual({});
+  });
+});
+
+describe("mastery levels", () => {
+  it("800 XP to level 2, 200 more each level; a tier every five levels, Master from 21 on", () => {
+    expect(masteryOf(0)).toEqual({ level: 1, into: 0, need: 800, tier: "Bronze" });
+    expect(masteryOf(799).level).toBe(1);
+    expect(masteryOf(800)).toMatchObject({ level: 2, into: 0, need: 1000 });
+    const at = (level: number) => Array.from({ length: level - 1 }, (_, i) => masteryToNext(i + 1)).reduce((a, b) => a + b, 0);
+    expect(masteryOf(at(5)).tier).toBe("Bronze");
+    expect(masteryOf(at(6)).tier).toBe("Silver");
+    expect(masteryOf(at(16)).tier).toBe("Platinum");
+    expect(masteryOf(at(21)).tier).toBe(MASTERY_TIERS.at(-1));
+    expect(masteryOf(at(60)).tier).toBe("Master");
+    expect(masteryOf(-50).level).toBe(1);
+  });
+});
+
+describe("account XP and levels", () => {
+  const rec = (o: Partial<MatchRecord> = {}): MatchRecord => ({ at: 0, result: "win", score: [5, 2], hero: "kestrel", map: "kiln", difficulty: "normal", kills: 10, deaths: 3, assists: 4, headshots: 2, seconds: 600, ...o });
+  it("a match is worth 100, 30 a round won, 15 a kill and 5 an assist, 250 a win or 100 a draw; the day's first win doubles it", () => {
+    expect(xpFor(rec(), false)).toEqual({ match: 100, rounds: 150, combat: 170, result: 250, firstWin: 0, total: 670 });
+    expect(xpFor(rec(), true)).toMatchObject({ firstWin: 670, total: 1340 });
+    expect(xpFor(rec({ result: "loss", score: [2, 5] }), true)).toMatchObject({ result: 0, rounds: 60, firstWin: 0, total: 330 }); // a loss can't be a first win
+    expect(xpFor(rec({ result: "draw", score: [4, 4], kills: 0, assists: 0 }), false).total).toBe(100 + 120 + 100);
+    expect(xpFor(rec({ result: "loss", score: [0, 5], kills: 0, assists: 0 }), false).total).toBe(100); // turning up still counts
+  });
+  it("1,000 XP to level 2, 150 more each level; the bar never shows past full", () => {
+    expect(levelOf(0)).toEqual({ level: 1, into: 0, need: 1000 });
+    expect(levelOf(999).level).toBe(1);
+    expect(levelOf(1000)).toEqual({ level: 2, into: 0, need: 1150 });
+    expect(levelOf(2149)).toMatchObject({ level: 2, into: 1149 });
+    expect(levelOf(2150).level).toBe(3);
+    expect(xpToNext(10)).toBe(2350);
+    for (let xp = 0; xp < 200_000; xp += 777) { const l = levelOf(xp); expect(l.into).toBeLessThan(l.need); expect(l.into).toBeGreaterThanOrEqual(0); }
+    expect(levelOf(-5).level).toBe(1);
+    expect(levelOf(1000.9).level).toBe(2);
+  });
+  it("the first-win day is the local calendar day, zero-padded", () => {
+    expect(today(new Date(2026, 0, 5, 23, 59))).toBe("2026-01-05");
+    expect(today(new Date(2026, 11, 31, 0, 0))).toBe("2026-12-31");
   });
 });

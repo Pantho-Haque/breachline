@@ -4,7 +4,7 @@
 import { BotController, MAPS, NET, RoomCore, TIMINGS, createMatch, seatPlayers, type MapId, type Seat } from "@breachline/game";
 
 export type HostIn =
-  | { t: "init"; mid: string; seats: Seat[]; seed: number }
+  | { t: "init"; mid: string; seats: Seat[]; seed: number; map: MapId }
   | { t: "connect" | "disconnect"; pid: string }
   | { t: "in"; pid: string; data: string };
 /** out: this tick's messages, [player, JSON] each; over: the match ended */
@@ -39,8 +39,7 @@ function tick() {
 self.onmessage = (e: MessageEvent<HostIn>) => {
   const msg = e.data;
   if (msg.t === "init") {
-    const maps = Object.keys(MAPS) as MapId[];
-    const m = createMatch({ map: maps[msg.seed % maps.length]!, players: seatPlayers(msg.seats), seed: msg.seed, mode: "standard" });
+    const m = createMatch({ map: Object.hasOwn(MAPS, msg.map) ? msg.map : "kiln", players: seatPlayers(msg.seats), seed: msg.seed, mode: "standard" });
     room = new RoomCore(m, new BotController("normal", msg.seed), msg.mid, (what, err) => console.error(what, err));
     return;
   }

@@ -58,3 +58,15 @@
 @media (max-width: 760px) { .pr-demo { grid-template-columns: 1fr; } }
 .pr-demo .pr-list li { display: block; }
 body:has(.pr-sheet) .pr-card { visibility: hidden; } /* the sheet has its own agent list */
+/* short screens (1024×640, 1280×720): the stage and roster give up height so the options row (instant refill, ult,
+   reset) shows without scrolling the sheet */
+@media (max-height: 760px) {
+  .pr-stage { min-height: 220px; }
+  .pr-demo { margin: 10px 0 8px; }
+  .pr-agent { padding: 4px 4px 6px; }
+  .pr-ab { padding: 4px 8px; }
+  .pr-opts { padding-top: 8px; }
+  .pr-tip { margin-top: 6px; }
+}
+body:has(.pr-sheet) .tut { visibility: hidden; } /* the training card waits behind the sheet (it showed through) */
+.pr-sheet .sheet { background: #10151d; backdrop-filter: none; } /* solid: the HUD (health, ability keys, hint) showed through */

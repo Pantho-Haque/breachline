@@ -167,14 +167,14 @@ async function main() {
     assert.equal(await sound.getAttribute("aria-checked"), "false");
     await expectText(sound, "Sound off");
     await page.getByRole("radio", { name: "hard" }).click();
-    await page.locator(".home-form input").fill("Rook9");
+    await page.locator(".home-card-me input").fill("Rook9");
     await page.locator(".home-tab", { hasText: "Settings" }).click();
     await page.getByRole("radio", { name: "Toggle" }).first().click();
     await page.reload();
     await page.locator(".home-logo").waitFor();
     assert.equal(await sound.getAttribute("aria-checked"), "false", "sound off survives reload");
     assert.equal(await page.getByRole("radio", { name: "hard" }).getAttribute("aria-checked"), "true", "difficulty survives reload");
-    assert.equal(await page.locator(".home-form input").inputValue(), "Rook9", "callsign survives reload");
+    assert.equal(await page.locator(".home-card-me input").inputValue(), "Rook9", "callsign survives reload");
     const saved = await bl(page, () => JSON.parse(localStorage.getItem("breachline:v1:settings")));
     assert.equal(saved.aimToggle, true, "aim mode survives reload");
     // master mute: with sound off, a click starts nothing
@@ -1122,6 +1122,250 @@ async function main() {
     await page.locator(".home-logo").waitFor();
     assert.match(await page.locator('link[rel="icon"]').first().getAttribute("href"), /icon/);
   }, { allow: [/404|Not Found/i] });
+
+  // The first-person body is only the arms' skin (fparms.ts): its cut must be closed (no open edge with any length on
+  // screen; where the sleeve met a pauldron, cloak or the torso it showed torn) and a rifle's support grip must not
+  // pinch the forearm (twist bones spread the turn and a half-way wrist bone the bend: no joint takes over 40°, the
+  // forearm and wrist keep 90% of their thickness; with the rig off they fall to 57%),
+  // for every hero, gun and aim.
+  await scenario("first-person arms: closed cut (no open edge on screen), forearm keeps its thickness, every hero and gun", async (page, note) => {
+    await match(page, { mode: "practice" });
+    const res = await bl(page, () => {
+      const g = window.__bl, m = g.m, p = g.me, R = g.renderer, c = g.controls, V = R.camera.position.constructor, M4 = R.camera.matrix.constructor;
+      cancelAnimationFrame(g.raf); g.raf = 0;
+      let t = g.last || performance.now();
+      const run = (n) => { for (let i = 0; i < n; i++) g.frame((t += 1000 / 60)); };
+      R.renderer.render = () => {};
+      for (const q of m.players) if (q.id !== p.id) q.alive = false;
+      const out = [], worst = { step: 0, thin: 1, open: 0 };
+      for (const hero of ["kestrel", "ember", "murk", "lumen", "anvil", "mend"]) {
+        g.practiceHero(hero); run(5);
+        const src = new Map();
+        R.assets.heroes.get(hero).model.traverse((o) => { if (o.isSkinnedMesh) src.set(o.name, o.geometry.index); });
+        for (const w of ["lancer", "hornet", "mauler", "longbow", "pip"]) for (const ads of [0, 1]) {
+          if (w === "pip") { p.sidearm = w; p.slot = "sidearm"; } else { p.primary = w; p.slot = "primary"; }
+          p.ammo[w] = { mag: 5, reserve: 20 }; c.slot = p.slot; p.reloadUntil = 0; p.vel = { x: 0, y: 0, z: 0 };
+          c.sample = () => ({ mx: 0, mz: 0, yaw: c.yaw, pitch: 0, jump: false, crouch: false, walk: false, fire: false, ads, slot: p.slot, reload: false, ability: null, use: false, drop: false });
+          run(40);
+          if (w === "longbow" && ads) continue; // scoped: the arms are hidden
+          const b = R.vmBody, tag = `${hero} ${w} ${ads ? "aimed" : "hip"}`;
+          // the twist's step: each twist bone turns one more step about the forearm
+          for (const ch of b.twist) {
+            if (!ch) continue;
+            const deg = 2 * Math.acos(Math.min(1, Math.abs(ch.twists[0].quaternion.w))) * 180 / Math.PI;
+            worst.step = Math.max(worst.step, deg);
+            if (deg > 40) out.push(`${tag}: ${ch.side} arm twists ${deg.toFixed(0)}° a joint`);
+          }
+          let capArea = 0; // share of the screen the sleeve's closing caps cover (matte, dark: a sleeve's inside)
+          const v = new V(), u = new V(), shown = (i, o) => { o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld).project(R.vmCamera); return v.z < 1 && v.z > -1 && Math.abs(v.x) < 0.98 && Math.abs(v.y) < 0.98; };
+          b.root.traverse((o) => {
+            if (!o.isSkinnedMesh || !o.visible) return;
+            // open edges (the kept skin has once, the model twice) that have length and are on screen
+            const full = src.get(o.name);
+            if (full) {
+              const count = (idx) => { const e = new Map(); for (let i = 0; i < idx.count; i += 3) for (let k = 0; k < 3; k++) { const x = idx.getX(i + k), y = idx.getX(i + (k + 1) % 3), key = x < y ? `${x},${y}` : `${y},${x}`; e.set(key, (e.get(key) ?? 0) + 1); } return e; };
+              const kept = count(o.geometry.index), orig = count(full);
+              let open = 0;
+              for (const [key, n] of kept) if (n === 1 && orig.get(key) === 2) {
+                const [x, y] = key.split(",").map(Number);
+                const len = o.getVertexPosition(x, v).applyMatrix4(o.matrixWorld).distanceTo(o.getVertexPosition(y, u).applyMatrix4(o.matrixWorld));
+                if (len > 0.002 && shown(x, o) && shown(y, o)) open++;
+              }
+              worst.open = Math.max(worst.open, open);
+              if (open) out.push(`${tag}: ${open} open skin edges on screen (${o.name})`);
+            }
+            // the caps: triangles with a corner collapsed into a cap bone
+            {
+              const caps = new Set(o.skeleton.bones.map((x, i) => (/^fpCap/.test(x.name) ? i : -1)).filter((i) => i >= 0));
+              const si = o.geometry.getAttribute("skinIndex"), sw = o.geometry.getAttribute("skinWeight"), idx = o.geometry.index;
+              const isCap = (i) => sw.getComponent(i, 0) === 1 && caps.has(si.getComponent(i, 0));
+              const P = (i) => { const q = o.getVertexPosition(i, new V()).applyMatrix4(o.matrixWorld).project(R.vmCamera); return q.z > 1 || q.z < -1 ? null : [Math.max(-1, Math.min(1, q.x)), Math.max(-1, Math.min(1, q.y))]; };
+              for (let i = 0; i < idx.count; i += 3) {
+                const t = [idx.getX(i), idx.getX(i + 1), idx.getX(i + 2)], n = t.filter(isCap).length;
+                if (n === 0 || n === 3) continue;
+                const [A, B, C] = t.map(P);
+                if (A && B && C) capArea += Math.abs((B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1])) / 8;
+              }
+            }
+            // forearm thickness: each forearm vertex's distance from the elbow→wrist line, posed vs bind, per forearm length
+            const sk = o.skeleton, si = o.geometry.getAttribute("skinIndex"), sw = o.geometry.getAttribute("skinWeight"), pos = o.geometry.getAttribute("position");
+            for (const ch of b.twist) {
+              if (!ch) continue;
+              const fi = sk.bones.indexOf(ch.fore), hi = sk.bones.indexOf(ch.hand);
+              if (fi < 0 || hi < 0) continue;
+              const chain = new Set([fi, hi, sk.bones.indexOf(ch.wrist), ...ch.twists.map((tb) => sk.bones.indexOf(tb))]);
+              const f0 = new V().setFromMatrixPosition(new M4().copy(sk.boneInverses[fi]).invert()), f1 = new V().setFromMatrixPosition(new M4().copy(sk.boneInverses[hi]).invert());
+              const p0 = ch.fore.getWorldPosition(new V()), p1 = ch.hand.getWorldPosition(new V());
+              const dist = (q, a, z) => { const d = z.clone().sub(a), k = q.clone().sub(a).dot(d) / d.lengthSq(); return { k, r: q.clone().sub(a).addScaledVector(d, -k).length() / d.length() }; };
+              // a pinch thins a whole ring of skin: average each tenth of the forearm's length (one odd vertex, a strap's,
+              // doesn't count)
+              const rings = Array.from({ length: 11 }, () => ({ bind: 0, posed: 0, n: 0 })); // to just past the wrist, where it pinches
+              for (let i = 0; i < pos.count; i++) {
+                let wc = 0; for (let k = 0; k < 4; k++) if (chain.has(si.getComponent(i, k))) wc += sw.getComponent(i, k);
+                if (wc < 0.95) continue;
+                const bind = dist(v.fromBufferAttribute(pos, i).applyMatrix4(o.bindMatrix), f0, f1);
+                if (bind.k < 0.15 || bind.k >= 1.1 || bind.r < 0.04) continue;
+                const ring = rings[Math.floor(bind.k * 10)], at = o.getVertexPosition(i, u).applyMatrix4(o.matrixWorld);
+                // along the forearm: distance from its line; at the wrist (from 90%): from the joint, which a bent hand
+                // swings skin round without changing (only a collapse shortens it)
+                if (bind.k < 0.9) { ring.bind += bind.r; ring.posed += dist(at, p0, p1).r; }
+                else { ring.bind += v.distanceTo(f1) / f1.distanceTo(f0); ring.posed += at.distanceTo(p1) / p1.distanceTo(p0); }
+                ring.n++;
+              }
+              for (const [k, ring] of rings.entries()) {
+                if (ring.n < 4) continue;
+                const ratio = ring.posed / ring.bind;
+                if (ratio < worst.thin) worst.thin = ratio;
+                if (ratio < 0.9) out.push(`${tag}: ${ch.side} forearm pinched to ${(ratio * 100).toFixed(0)}% at ${k * 10}-${k * 10 + 10}% of its length (${o.name})`);
+              }
+            }
+          });
+          worst.cap = Math.max(worst.cap ?? 0, capArea);
+          if (capArea > 0.06) out.push(`${tag}: the sleeve's closing cap covers ${(capArea * 100).toFixed(1)}% of the screen`);
+        }
+      }
+      return { out: out.slice(0, 80), worst };
+    });
+    note(`largest twist step ${res.worst.step.toFixed(0)}°, thinnest forearm ${(res.worst.thin * 100).toFixed(0)}%, most open edges on screen ${res.worst.open}, largest cap ${((res.worst.cap ?? 0) * 100).toFixed(1)}% of the screen`);
+    for (const line of res.out) note(line);
+    assert.equal(res.out.length, 0, `${res.out.length} problems (listed above)`);
+  });
+
+  // The guided training from the menu: every step done by doing it, the end card, and the menu remembers it.
+  await scenario("training: from the menu, all 12 steps by doing them, Enter → a bot match; the menu then offers a replay", async (page, note) => {
+    await fresh(page);
+    await page.goto(`${BASE}/`);
+    await page.getByRole("button", { name: /New here\? Start the training/ }).click();
+    await page.waitForURL(/tutorial=1/);
+    await page.locator(".versus").waitFor({ state: "detached", timeout: LOAD }).catch(() => {});
+    await page.waitForFunction(() => window.__bl?.m?.time > 0.3, null, { timeout: LOAD });
+    await clickToPlay(page);
+    await expectText(page.locator(".tut"), /Training\s*1 \/ 12\s*Look around/);
+    const done = await bl(page, async () => {
+      const g = window.__bl, me = g.me, c = g.controls, m = g.m, spawn = { ...me.pos }, ids = [];
+      const inp = { mx: 0, mz: 0, jump: false, crouch: false, fire: false, ads: 0, reload: false, ability: null };
+      c.sample = () => ({ walk: false, use: false, drop: false, slot: c.slot, ...inp, yaw: c.yaw, pitch: c.pitch });
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const gameWait = async (sec) => { const t0 = m.time; while (m.time < t0 + sec) await wait(50); }; // the suite's software GL runs the game clock slow
+      const reset = () => Object.assign(inp, { mx: 0, mz: 0, jump: false, crouch: false, fire: false, ads: 0, reload: false, ability: null });
+      const stepId = () => document.querySelector(".tut b")?.textContent ?? "";
+      const until = async (title, act, ms = 30000) => { const t0 = performance.now(); while (performance.now() - t0 < ms) { act(); await wait(50); if (!stepId().includes(title) && !stepId().startsWith("✓")) break; } reset(); ids.push(stepId()); };
+      const still = () => m.players.filter((d) => d.dummy && d.alive && Math.hypot(d.vel.x, d.vel.z) < 0.1).sort((a, b) => Math.hypot(a.pos.x - me.pos.x, a.pos.z - me.pos.z) - Math.hypot(b.pos.x - me.pos.x, b.pos.z - me.pos.z))[0];
+      const aim = (head) => { const d = still(); if (!d) return false; const dx = d.pos.x - me.pos.x, dz = d.pos.z - me.pos.z; c.yaw = Math.atan2(-dx, -dz); c.pitch = Math.atan2(d.pos.y + (head ? 1.66 : 1.15) - (me.pos.y + 1.62), Math.hypot(dx, dz)); return true; };
+      let n = 0;
+      await until("Look around", () => { c.yaw += Math.sin(n++ / 4) * 0.2; });
+      await until("Move", () => { inp.mz = 1; });
+      await until("Jump", () => { inp.jump = n++ % 10 === 0; });
+      await until("Crouch", () => { inp.crouch = true; });
+      await until("Buy a gun", () => { if (!me.primary) g.buy("lancer"); c.slot = "primary"; });
+      me.pos = { ...spawn }; me.vel = { x: 0, y: 0, z: 0 };
+      const tap = (head, ads = 0) => () => { inp.ads = ads; inp.fire = aim(head) && n++ % 8 === 0; };
+      await until("Shoot the targets", tap(false), 60000);
+      await until("Go for the head", tap(true), 60000);
+      await until("Aim down sights", tap(false, 1), 60000);
+      await until("Reload", () => { inp.reload = true; });
+      await gameWait(2.8);
+      let k = 0;
+      await until("Switch weapons", () => { c.slot = k++ < 6 ? "sidearm" : "primary"; });
+      await gameWait(0.4);
+      await until("Use an ability", () => { inp.ability = n++ % 20 === 0 ? "C" : null; });
+      await gameWait(1.5);
+      await until("Your ultimate", () => { inp.ability = n++ % 20 === 0 ? "X" : null; });
+      await gameWait(1.2);
+      return { ids, end: stepId(), trained: JSON.parse(localStorage.getItem("breachline:v1:profile") ?? "{}").trained };
+    });
+    note(`steps: ${done.ids.join(" → ")}`);
+    assert.equal(done.end, "Training complete", `stuck: ${done.end}`);
+    assert.equal(done.trained, true, "finishing saves it");
+    await page.keyboard.press("Enter");
+    await page.waitForURL(/\/select/, { timeout: 15_000 });
+    await page.goto(`${BASE}/`);
+    await expectText(page.locator(".home-train b"), /^Training$/);
+  });
+
+  // Bullet holes by what's hit: a brick wall (stone), a crate (wood), a shed (metal) on Kiln; a wall-bang holes the
+  // crate going in; nothing is marked under the floor.
+  await scenario("impacts: holes by surface (brick, crate, steel), entry holes through cover, none under the floor", async (page, note) => {
+    await match(page, { mode: "practice" });
+    await clickToPlay(page);
+    const got = {};
+    for (const kind of ["wall", "low", "high"]) {
+      const r = await bl(page, async (kind) => {
+        const g = window.__bl, m = g.m, p = g.me, c = g.controls, fx = g.renderer.fx;
+        const solid = m.map.boxes.filter((x) => x.kind !== "ability");
+        const free = (x, z) => x > 1 && z > 1 && x < m.map.size.x - 1 && z < m.map.size.z - 1 && !solid.some((s) => x > s.min[0] - 0.5 && x < s.max[0] + 0.5 && z > s.min[2] - 0.5 && z < s.max[2] + 0.5);
+        for (const bx of m.map.boxes.filter((x) => x.kind === kind)) for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const cx = (bx.min[0] + bx.max[0]) / 2, cz = (bx.min[2] + bx.max[2]) / 2;
+          const fx0 = nx ? (nx > 0 ? bx.max[0] : bx.min[0]) : cx, fz0 = nz ? (nz > 0 ? bx.max[2] : bx.min[2]) : cz;
+          if (!free(fx0 + nx * 2.5, fz0 + nz * 2.5) || !free(fx0 + nx * 1.2, fz0 + nz * 1.2)) continue;
+          p.pos = { x: fx0 + nx * 2.5, y: 0, z: fz0 + nz * 2.5 }; p.vel = { x: 0, y: 0, z: 0 };
+          p.primary = "lancer"; p.slot = "primary"; p.ammo.lancer = { mag: 25, reserve: 75 }; c.slot = "primary";
+          c.yaw = Math.atan2(nx, nz); c.pitch = Math.atan2(Math.min(1, bx.max[1] - 0.25) - 1.62, 2.5);
+          const before = fx.markN, cell = fx.marks.geometry.getAttribute("cell");
+          let n = 0;
+          c.sample = () => ({ mx: 0, mz: 0, yaw: c.yaw, pitch: c.pitch, jump: false, crouch: false, walk: false, fire: n++ % 6 === 0 && n < 40, ads: 0, slot: "primary", reload: false, ability: null, use: false, drop: false });
+          const t0 = m.time; // game time: the suite's software GL runs the clock slower than the wall's
+          while (m.time < t0 + 1.5) await new Promise((r) => setTimeout(r, 50));
+          const cells = [], under = [], M = new (g.renderer.camera.matrix.constructor)();
+          for (let i = before; i < fx.markN; i++) { const j = i % fx.marks.instanceMatrix.count; cells.push(cell.getX(j)); fx.marks.getMatrixAt(j, M); under.push(M.elements[13]); }
+          return { cells, minY: Math.min(...under), shots: p.shots, at: [p.pos.x, p.pos.z], n: [nx, nz], phase: m.phase };
+        }
+        return null;
+      }, kind);
+      assert.ok(r, `no ${kind} box with room in front of it`);
+      got[kind] = r;
+    }
+    note(`holes: ${Object.entries(got).map(([k, r]) => `${k} [${[...new Set(r.cells)]}] lowest y ${r.minY.toFixed(2)} (${r.shots} shots from ${r.at.map((v) => v.toFixed(1))})`).join(" · ")}`);
+    assert.ok(got.wall.cells.includes(0), "brick shows stone holes");
+    assert.ok(got.low.cells.includes(1), "a crate shows wood holes (the entry, a rifle goes through it)");
+    assert.ok(got.high.cells.includes(2), "a shed shows metal holes");
+    for (const r of Object.values(got)) assert.ok(r.minY > -0.05, `a hole under the floor (y ${r.minY})`);
+  });
+
+  // No text over other text, cut off, or truncated, on every menu and the HUD's main states, at 1280×720 and 1024×640
+  // (ui-audit.mjs: overlaps are confirmed by pixels, so text hidden under a panel doesn't count).
+  await scenario("UI text: nothing overlaps, is cut off or truncated (menus, HUD, armory, summary) at 1280×720 and 1024×640", async (page, note) => {
+    const { auditText, freeze, unfreeze, visibleOverlaps } = await import("./ui-audit.mjs");
+    const bad = [];
+    const check = async (label) => {
+      await page.waitForTimeout(1200); // entrance animations
+      await page.evaluate(freeze);
+      const r = await page.evaluate(auditText, null), overlaps = await visibleOverlaps(page, r.pairs);
+      await page.evaluate(unfreeze);
+      for (const x of [...overlaps.map((o) => `overlap ${o}`), ...r.clipped.map((c) => `cut ${c}`), ...r.ellipsis.map((e) => `truncated ${e}`)]) bad.push(`${label}: ${x}`);
+    };
+    for (const [width, height] of [[1280, 720], [1024, 640]]) {
+      await page.setViewportSize({ width, height });
+      const at = `${width}×${height}`;
+      await fresh(page, { profile: { name: "Maximilian_Long", trained: true } });
+      await page.evaluate(() => {
+        localStorage.setItem("breachline:v1:mastery", JSON.stringify({ kestrel: 52000, lumen: 160000, mend: 21000 }));
+        localStorage.setItem("breachline:v1:stats", JSON.stringify({ matches: 128, wins: 70, losses: 50, draws: 8, kills: 2412, deaths: 1890, headshots: 601, shots: 30000, hits: 9100, xp: 45230, winDay: "" }));
+        localStorage.setItem("breachline:v1:history", JSON.stringify(Array.from({ length: 12 }, (_, i) => ({ at: i, result: ["win", "loss", "draw"][i % 3], score: [5, i % 6], hero: "kestrel", map: "driftyard", difficulty: "hard", kills: 23, deaths: 17, assists: 9, headshots: 4, seconds: 900 }))));
+      });
+      await page.goto(`${BASE}/`); await check(`home ${at}`);
+      await page.getByRole("button", { name: "Career" }).click(); await check(`career ${at}`);
+      await page.getByRole("button", { name: "Settings" }).first().click(); await check(`settings ${at}`);
+      await page.goto(`${BASE}/how-to-play`); await check(`how to play ${at}`);
+      await page.goto(`${BASE}/select`); await check(`hero select ${at}`);
+      await page.goto(`${BASE}/online`); await check(`online ${at}`);
+    }
+    // the match: buy phase, the Armory, the summary (1024×640: the tightest)
+    await match(page);
+    await clickToPlay(page);
+    await freezeBots(page);
+    await check("buy phase 1024×640");
+    await bl(page, () => window.__bl.toggleBuy(true)); await check("armory 1024×640");
+    await bl(page, () => window.__bl.toggleBuy(false));
+    await toCombat(page);
+    await bl(page, () => { const m = window.__bl.m; m.score = [4, 2]; m.players.filter((p) => p.team === 1).forEach((p) => { p.alive = false; p.hp = 0; }); });
+    await until(page, () => window.__bl.m.phase === "end");
+    await skipEnd(page);
+    await page.locator(".pn-ms").waitFor({ timeout: 120_000 });
+    await check("match summary 1024×640");
+    for (const b of bad) note(b);
+    assert.equal(bad.length, 0, `${bad.length} text problems (listed above)`);
+  });
 
   await scenario("performance: no shader compiles after warm(), no geometry/texture growth", async (page, note) => {
     await match(page, { difficulty: "hard" });

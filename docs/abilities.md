@@ -193,8 +193,8 @@ FEEL
   she lifts off 0.3 m with an arm out. The aim line shows on everyone's screen for 0.6 s (the dodge window), then a
   thick beam passes through walls with a bright glow. **Counter:** watch the line and sidestep within 0.6 s.
 
-Bot: Moth when an enemy is known within 20 m but not visible. Sunstroke at a known enemy behind thin cover, or into
-the defuse spot. Lantern at the site it is heading to (attack), or toward the expected entrance at round start
+Bot: Moth when an enemy is known within 20 m but not visible. Sunstroke at a known enemy behind thin cover, at one in
+sight 6-15 m away before the duel, or into the defuse spot. Lantern at the site it is heading to (attack), or toward the expected entrance at round start
 (defence). Solar Lance at the last-known enemy positions, one beam each.
 
 ---

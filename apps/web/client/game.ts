@@ -6,7 +6,8 @@ import {
 import { CALLS, MODES, ORB_TIME, TAG_SLOW, freeMode, practiceHero, requestGun, resetPractice, type Mode, type ReportLine, type Vec } from "@breachline/game";
 import { CommWheel, MapPing } from "./comms";
 import { nowS, type OnlineLink } from "./online";
-import { callsign, recordMatch, type Settings } from "@/lib/storage";
+import { callsign, load, recordMatch, save, type Settings } from "@/lib/storage";
+import { Tutorial, senseOf, type TutorialView } from "./tutorial";
 import type { Assets } from "./assets";
 import { Announcer, Sound } from "./audio";
 import { Controls } from "./input";
@@ -52,7 +53,9 @@ export interface HudState {
   /** You and every teammate are down with the Charge planted: the camera circles it (mouse turns, wheel zooms). */
   chargeCam: boolean;
   over: null | { result: "win" | "loss" | "draw"; us: number; them: number; kills: number; deaths: number; assists: number; headshots: number; accuracy: number; seconds: number;
-    mvp: Mvp | null; highlights: { firstBloods: number; multiKills: number; clutches: number }; history: RoundResult[] };
+    mvp: Mvp | null; highlights: { firstBloods: number; multiKills: number; clutches: number }; history: RoundResult[];
+    /** XP this match earned, and the account's XP before and after (lib/progress.ts) */
+    xp?: ReturnType<typeof recordMatch> };
   /** Every finished round, oldest first. atk = your side in that round. */
   history: RoundResult[];
   bought: Record<string, number>; // item → price paid this buy phase
@@ -90,6 +93,8 @@ export interface HudState {
   flair: { kill: { id: number; n: number; head: boolean; ace: boolean } | null; gain: { id: number; amount: number } | null; ult: number | null; clutch: number | null };
   /** What's acting on the body you look through (status.ts): pills over your health. */
   status: Status[];
+  /** The guided training's current step (practice with &tutorial=1), or null. */
+  tutorial: TutorialView | null;
   /** Online: your round trip to the match server (ms), and whether the connection dropped. */
   /** online: the round trip, a lost connection, and whether this tab hosts the match */
   net?: { ping: number; lost: boolean; host: boolean };
@@ -112,6 +117,8 @@ export interface GameOptions {
   mode?: Mode;
   /** Online: the match connection (online.ts). The host's tab runs the match; this client predicts you and draws the rest. */
   online?: OnlineLink;
+  /** Practice only: the guided training (tutorial.ts) walks you through the basics. */
+  tutorial?: boolean;
 }
 
 function pickHeroes(first: string, rnd: () => number, allies: string[] = [], enemies: string[] = []): [string[], string[]] {
@@ -154,6 +161,8 @@ export class LocalGame {
   private botInputs: Record<string, InputCommand> = {};
   private eyeH = 0; // eased eye height above the view target's feet
   private eyeFor = "";
+  /** landing dip: a spring on the eye (m, m/s), kicked down on touchdown by the fall speed; `fall` the fastest fall since leaving the ground */
+  private land = { y: 0, v: 0, air: false, fall: 0 };
   private perfOn = false;
   private perfAt = 0;
   private frames = 0;
@@ -184,6 +193,7 @@ export class LocalGame {
       ],
     });
     this.bots = new BotController(opts.difficulty, seed);
+    if (opts.tutorial && !opts.online && this.m.mode === "practice") this.tutorial = new Tutorial(this.me.hero);
     this.sound = new Sound(opts.settings.volume, opts.settings.voice);
     this.renderer = new Renderer(canvas, this.m.map, assets, this.local, opts.settings);
     this.controls = new Controls(canvas, opts.settings, {
@@ -317,6 +327,7 @@ export class LocalGame {
       }
     }
     this.alpha = this.opts.online ? Math.min(1, this.acc / NET.tick) : this.paused || m.over ? 1 : Math.min(1, this.acc / DT);
+    if (this.tutorial && !this.paused) this.coach(dt);
     if (!this.paused && !m.over && m.phase === "planted" && t > this.beepAt) { this.sound.beep(m.phaseT); this.beepAt = t + Math.max(150, m.phaseT * 33); }
 
     const target = this.viewTarget();
@@ -326,8 +337,13 @@ export class LocalGame {
     const eyeH = target.crouching || target.acting ? MOVE.crouchEye : MOVE.eye; // eyeOf() minus its per-frame object; kneeling (plant, defuse) dips too
     if (target.id !== this.eyeFor) { this.eyeFor = target.id; this.eyeH = eyeH; }
     this.eyeH += (eyeH - this.eyeH) * Math.min(1, dt * 20);
+    // Landing: the view dips with the impact and springs back (~0.2 s); a jump's landing ≈ 5 cm, a hop next to nothing
+    const ld = this.land;
+    if (own && !target.onGround) { ld.air = true; ld.fall = Math.min(ld.fall, target.vel.y); }
+    else if (ld.air) { ld.air = false; ld.v -= Math.min(Math.max(0, -ld.fall - 2) * 0.28, 2); ld.fall = 0; }
+    for (let s = dt; s > 1e-4; s -= 1 / 120) { const h = Math.min(s, 1 / 120); ld.v += (-220 * ld.y - 22 * ld.v) * h; ld.y += ld.v * h; } // k 220, ζ ≈ 0.75
     const view = this.view; // reused every frame, like the poses: no per-frame garbage
-    view.eye.x = at.x; view.eye.y = at.y + this.eyeH; view.eye.z = at.z;
+    view.eye.x = at.x; view.eye.y = at.y + this.eyeH + ld.y; view.eye.z = at.z;
     view.yaw = own ? this.controls.yaw : at.yaw; view.pitch = own ? this.controls.pitch : target.pitch;
     view.target = target.id; view.scoped = aim.scoped; view.zoom = aim.zoom;
     const orbiting = this.chargeCam();
@@ -483,6 +499,19 @@ export class LocalGame {
     view.target = ""; view.scoped = false; view.zoom = 1; // every body shown (yours too), no viewmodel
   }
 
+  /** The guided training: what you did this frame goes in; the HUD redraws when a step moves on. */
+  private tutorial: Tutorial | null = null;
+  private casts: AbilityKey[] = []; // your abilities released since the last frame (handle)
+  private refused: AbilityKey[] = []; // and those turned down for want of a target
+  private coach(dt: number) {
+    const t = this.tutorial!, was = t.done;
+    t.hero = this.me.hero; // the range's agent swap
+    const changed = t.update(senseOf(this.m, this.me, this.controls.yaw, this.controls.pitch, this.casts, this.refused), dt, this.m.time);
+    this.casts = []; this.refused = [];
+    if (t.done && !was) { save("profile", { ...load("profile"), trained: true }); this.sound.ultReady(); }
+    if (changed) this.pushHud();
+  }
+
   private ear = { x: 0, y: 0, z: 0 };
   private fired = new Set<string>();
   private handle(events: GameEvent[]) {
@@ -498,6 +527,8 @@ export class LocalGame {
     let hits = 0, head = false, killed = false; // a shotgun blast is up to 11 pellet hits in one step: one hit tone, a headshot if any pellet was
     for (const e of events) {
       if (e.t === "phase") this.controls.aiming = null; // a placement aimed in the buy phase doesn't carry into combat
+      if (e.t === "cast" && e.id === this.local && e.stage === "release") this.casts.push(e.key);
+      if (e.t === "refused" && e.id === this.local && e.why === "noTarget") this.refused.push(e.key);
       if (e.t === "hit" && e.by && e.by !== e.id && e.id === this.viewTarget().id) { // damage direction arc
         const from = m.players.find((p) => p.id === e.by)?.pos;
         if (from) this.hurt.set(e.by, { from: { ...from }, until: performance.now() + 1200 });
@@ -674,7 +705,7 @@ export class LocalGame {
       const score = p.kills * 150 + p.damage + 100 * (this.objectives.get(p.id) ?? 0);
       if (score > best) { best = score; this.over.mvp = this.mvpOf(p, p.damage, p.kills); }
     }
-    recordMatch({ // online too: there's no server, this browser's history is the record
+    this.over.xp = recordMatch({ // online too: there's no server, this browser's history is the record
       at: Date.now(), result, score: [this.over.us, this.over.them], hero: me.hero, map: m.map.id, difficulty: this.opts.difficulty,
       kills: me.kills, deaths: me.deaths, assists: me.assists, headshots: me.headshots, seconds: this.over.seconds,
     }, me.shots, me.hits);
@@ -721,6 +752,7 @@ export class LocalGame {
       aiming: this.controls.aiming ? { name: hero.abilities[this.controls.aiming].name, key: keyLabel(keys[`ability${this.controls.aiming}`]), turn: hero.abilities[this.controls.aiming].kind === "wall" } : null,
       keys: { use: keyLabel(keys.use), reload: keyLabel(keys.reload), primary: keyLabel(keys.primary), sidearm: keyLabel(keys.sidearm), knife: keyLabel(keys.knife), dropCharge: keyLabel(keys.dropCharge ?? "Digit4"), reset: keyLabel(keys.reset), ult: keyLabel(keys.abilityX) },
       buyOpen: this.buyOpen, boardOpen: this.boardOpen || m.over, paused: this.paused, locked: this.controls.locked, flair: this.flairOf(m, me), status: statusOf(v, now),
+      tutorial: this.tutorial?.view((a) => keyLabel(keys[a])) ?? null,
       net: this.opts.online ? { ping: this.ping, lost: this.lost, host: this.opts.online.host } : undefined,
       board: m.players.map((p) => {
         const ally = p.team === me.team;

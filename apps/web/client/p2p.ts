@@ -2,16 +2,21 @@
 // the match (host.worker.ts). Guests connect to the host over WebRTC data channels. Trystero finds the peers through
 // public Nostr relays: they only pass the connection offers (encrypted); game data goes browser to browser.
 // The session outlives page changes (lobby → match) as a module singleton; a reload leaves the party.
-import { PROTOCOL, PartyCore, type PartyView } from "@breachline/game";
+import { MAPS, PROTOCOL, PartyCore, type MapId, type PartyView } from "@breachline/game";
 import type { HostIn, HostOut } from "./host.worker";
 
 /** A message pipe to the match: what OnlineLink reads and writes (JSON strings). */
 export interface Pipe { send(s: string): void; onmessage: ((s: string) => void) | null; onclose: ((why: string) => void) | null; host?: boolean; }
 
-/** Lobby traffic. Guest → host: hello, hero, team, ready, connect (my match view is up). Host → guest: lobby, start, error, over. */
+/**
+ * Lobby traffic. Guest → host: hello, team, ready (lobby); hero, lock (hero select); connect (my match view is up).
+ * Host → guest: lobby (members, the phase, and the ms left in hero select), start, error, over.
+ */
 type Ctl =
-  | { t: "hello"; name: string } | { t: "hero"; hero: string } | { t: "team"; team: 0 | 1 } | { t: "ready"; ready: boolean } | { t: "connect" }
-  | { t: "lobby"; members: PartyView } | { t: "start"; mid: string } | { t: "error"; reason: string } | { t: "over" };
+  | { t: "hello"; name: string } | { t: "hero"; hero: string } | { t: "lock" } | { t: "team"; team: 0 | 1 } | { t: "ready"; ready: boolean } | { t: "connect" }
+  | { t: "lobby"; members: PartyView; phase: Phase; ms: number } | { t: "start"; mid: string; map: MapId } | { t: "error"; reason: string } | { t: "over" };
+/** lobby: teams and ready · select: hero select on the clock · match: playing */
+export type Phase = "lobby" | "select" | "match";
 
 type Room = ReturnType<(typeof import("trystero"))["joinRoom"]>;
 type Action = { send(data: unknown, opts?: { target?: string | string[] }): Promise<unknown>; onMessage: ((data: unknown, meta: { peerId: string }) => void) | null };
@@ -19,13 +24,21 @@ type Action = { send(data: unknown, opts?: { target?: string | string[] }): Prom
 const APP = `breachline-p${PROTOCOL}`; // pages on another protocol never meet
 const CODE = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I
 const JOIN_MS = 20_000;
+/** Hero select: 40 s on the clock (ends early when everyone has locked), then a moment to see the team before loading. */
+export const SELECT_MS = 40_000;
+const REVEAL_MS = 2_000;
 
 export class Party {
   static current: Party | null = null;
   members: PartyView = [];
   error: string | null = null;
-  /** the match id once the host has started */
+  /** the match id once the host has started, and its map (the loading screen shows it) */
   match: string | null = null;
+  map: MapId = "kiln";
+  phase: Phase = "lobby";
+  /** hero select's end on this page's clock (performance.now() ms) */
+  selectEnds = 0;
+  private selectTimer: ReturnType<typeof setInterval> | 0 = 0;
   /** bumps on every change (React reads it with useSyncExternalStore) */
   version = 0;
   private hostId: string | null = null;
@@ -84,29 +97,47 @@ export class Party {
   subscribe(fn: () => void) { this.subs.add(fn); return () => { this.subs.delete(fn); }; }
   private emit() { this.version++; for (const f of [...this.subs]) f(); }
 
-  /** Your own lobby change: hero, team or ready. */
-  change(o: Extract<Ctl, { t: "hero" | "team" | "ready" }>) {
-    if (this.core) { this.core.apply(this.me, o); this.broadcast(); }
+  /** Your own change: team or ready in the lobby; hero or lock in hero select. */
+  change(o: Extract<Ctl, { t: "hero" | "lock" | "team" | "ready" }>) {
+    if (this.core) { this.core.apply(this.me, o, this.phase === "select"); this.broadcast(); }
     else if (this.hostId) void this.ctl.send(o, { target: this.hostId });
   }
 
-  /** Host: seat everyone and start the match in a worker thread. Returns why not, or null. */
+  /** Host: everyone's ready, so hero select begins (the match starts when it ends). Returns why not, or null. */
   start(): string | null {
     const core = this.core;
-    if (!core || this.match) return null;
+    if (!core || this.phase !== "lobby") return null;
     const why = core.cantStart(this.me);
     if (why) return why;
+    core.beginSelect();
+    this.phase = "select";
+    this.selectEnds = performance.now() + SELECT_MS;
+    let revealAt = 0;
+    this.selectTimer = setInterval(() => { // time up, or everyone locked: a moment to see the team, then the match
+      const now = performance.now();
+      if (!revealAt && (now >= this.selectEnds || core.allLocked)) { core.lockAll(); revealAt = now + REVEAL_MS; this.selectEnds = Math.min(this.selectEnds, now); this.broadcast(); }
+      if (revealAt && now >= revealAt) { clearInterval(this.selectTimer); this.selectTimer = 0; this.launch(); }
+    }, 200);
+    this.broadcast();
+    return null;
+  }
+
+  /** Host: hero select is over; seat everyone and start the match in a worker thread. */
+  private launch() {
+    const core = this.core;
+    if (!core) return;
     const seats = core.seat(), mid = crypto.randomUUID(), seed = crypto.getRandomValues(new Uint32Array(1))[0]!;
+    const maps = Object.keys(MAPS) as MapId[], map = maps[seed % maps.length]!;
     const w = new Worker(new URL("./host.worker.ts", import.meta.url), { type: "module" });
     w.onmessage = (e: MessageEvent<HostOut>) => this.fromHost(e.data);
     w.onerror = (e) => console.error("match worker", e.message);
-    w.postMessage({ t: "init", mid, seats, seed } satisfies HostIn);
+    w.postMessage({ t: "init", mid, seats, seed, map } satisfies HostIn);
     this.worker = w;
-    this.match = mid;
+    this.match = mid; this.map = map;
+    this.phase = "match";
     const guests = seats.map((s) => s.pid).filter((pid) => pid !== this.me);
-    if (guests.length) void this.ctl.send({ t: "start", mid } satisfies Ctl, { target: guests });
+    if (guests.length) void this.ctl.send({ t: "start", mid, map } satisfies Ctl, { target: guests });
     this.broadcast();
-    return null;
   }
 
   /** The match connection for this tab's game: to the worker for the host, over WebRTC to the host for a guest. */
@@ -125,6 +156,7 @@ export class Party {
   }
 
   leave() {
+    if (this.selectTimer) clearInterval(this.selectTimer);
     this.worker?.terminate();
     this.worker = null;
     try { this.room.leave(); } catch { /* already gone */ }
@@ -137,14 +169,15 @@ export class Party {
   private broadcast() {
     if (!this.core) return;
     this.members = this.core.view();
-    void this.ctl.send({ t: "lobby", members: this.members } satisfies Ctl);
+    const ms = this.phase === "select" ? Math.max(0, Math.round(this.selectEnds - performance.now())) : 0;
+    void this.ctl.send({ t: "lobby", members: this.members, phase: this.phase, ms } satisfies Ctl);
     this.emit();
   }
 
   private fromHost(o: HostOut) {
     if (o.t === "over") {
       this.worker?.terminate(); this.worker = null;
-      this.match = null; // back to the lobby: ready up for another
+      this.match = null; this.phase = "lobby"; // back to the lobby: ready up for another
       const here = this.room.getPeers(); // whoever left during the match leaves the lobby now
       for (const m of [...(this.core?.members ?? [])]) if (m.pid !== this.me && !(m.pid in here)) this.core!.leave(m.pid);
       this.broadcast();
@@ -165,21 +198,23 @@ export class Party {
     const core = this.core;
     if (core) { // host: a guest's request
       if (o.t === "hello") {
-        const why = this.match ? "That party's match has already started." : core.join(from, typeof o.name === "string" ? o.name : "", Date.now());
+        const why = this.phase !== "lobby" ? "That party is already picking heroes or playing. Join when they're back in the lobby." : core.join(from, typeof o.name === "string" ? o.name : "", Date.now());
         if (why) void this.ctl.send({ t: "error", reason: why } satisfies Ctl, { target: from });
         else this.broadcast();
       } else if (o.t === "connect") {
         if (this.worker && core.members.some((m) => m.pid === from)) this.worker.postMessage({ t: "connect", pid: from } satisfies HostIn);
-      } else { core.apply(from, o); this.broadcast(); }
+      } else { core.apply(from, o, this.phase === "select"); this.broadcast(); }
       return;
     }
     // guest: only the host speaks (the first peer to send a lobby is it; the code is the host's)
     if (o.t === "lobby" && Array.isArray(o.members) && (!this.hostId || this.hostId === from) && o.members[0]?.pid === from) {
       this.hostId = from; this.members = o.members; this.error = null;
+      this.phase = o.phase === "select" || o.phase === "match" ? o.phase : "lobby";
+      if (this.phase === "select") this.selectEnds = performance.now() + (Number(o.ms) || 0); // their clock, our time base
     } else if (from !== this.hostId && o.t !== "error") return;
-    else if (o.t === "start" && typeof o.mid === "string") this.match = o.mid;
+    else if (o.t === "start" && typeof o.mid === "string") { this.match = o.mid; this.map = Object.hasOwn(MAPS, o.map) ? o.map : "kiln"; this.phase = "match"; }
     else if (o.t === "error" && typeof o.reason === "string") this.error = o.reason;
-    else if (o.t === "over") { this.match = null; this.pipe?.onclose?.("Match over"); }
+    else if (o.t === "over") { this.match = null; this.phase = "lobby"; this.pipe?.onclose?.("Match over"); }
     this.emit();
   }
 

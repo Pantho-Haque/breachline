@@ -59,9 +59,10 @@
 .htp-ab { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: baseline; font-size: 0.9rem; }
 .htp-ab kbd { text-align: center; }
 
-/* the row is centred: keep it clear of the minimap (12 px + 268 px wide, Minimap.tsx) on both sides, and let a long
-   line (the carrier's) end in an ellipsis instead of growing under it */
+/* the row is centred: keep it clear of the minimap (12 px + 268 px wide, Minimap.tsx) on both sides; a long line
+   (round 1's goal, the carrier's) wraps onto a second, balanced line: cut with an ellipsis it lost the instruction's
+   end ("… hold F to plant") on 1024 px screens */
 .obj-row { max-width: calc(100vw - 2 * (280px + 12px)); }
 .obj-side { flex: none; }
-.obj-line { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.obj-line { display: block; min-width: 0; white-space: normal; text-wrap: balance; line-height: 1.35; }
 .obj-line b { margin-left: 10px; }

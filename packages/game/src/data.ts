@@ -46,6 +46,7 @@ export const MOVE = {
   radius: 0.35,
   eye: 1.62,
   crouchEye: 1.05,
+  accurate: 0.275, // share of run speed you can move at and still shoot as if standing (match.ts fire)
 } as const;
 
 export interface Weapon {

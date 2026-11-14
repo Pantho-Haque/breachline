@@ -3,8 +3,9 @@
 // (hidden), so Renderer.warm() compiles it with the rest: no shader is ever built mid-round.
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { HEROES, LANCE, TURRET, flightAt, type AbilityKind, type Box, type Effect, type GameMap, type Player, type Vec } from "@breachline/game";
+import { HEROES, LANCE, TURRET, flightAt, rayBox, type AbilityKind, type Box, type Effect, type GameMap, type Player, type Vec } from "@breachline/game";
 import { FLIGHT_PROP, animateProp, propMesh, propWarmGroup, type PropLook } from "./props";
+import { SUPPRESSED } from "./guns";
 import type { Settings } from "@/lib/storage";
 
 type Preset = Settings["preset"];
@@ -198,6 +199,58 @@ function radialTexture(stops: [number, string][], size = 64) {
 }
 
 /** Which surface a bullet stopped on, and its outward normal; null in the air or on an ability wall. */
+/** What a surface is made of, the bullet-hole atlas's column: stone (brick, concrete, plaster, salt), wood, metal. */
+export type Material = 0 | 1 | 2;
+const STONE = 0, WOOD = 1, METAL = 2;
+/** Per map (world.ts themes): what its floor, walls, low cover and high cover are made of. */
+export const SURFACES: Record<string, Record<"floor" | "wall" | "low" | "high", Material>> = {
+  kiln: { floor: STONE, wall: STONE, low: WOOD, high: METAL }, // concrete, brick, crates, corrugated sheds
+  driftyard: { floor: STONE, wall: METAL, low: WOOD, high: METAL }, // asphalt, shipping containers, crates
+  saltworks: { floor: STONE, wall: STONE, low: STONE, high: METAL }, // salt crust, plaster, salt blocks, brine tanks
+};
+
+/**
+ * Bullet holes, one 128 px cell per material: stone a dark pit in a pale chipped crater with hairline cracks; wood a
+ * pit with pale splinters torn outward; metal a small punched hole ringed with bright bare steel and a scorched halo.
+ */
+function holeAtlas() {
+  const c = document.createElement("canvas");
+  c.width = 384; c.height = 128;
+  const x = c.getContext("2d")!;
+  let seed = 7;
+  const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const disc = (cx: number, rad: number, stops: [number, string][]) => {
+    const g = x.createRadialGradient(cx, 64, 0, cx, 64, rad);
+    for (const [at, col] of stops) g.addColorStop(at, col);
+    x.fillStyle = g; x.beginPath(); x.arc(cx, 64, rad, 0, Math.PI * 2); x.fill();
+  };
+  const rays = (cx: number, n: number, r0: number, r1: number, w: number, col: string) => {
+    x.strokeStyle = col; x.lineCap = "round";
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + r() * 0.6, l = r0 + r() * (r1 - r0);
+      x.lineWidth = w * (0.5 + r());
+      x.beginPath(); x.moveTo(cx + Math.cos(a) * 8, 64 + Math.sin(a) * 8); x.lineTo(cx + Math.cos(a) * l, 64 + Math.sin(a) * l); x.stroke();
+    }
+  };
+  // stone
+  x.fillStyle = "rgba(190,182,170,0.55)"; x.beginPath(); // the chipped crater: a jagged ring
+  for (let i = 0; i <= 14; i++) { const a = (i / 14) * Math.PI * 2, l = 26 + r() * 14; x.lineTo(64 + Math.cos(a) * l, 64 + Math.sin(a) * l); }
+  x.fill();
+  rays(64, 6, 34, 58, 1.6, "rgba(30,26,22,0.6)");
+  disc(64, 24, [[0, "rgba(4,3,2,1)"], [0.6, "rgba(14,12,10,0.92)"], [1, "rgba(40,34,28,0)"]]);
+  // wood
+  disc(192, 46, [[0, "rgba(40,26,14,0.5)"], [1, "rgba(40,26,14,0)"]]);
+  rays(192, 11, 26, 58, 4, "rgba(236,200,146,0.95)");
+  disc(192, 21, [[0, "rgba(4,2,1,1)"], [0.7, "rgba(16,10,5,0.92)"], [1, "rgba(30,18,8,0)"]]);
+  // metal
+  disc(320, 52, [[0, "rgba(20,18,16,0.55)"], [0.5, "rgba(30,26,22,0.25)"], [1, "rgba(30,26,22,0)"]]);
+  disc(320, 28, [[0, "rgba(245,247,250,1)"], [0.7, "rgba(200,204,210,0.9)"], [1, "rgba(140,144,150,0)"]]);
+  disc(320, 14, [[0, "rgba(2,2,2,1)"], [0.8, "rgba(8,8,8,0.97)"], [1, "rgba(30,30,30,0)"]]);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 function surfaceAt(map: GameMap, p: Vec, n: THREE.Vector3): "floor" | "wall" | "low" | "high" | null {
   if (p.y < 0.03) { n.set(0, 1, 0); return "floor"; }
   const E = 0.06;
@@ -314,6 +367,7 @@ export class Fx {
   private tracers: Tracers;
   private marks: THREE.InstancedMesh;
   private markN = 0;
+  private surfaces: Record<"floor" | "wall" | "low" | "high", Material>;
   private flashedAt: Record<string, number> = {};
   readonly effects = new Map<number, THREE.Group>(); // effect id → holder
   private frameN = 0;
@@ -349,10 +403,16 @@ export class Fx {
     this.glow = new Particles(cap.glow, THREE.AdditiveBlending, this.scale);
     this.dust = new Particles(cap.dust, THREE.NormalBlending, this.scale);
     this.tracers = new Tracers(cap.tracers);
-    const hole = radialTexture([[0, "rgba(8,6,5,0.95)"], [0.3, "rgba(14,11,9,0.85)"], [0.5, "rgba(30,24,20,0.35)"], [1, "rgba(30,24,20,0)"]]);
-    this.marks = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
-      map: hole, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
-    }), cap.marks);
+    // bullet holes: one draw call for every material, each instance picking its atlas column (`cell`)
+    const holeGeo = new THREE.PlaneGeometry(1, 1);
+    holeGeo.setAttribute("cell", new THREE.InstancedBufferAttribute(new Float32Array(cap.marks), 1));
+    const holeMat = new THREE.MeshBasicMaterial({ map: holeAtlas(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    holeMat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float cell;")
+        .replace("#include <uv_vertex>", "#include <uv_vertex>\nvMapUv.x = (vMapUv.x + cell) / 3.0;");
+    };
+    this.marks = new THREE.InstancedMesh(holeGeo, holeMat, cap.marks);
+    this.surfaces = SURFACES[map.id] ?? SURFACES.kiln!;
     this.marks.count = 0;
     this.marks.frustumCulled = false;
     this.marks.visible = false;
@@ -429,14 +489,17 @@ export class Fx {
     this.tracers.add(from, to, own ? 0.7 : 1, talon);
     if (this.flashedAt[shooter] !== now) {
       this.flashedAt[shooter] = now;
-      this.glow.emit(from.x, from.y, from.z, 0, 0, 0, 0.05, own ? 0.22 : 0.45, this.c.setRGB(3, 1.9, 0.8), 1);
+      const can = SUPPRESSED.has(weapon) ? 0.3 : 1; // a suppressor all but hides the flash
+      this.glow.emit(from.x, from.y, from.z, 0, 0, 0, 0.05, (own ? 0.22 : 0.45) * can, this.c.setRGB(3, 1.9, 0.8), 1);
     }
     this.impact(from, to, hit, false);
   }
 
-  /** Where a shot ends: blood-red sparks on a body; sparks, dust and a mark on a surface. */
+  /** Where a shot ends: blood-red sparks on a body; sparks, dust and a mark on a surface. A bullet that went through
+   *  cover first (rules: traceBullet) leaves its entry hole and a puff there too. */
   private impact(from: Vec, to: Vec, hit: boolean, talon: boolean) {
     const n = this.n, c = this.c;
+    if (!talon) this.entry(from, to);
     if (hit) {
       for (let i = 0; i < (talon ? 10 : 4); i++) this.glow.emit(to.x, to.y, to.z, rnd(2), rnd(2) + 1, rnd(2), 0.12, 0.05, c.setRGB(2.2, 0.5, 0.35), 1, 0, 6);
       if (talon) for (let i = 0; i < 6; i++) this.glow.emit(to.x, to.y, to.z, rnd(3), rnd(3) + 1, rnd(3), 0.18, 0.04, c.setRGB(0.6, 2.6, 1.7), 1, 0, 6);
@@ -444,20 +507,44 @@ export class Fx {
     }
     const kind = surfaceAt(this.map, to, n);
     if (!kind) { n.set(-(to.x - from.x), -(to.y - from.y), -(to.z - from.z)).normalize(); }
-    const sparks = kind === "high" ? 7 : kind === "floor" || kind === "wall" ? 4 : 2;
+    const mat = kind ? this.surfaces[kind] : STONE;
+    // metal throws a shower of sparks, stone a few, wood none (it splinters)
+    const sparks = talon ? 4 : !kind ? 2 : mat === METAL ? 7 : mat === STONE ? 2 : 0;
     for (let i = 0; i < sparks; i++) {
       const s = 2.5 + Math.random() * 3.5;
       if (talon) c.setRGB(0.6, 2.4, 1.6); else c.setRGB(2.4, 1.5, 0.6);
       this.glow.emit(to.x, to.y, to.z, (n.x + rnd(0.9)) * s, (n.y + rnd(0.9)) * s + 0.5, (n.z + rnd(0.9)) * s, 0.12 + Math.random() * 0.15, 0.035, c, 1, 0, 9, 2);
     }
     if (kind) {
-      if (kind === "wall") c.setRGB(0.42, 0.25, 0.18); else if (kind === "low") c.setRGB(0.4, 0.3, 0.18); else if (kind === "high") c.setRGB(0.35, 0.36, 0.36); else c.setRGB(0.42, 0.4, 0.36);
-      for (let i = 0; i < 2; i++) {
+      // a puff in the surface's colour: brick dust on Kiln's walls, sawdust, grey grit off steel, pale stone dust
+      if (mat === WOOD) c.setRGB(0.46, 0.33, 0.19); else if (mat === METAL) c.setRGB(0.35, 0.36, 0.36); else if (kind === "wall" && this.map.id === "kiln") c.setRGB(0.42, 0.25, 0.18); else c.setRGB(0.44, 0.42, 0.38);
+      for (let i = 0; i < (mat === METAL ? 1 : mat === STONE ? 3 : 2); i++) {
         const s = 0.4 + Math.random() * 0.5;
-        this.dust.emit(to.x + n.x * 0.1, to.y + n.y * 0.1, to.z + n.z * 0.1, (n.x + rnd(0.5)) * s, (n.y + rnd(0.5)) * s + 0.25, (n.z + rnd(0.5)) * s, 0.6 + Math.random() * 0.4, 0.18, c, 0.55, 1.6, 0, 3, 0.04);
+        this.dust.emit(to.x + n.x * 0.1, to.y + n.y * 0.1, to.z + n.z * 0.1, (n.x + rnd(0.5)) * s, (n.y + rnd(0.5)) * s + 0.25, (n.z + rnd(0.5)) * s, 0.6 + Math.random() * 0.4, mat === STONE ? 0.22 : 0.16, c, 0.55, 1.6, 0, 3, 0.04);
       }
-      this.mark(to, n);
+      if (mat === WOOD) for (let i = 0; i < 4; i++) { // splinters: small pale chips thrown out that fall
+        const s = 1.5 + Math.random() * 2;
+        this.dust.emit(to.x + n.x * 0.03, to.y + n.y * 0.03, to.z + n.z * 0.03, (n.x + rnd(0.8)) * s, (n.y + rnd(0.8)) * s + 1, (n.z + rnd(0.8)) * s, 0.5 + Math.random() * 0.3, 0.025, c.setRGB(0.8, 0.64, 0.42), 1, 0, 9.8, 1);
+      }
+      this.mark(to, n, mat);
     }
+  }
+
+  /** The first cover a shot crossed short of where it ended: its hole and a puff of the cover's material. */
+  private entry(from: Vec, to: Vec) {
+    const d = this.v.set(to.x - from.x, to.y - from.y, to.z - from.z), len = d.length();
+    if (len < 0.1) return;
+    d.divideScalar(len);
+    let best = len - 0.08, box: Box | null = null;
+    for (const b of this.map.boxes) { if (b.kind === "ability") continue; const t = rayBox(from, d, b); if (t > 0.05 && t < best) { best = t; box = b; } }
+    if (!box) return;
+    const p = { x: from.x + d.x * best, y: from.y + d.y * best, z: from.z + d.z * best }, n = this.n;
+    const kind = surfaceAt(this.map, p, n);
+    if (!kind) return;
+    const mat = this.surfaces[kind];
+    this.c.setRGB(mat === WOOD ? 0.46 : mat === METAL ? 0.35 : 0.44, mat === WOOD ? 0.33 : mat === METAL ? 0.36 : 0.42, mat === WOOD ? 0.19 : mat === METAL ? 0.36 : 0.38);
+    this.dust.emit(p.x + n.x * 0.1, p.y + n.y * 0.1, p.z + n.z * 0.1, n.x * 0.5, n.y * 0.5 + 0.25, n.z * 0.5, 0.7, 0.18, this.c, 0.5, 1.6, 0, 3, 0.04);
+    this.mark(p, n, mat);
   }
 
   /** A Talon Fan blade: flies from the hand at BLADE_SPEED spinning end over end, a green streak behind; on a miss it
@@ -495,12 +582,14 @@ export class Fx {
     }
   }
 
-  private mark(p: Vec, n: THREE.Vector3) {
+  private mark(p: Vec, n: THREE.Vector3, mat: Material) {
     const i = this.markN++ % this.marks.instanceMatrix.count;
+    const cell = this.marks.geometry.getAttribute("cell") as THREE.InstancedBufferAttribute;
+    cell.setX(i, mat); cell.needsUpdate = true;
     this.q.setFromUnitVectors(Z, n);
     this.q2.setFromAxisAngle(Z, Math.random() * Math.PI * 2);
     this.q.multiply(this.q2);
-    const s = 0.07 + Math.random() * 0.05;
+    const s = (mat === METAL ? 0.1 : mat === WOOD ? 0.13 : 0.14) * (0.85 + Math.random() * 0.3);
     this.m4.compose(this.v.set(p.x + n.x * 0.004, p.y + n.y * 0.004, p.z + n.z * 0.004), this.q, this.sc.set(s, s, s));
     this.marks.setMatrixAt(i, this.m4);
     this.marks.instanceMatrix.needsUpdate = true;

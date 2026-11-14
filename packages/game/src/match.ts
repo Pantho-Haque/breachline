@@ -653,7 +653,9 @@ function fire(m: Match, p: Player, w: Weapon | null, boxes: Box[]) {
   const [rp, ry] = recoilOf(w, p.spray);
   p.recoilP = rp; p.recoilY = ry;
   p.spray++;
-  const moving = clamp(Math.hypot(p.vel.x, p.vel.z) / MOVE.run, 0, 1);
+  // Movement inaccuracy ramps in above 27.5% of run speed (the genre's deadzone): stop, or counter-strafe down to a
+  // crawl, and the shot is as accurate as standing still. Running is the full penalty.
+  const moving = clamp((Math.hypot(p.vel.x, p.vel.z) / MOVE.run - MOVE.accurate) / (1 - MOVE.accurate), 0, 1);
   let spread = w.spread + w.moveSpread * moving + (p.onGround ? 0 : 0.06);
   if (p.crouching) spread *= 0.75;
   if (p.spray === 1 && moving < 0.15) spread *= 0.3;
@@ -693,7 +695,8 @@ export function traceBullet(boxes: Box[], o: Vec, d: Vec, w: Weapon) {
   const crossed: { t: number; box: Box }[] = [];
   for (const box of boxes) { const t = rayBox(o, d, box); if (t < w.range) crossed.push({ t, box }); }
   crossed.sort((a, b) => a.t - b.t);
-  let mult = 1, stop = w.range;
+  // the floor stops everything (aimed down through low cover, a bullet ran on underground to its full range)
+  let mult = 1, stop = d.y < -1e-6 ? Math.min(w.range, -o.y / d.y) : w.range;
   const steps: [number, number][] = []; // [distance, share left after it]
   for (const c of crossed) {
     mult *= pen ** HARDNESS[c.box.kind];

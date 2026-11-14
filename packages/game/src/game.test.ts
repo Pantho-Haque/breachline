@@ -362,6 +362,16 @@ describe("drops, penetration, Cells, pings, combat report", () => {
     expect(traceBullet(at("high"), o, d, WEAPONS.longbow!).through(10)).toBeGreaterThan(traceBullet(at("high"), o, d, WEAPONS.lancer!).through(10));
   });
 
+  it("the floor stops a bullet aimed down (through low cover too)", () => {
+    const o = { x: 0, y: 1.6, z: 0 }, d = { x: 0, y: -0.6, z: -0.8 }; // reaches the floor 2.67 m out
+    expect(traceBullet([], o, d, WEAPONS.lancer!).stop).toBeCloseTo(1.6 / 0.6, 6);
+    const low: Box = { min: [-1, 0, -1.5], max: [1, 1, -1.2], kind: "low" }; // crossed first, then the floor
+    const r = traceBullet([low], o, d, WEAPONS.lancer!);
+    expect(r.stop).toBeCloseTo(1.6 / 0.6, 6);
+    expect(r.through(2.5)).toBeCloseTo(PENETRATION.Rifle ** 1.5);
+    expect(traceBullet([], o, { x: 0, y: 0.1, z: -1 }, WEAPONS.lancer!).stop).toBe(WEAPONS.lancer!.range); // aimed up
+  });
+
   it("Cells give an ult point after holding F for a second; dying gives one; ult caps at its cost", () => {
     const m = combat();
     const p0 = m.players[0]!, orb = m.orbs[0]!;

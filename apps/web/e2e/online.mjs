@@ -59,8 +59,15 @@ try {
   await b.page.getByRole("button", { name: "Switch here" }).click(); // to Team B
   await a.page.waitForFunction(() => document.querySelectorAll(".online-team")[1]?.textContent?.includes("Bravo"), null, { timeout: 10_000 });
   for (const p of [a, b]) await p.page.getByRole("button", { name: "Ready", exact: true }).click();
-  await a.page.getByRole("button", { name: "Start match" }).click({ timeout: 10_000 });
+  await a.page.getByRole("button", { name: "Start hero select" }).click({ timeout: 10_000 });
+  // hero select: both see it, Bravo locks fast, Alpha switches hero first; the match loads once both are locked
+  for (const p of [a, b]) await p.page.locator(".sel-lock").waitFor({ timeout: 10_000 });
+  await b.page.locator(".sel-lock").click();
+  await a.page.locator(".sel-tile").nth(3).click();
+  await a.page.locator(".sel-lock").click();
+  const t1 = Date.now();
   for (const p of [a, b]) await p.page.waitForURL(/\/play\?online=/, { timeout: 20_000 });
+  out.selectToMatchMs = Date.now() - t1; // the 2 s team reveal, then the match
   out.lobby = "ok";
 
   // ---- the match ----

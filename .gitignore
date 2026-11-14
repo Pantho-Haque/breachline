@@ -3,6 +3,7 @@ dist/
 .next/
 .next-*/
 *.tsbuildinfo
+coverage/
 next-env.d.ts
 # Vercel CLI link + local build output
 .vercel/

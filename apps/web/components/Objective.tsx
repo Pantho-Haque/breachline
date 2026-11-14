@@ -231,9 +231,10 @@ export function Objective({ s }: { s: HudState }) {
     <>
       <div className="obj-row">
         <div className={`obj-side ${s.side}`}><SideGlyph side={s.side} size={12} />{s.side === "atk" ? "Attack" : "Defend"}</div>
-        {line && <div className={`obj-line ${line.tone}`}>{line.text}{line.time && <b>{line.time}</b>}</div>}
+        {/* round 1 (and after the swap) the plain-words goal takes the tracker's place: one line, not two saying the same */}
+        {goal ? <div className={`obj-line ${s.side}`} aria-live="polite">{goal}</div>
+          : line && <div className={`obj-line ${line.tone}`}>{line.text}{line.time && <b>{line.time}</b>}</div>}
       </div>
-      <div className={`obj-goal${goal ? " on" : ""}`} aria-live="polite">{goal}</div>
       <Waypoints o={o} />
       {o.prompt && !s.progress && !cancelled ? <div className="obj-prompt"><kbd>{o.prompt.key}</kbd>{o.prompt.text}</div>
         : say && <div className="obj-prompt obj-say">{say}</div>}

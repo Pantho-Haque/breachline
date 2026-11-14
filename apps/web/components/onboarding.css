@@ -43,3 +43,22 @@
 .htp-link { color: var(--accent); font-weight: 700; text-decoration: none; }
 .htp-link:hover { text-decoration: underline; }
 @media (max-width: 640px) { .htp-map { grid-template-columns: 1fr; } }
+
+/* guided training (TutorialCard): top centre under the compass, clear of the range's target table (left), the agent
+   card (right) and the crosshair */
+.tut { position: absolute; left: 50%; top: 128px; margin-left: -180px; width: 360px; padding: 10px 14px 12px; border-radius: 6px; background: rgba(10, 13, 18, 0.88); border: 1px solid var(--line); border-left: 3px solid var(--accent); pointer-events: none; animation: tut-in 0.3s ease both; }
+.tut-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+.tut-top span { font: 800 0.66rem var(--display); letter-spacing: 0.24em; text-transform: uppercase; color: var(--accent); }
+.tut-top small { color: var(--muted); font-size: 0.72rem; font-weight: 700; }
+.tut > b { display: block; font: 800 1.05rem var(--display); letter-spacing: 0.04em; animation: tut-in 0.3s ease both; }
+.tut > p { margin: 4px 0 0; font-size: 0.86rem; line-height: 1.4; color: #d9dee6; }
+.tut-bar { position: relative; height: 4px; margin-top: 10px; border-radius: 2px; background: rgba(255, 255, 255, 0.1); }
+.tut-bar i { position: absolute; inset: 0; border-radius: 2px; background: var(--accent); transform-origin: left; transition: transform 0.2s; }
+.tut-bar small { position: absolute; right: 0; top: 7px; font-size: 0.7rem; color: var(--muted); font-weight: 700; }
+.tut-ok { border-left-color: #6be38a; }
+.tut-ok > b { color: #8ef0a6; }
+.tut-ok .tut-bar i { background: #6be38a; }
+.tut-end { border-left-color: #6be38a; }
+.tut-next { color: var(--muted) !important; font-size: 0.78rem !important; }
+@keyframes tut-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .tut, .tut > b { animation: none; } .tut-bar i { transition: none; } }
