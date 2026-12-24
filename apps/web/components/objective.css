@@ -44,12 +44,12 @@
 
 /* How to Play */
 .htp { min-height: 100vh; background: var(--bg); padding: 32px 16px 64px; }
-.htp-wrap { max-width: 980px; margin: 0 auto; display: grid; gap: 16px; }
+.htp-wrap { max-width: 1120px; margin: 0 auto; display: grid; gap: 16px; }
 .htp-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .htp-head h1 { margin: 0; font: 900 2.4rem var(--display); letter-spacing: 0.14em; text-transform: uppercase; }
-.htp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
-.htp-card { padding: 16px 18px; border-radius: 8px; background: rgba(255, 255, 255, 0.035); border: 1px solid var(--line); }
-.htp-card h2 { margin: 0 0 8px; font: 800 0.8rem var(--display); letter-spacing: 0.26em; text-transform: uppercase; color: var(--accent); }
+.htp-grid { columns: 3 290px; column-gap: 14px; } /* cards flow down each column: a short one isn't stretched to a tall neighbour */
+.htp-card { break-inside: avoid; margin: 0 0 14px; padding: 16px 18px; border-radius: 8px; background: rgba(255, 255, 255, 0.035); border: 1px solid var(--line); }
+.htp-card h2 { margin: 0 0 8px; font: 800 0.95rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
 .htp-card p, .htp-card li { line-height: 1.5; font-size: 0.92rem; }
 .htp-card p { margin: 0 0 8px; }
 .htp-card ul { margin: 0; padding-left: 18px; }

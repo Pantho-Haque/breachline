@@ -11,7 +11,7 @@ import { chromium } from "playwright-core";
 
 const BASE = (process.env.PARTY_URL ?? "http://localhost:3200").replace(/\/$/, "");
 const ONLY = (process.env.PARTY_ONLY ?? "").split(",").filter(Boolean), SHOTS = process.env.PARTY_SHOTS;
-const MAPS = ["kiln", "driftyard", "saltworks", "gulshan2", "mirpur", "uttara"]; // packages/game MAPS, in order (checked below)
+const MAPS = { gulshan2: "Gulshan 2", mirpur: "Mirpur 10", uttara: "Uttara", kiln: "Kiln" };
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
 // ---------- the relay ----------
@@ -46,8 +46,6 @@ const INIT = () => {
   Document.prototype.exitPointerLock = function () { if (locked) { locked = null; change(); } };
   const W = window.Worker; // the host's match worker, so the test can skip waits (host.worker.ts "test")
   window.Worker = class extends W { postMessage(m, ...r) { if (m?.t === "init") window.__match = this; return super.postMessage(m, ...r); } };
-  const rnd = crypto.getRandomValues.bind(crypto); // the host's map draw (p2p.ts launch): window.__map picks it; Next's own draws stay random
-  crypto.getRandomValues = (a) => { rnd(a); if (window.__map !== undefined && a instanceof Uint32Array && a.length === 1 && /launch/.test(new Error().stack)) a[0] = window.__map; return a; };
 };
 const button = (p, name) => p.page.getByRole("button", { name, exact: true });
 const until = (p, fn, arg, timeout = 15_000) => p.page.waitForFunction(fn, arg, { timeout });
@@ -86,14 +84,20 @@ class Game {
   }
   async join(p, code = this.code) {
     await p.page.goto(BASE);
-    await p.page.getByLabel("Party code").fill(code.toLowerCase());
+    for (let i = 0; i < 20 && !(await button(p, "Join").isEnabled()); i++) { // typed before the page is live, it's lost: type again
+      await p.page.getByLabel("Party code").fill(""); await p.page.getByLabel("Party code").fill(code.toLowerCase());
+      await p.page.waitForTimeout(250);
+    }
     await button(p, "Join").click();
     await p.page.locator(".online-member.me").waitFor({ timeout: 40_000 });
   }
   /** Everyone readies, the host starts, everyone locks in, and the match is up on every screen. */
   async match(ps, map) {
     for (const p of ps) await button(p, "Ready").click();
-    await ps[0].page.evaluate((i) => { window.__map = i; }, MAPS.indexOf(map));
+    const name = MAPS[map];
+    await ps[0].page.getByRole("radio", { name }).click();
+    for (const p of ps.slice(1)) await p.page.locator(".online-map", { hasText: name }).waitFor({ timeout: 5_000 }); // friends see the host's choice
+    if (SHOTS) await ps[1].page.screenshot({ path: `${SHOTS}/lobby-guest.png` });
     await button(ps[0], "Start hero select").click();
     for (const p of ps) { await p.page.locator(".sel-lock").waitFor({ timeout: 15_000 }); await p.page.locator(".sel-lock").click(); }
     await this.inMatch(ps, map);
@@ -181,7 +185,7 @@ await scenario("hero select: a teammate's locked hero is taken, a latecomer is t
   await b.page.getByRole("button", { name: "Create a party" }).waitFor({ timeout: 5_000 }); // and can start over
 });
 
-for (const map of MAPS.slice(3)) await scenario(`match on ${map}: friends move, duel, drop to a bot, finish, and play again`, async (g) => {
+for (const map of ["gulshan2", "mirpur", "uttara"]) await scenario(`match on ${map}: friends move, duel, drop to a bot, finish, and play again`, async (g) => {
   const [a, b, c] = await g.party(["Ana", "Ben", "Cy"]); // Ana (host) and Ben on A; Cy moves to B
   await button(c, "Switch here").click();
   await sees(a, ["Ana", "Ben"], ["Cy"]);

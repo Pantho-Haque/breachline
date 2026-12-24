@@ -25,7 +25,7 @@ export function HowToPlay() {
   const std = MODES.standard, ranger = WEAPONS.ranger;
   return (
     <div className="htp-grid">
-      <section className="htp-card htp-first">
+      <section className="htp-card htp-wide htp-first">
         <h2>Your first round</h2>
         <div className="htp-two">
           <div>
@@ -115,7 +115,7 @@ export function HowToPlay() {
         <h2>Modes</h2>
         <ul>{(Object.keys(MODES) as Mode[]).map((m) => <li key={m}><b>{MODES[m].name}</b>: {MODES[m].blurb}</li>)}</ul>
       </section>
-      <section className="htp-card" style={{ gridColumn: "1 / -1" }}>
+      <section className="htp-card htp-wide">
         <h2>Keys</h2>
         <p className="muted">Change them in Settings on the menu. Highlighted keys are ones you changed. Mouse 1 fires, mouse 2 aims or scopes, the wheel switches weapons, <kbd>Esc</kbd> pauses.</p>
         <div className="htp-keys">

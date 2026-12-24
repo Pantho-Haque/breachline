@@ -30,19 +30,19 @@
 .sel-role-why { color: var(--muted); letter-spacing: 0.08em; text-transform: none; }
 
 /* How to Play */
-.htp-first { grid-column: 1 / -1; border-left: 3px solid var(--accent); }
+.htp-wide { column-span: all; }
+.htp-first { border-left: 3px solid var(--accent); }
 .htp-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 24px; }
 .htp-two p { margin: 0 0 4px; }
 .htp-two ol { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
 .htp-card ol li { line-height: 1.5; font-size: 0.92rem; }
 
 /* ---------- How to Play: map card and the link to the ability demos ---------- */
-.htp-map { display: grid; grid-template-columns: minmax(0, 200px) 1fr; gap: 14px; align-items: start; }
+.htp-map { display: grid; gap: 12px; }
 .htp-mapimg { width: 100%; height: auto; border: 1px solid var(--line); }
 .htp-gold { color: #ffcf5a; }
 .htp-link { color: var(--accent); font-weight: 700; text-decoration: none; }
 .htp-link:hover { text-decoration: underline; }
-@media (max-width: 640px) { .htp-map { grid-template-columns: 1fr; } }
 
 /* guided training (TutorialCard): top centre under the compass, clear of the range's target table (left), the agent
    card (right) and the crosshair */

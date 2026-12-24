@@ -14,8 +14,9 @@ export interface Pipe { send(s: string): void; onmessage: ((s: string) => void) 
  */
 type Ctl =
   | { t: "hello"; name: string } | { t: "hero"; hero: string } | { t: "lock" } | { t: "team"; team: 0 | 1 } | { t: "ready"; ready: boolean } | { t: "connect" }
-  | { t: "lobby"; members: PartyView; phase: Phase; ms: number } | { t: "start"; mid: string; map: MapId } | { t: "error"; reason: string } | { t: "over" };
+  | { t: "lobby"; members: PartyView; phase: Phase; ms: number; pick?: MapPick } | { t: "start"; mid: string; map: MapId } | { t: "error"; reason: string } | { t: "over" };
 /** lobby: teams and ready · select: hero select on the clock · match: playing */
+export type MapPick = MapId | "random";
 export type Phase = "lobby" | "select" | "match";
 
 type Room = ReturnType<(typeof import("trystero"))["joinRoom"]>;
@@ -29,6 +30,8 @@ const RELAYS = 8; // how many public relays each side uses (the library's defaul
 export const SELECT_MS = 40_000;
 const REVEAL_MS = 2_000;
 
+const asPick = (id: unknown): MapPick => (typeof id === "string" && Object.hasOwn(MAPS, id) ? id as MapId : "random");
+
 export class Party {
   static current: Party | null = null;
   members: PartyView = [];
@@ -37,6 +40,8 @@ export class Party {
   match: string | null = null;
   map: MapId = "kiln";
   phase: Phase = "lobby";
+  /** the map the host chose for the next match */
+  pick: MapPick = "random";
   /** hero select's end on this page's clock (performance.now() ms) */
   selectEnds = 0;
   private selectTimer: ReturnType<typeof setInterval> | 0 = 0;
@@ -114,6 +119,13 @@ export class Party {
     else if (this.hostId) void this.ctl.send(o, { target: this.hostId });
   }
 
+  /** Host: the next match's map. */
+  setMap(id: string) {
+    if (!this.core || this.phase !== "lobby") return;
+    this.pick = asPick(id);
+    this.broadcast();
+  }
+
   /** Host: everyone's ready, so hero select begins (the match starts when it ends). Returns why not, or null. */
   start(): string | null {
     const core = this.core;
@@ -138,7 +150,7 @@ export class Party {
     const core = this.core;
     if (!core) return;
     const seats = core.seat(), mid = crypto.randomUUID(), seed = crypto.getRandomValues(new Uint32Array(1))[0]!;
-    const maps = Object.keys(MAPS) as MapId[], map = maps[seed % maps.length]!;
+    const maps = Object.keys(MAPS) as MapId[], map = this.pick === "random" ? maps[seed % maps.length]! : this.pick;
     const w = new Worker(new URL("./host.worker.ts", import.meta.url), { type: "module" });
     w.onmessage = (e: MessageEvent<HostOut>) => this.fromHost(e.data);
     w.onerror = (e) => console.error("match worker", e.message);
@@ -182,7 +194,7 @@ export class Party {
     if (!this.core) return;
     this.members = this.core.view();
     const ms = this.phase === "select" ? Math.max(0, Math.round(this.selectEnds - performance.now())) : 0;
-    void this.ctl.send({ t: "lobby", members: this.members, phase: this.phase, ms } satisfies Ctl);
+    void this.ctl.send({ t: "lobby", members: this.members, phase: this.phase, ms, pick: this.pick } satisfies Ctl);
     this.emit();
   }
 
@@ -220,7 +232,7 @@ export class Party {
     }
     // guest: only the host speaks (the first peer to send a lobby is it; the code is the host's)
     if (o.t === "lobby" && Array.isArray(o.members) && (!this.hostId || this.hostId === from) && o.members[0]?.pid === from) {
-      this.hostId = from; this.members = o.members; this.error = null;
+      this.hostId = from; this.members = o.members; this.error = null; this.pick = asPick(o.pick);
       this.phase = o.phase === "select" || o.phase === "match" ? o.phase : "lobby";
       if (this.phase === "select") this.selectEnds = performance.now() + (Number(o.ms) || 0); // their clock, our time base
     } else if (from !== this.hostId && o.t !== "error") return;

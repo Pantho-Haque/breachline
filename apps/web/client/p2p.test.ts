@@ -150,6 +150,22 @@ describe("p2p party session", () => {
     expect(await lost).toMatch(/No open party with that code/);
   });
 
+  it("the host picks the map: guests see it, only the host can, an unknown one is random, and the match is on it", async () => {
+    const { host, guests: [g] } = await party(1);
+    expect([host.pick, g!.pick]).toEqual(["random", "random"]);
+    host.setMap("mirpur"); g!.setMap("uttara");
+    await tick();
+    expect([host.pick, g!.pick]).toEqual(["mirpur", "mirpur"]);
+    host.setMap("constructor");
+    expect(host.pick).toBe("random");
+    host.setMap("mirpur");
+    host.change({ t: "ready", ready: true }); g!.change({ t: "ready", ready: true });
+    await tick(); host.start(); await tick();
+    host.change({ t: "lock" }); g!.change({ t: "lock" });
+    await tick(2_500);
+    expect([host.map, g!.map, FakeWorker.last!.got[0]!.map]).toEqual(["mirpur", "mirpur", "mirpur"]);
+  });
+
   it("the match pipe: the host plays through its worker; a guest's traffic reaches the worker under the guest's id, and back", async () => {
     const { host, guests: [g] } = await party(1);
     g!.change({ t: "ready", ready: true }); host.change({ t: "ready", ready: true });

@@ -23,3 +23,12 @@
 .banner, .rend { top: max(18%, 164px); }
 .obj-banner { top: max(24%, 200px); }
 .overlay.gpu-lost { z-index: 10; background: rgba(5, 7, 10, 0.94); } /* a lost canvas goes blank white */
+
+/* the first prompt in a match: what to do, then the keys it takes */
+.go { width: 440px; text-align: center; pointer-events: none; border-top: 3px solid var(--accent); }
+.go > b { display: block; font: 900 1.9rem / 1.1 var(--display); letter-spacing: 0.08em; text-transform: uppercase; animation: go-pulse 1.6s ease-in-out infinite; }
+.go dl { display: grid; grid-template-columns: auto 1fr; gap: 7px 16px; margin: 16px 0 0; text-align: left; font-size: 0.92rem; }
+.go dt { text-align: right; font-weight: 700; display: flex; gap: 4px; justify-content: flex-end; }
+.go dd { margin: 0; color: var(--muted); }
+.go .muted button, .go .muted a { pointer-events: auto; }
+@keyframes go-pulse { 50% { color: var(--accent); } }

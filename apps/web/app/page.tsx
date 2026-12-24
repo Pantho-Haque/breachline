@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { HEROES, MAPS, MODES, heroById, type Difficulty, type Mode } from "@breachline/game";
 import { Portrait } from "@/components/Portrait";
 import { SettingsPanel } from "@/components/SettingsPanel";
+import { MapTiles } from "@/components/MapTiles";
 import { DEFAULTS, load, pickMap, save, type MatchRecord, type Profile, type Settings, type Stats } from "@/lib/storage";
 import { music, uiHandlers, uiSound } from "@/client/music";
 import { setMuted } from "@/client/audio";
@@ -117,11 +118,7 @@ export default function Menu() {
                 ))}
               </div>
               {/* Standard, fast and practice (pick any agent to explore) go through hero select; deathmatch goes straight in with the last hero. */}
-              <div className="home-maps" role="radiogroup" aria-label="Map">
-                {["random", ...Object.keys(MAPS)].map((id) => (
-                  <button key={id} type="button" role="radio" aria-checked={profile.map === id} style={id === "random" ? undefined : { backgroundImage: `linear-gradient(transparent 20%, rgba(8, 11, 16, 0.88)), url(/ui/maps/${id}.webp)` }} onClick={() => updateProfile({ ...profile, map: id })}>{id === "random" ? "Random map" : mapName(id)}</button>
-                ))}
-              </div>
+              <MapTiles value={profile.map} onPick={(id) => updateProfile({ ...profile, map: id })} />
               <button type="button" className="home-play" onClick={() => { const pick = profile.mode !== "deathmatch"; if (!pick) music.fadeOut(); router.push(pick ? "/select" : `/play?${new URLSearchParams({ mode: profile.mode, hero: profile.hero, difficulty: profile.difficulty, map: pickMap(profile) })}`); }}>
                 <span>Play</span><small>{MODES[profile.mode]?.name} vs {profile.difficulty} bots · {profile.map === "random" ? "random map" : mapName(profile.map)}</small>
               </button>

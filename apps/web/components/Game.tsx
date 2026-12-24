@@ -195,9 +195,16 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
       )}
       {hud && !hud.locked && !hud.paused && !hud.buyOpen && !hud.over && !hud.practiceOpts?.open && (
         <div className="overlay" style={{ background: "rgba(5,7,10,0.35)" }}>
-          <div className="panel sheet" style={{ width: 380, textAlign: "center" }}>
+          <div className="panel sheet go">
             <b>Click to play</b>
-            <p className="muted" style={{ marginBottom: 0 }}><kbd>{[keys.forward, keys.left, keys.back, keys.right].map(keyLabel).join("")}</kbd> move · mouse aim · <kbd>{keyLabel(keys.buy)}</kbd> buy · <kbd>{keyLabel(keys.use)}</kbd> plant/defuse · {(["abilityC", "abilityQ", "abilityE", "abilityX"] as const).map((k) => <kbd key={k}>{keyLabel(keys[k])}</kbd>)} abilities · <kbd>{keyLabel(keys.scoreboard)}</kbd> scores</p>
+            <dl>
+              <dt><kbd>{[keys.forward, keys.left, keys.back, keys.right].map(keyLabel).join(" ")}</kbd></dt><dd>Move</dd>
+              <dt>Mouse</dt><dd>Aim · left click shoots</dd>
+              <dt><kbd>{keyLabel(keys.buy)}</kbd></dt><dd>Buy guns and armor</dd>
+              <dt><kbd>{keyLabel(keys.use)}</kbd></dt><dd>Plant or defuse (hold)</dd>
+              <dt>{(["abilityC", "abilityQ", "abilityE", "abilityX"] as const).map((k) => <kbd key={k}>{keyLabel(keys[k])}</kbd>)}</dt><dd>Abilities</dd>
+              <dt><kbd>{keyLabel(keys.scoreboard)}</kbd></dt><dd>Scores · <kbd>Esc</kbd> menu</dd>
+            </dl>
             {hud.practiceOpts && <p className="muted" style={{ margin: "8px 0 0" }}><kbd>P</kbd> or the <b>Change agent</b> button on the right switches agent and shows every ability in action</p>}
           </div>
         </div>
