@@ -15,7 +15,7 @@
     "typecheck": "pnpm -r typecheck",
     "assets": "node scripts/assets.mjs",
     "assets:glb": "node tools/convert.mjs",
-    "deploy": "node scripts/login.mjs vercel && (test -f apps/web/public/assets-glb/anims.glb || pnpm run assets:glb) && NEXT_PUBLIC_ASSET_FORMAT=glb NEXT_PUBLIC_ASSETS_URL=/assets-glb pnpm -C apps/web exec vercel build --prod && rm -rf apps/web/.vercel/output/static/assets && pnpm -C apps/web exec vercel deploy --prebuilt --prod"
+    "deploy": "node scripts/login.mjs vercel && (test -f apps/web/public/assets-glb/anims.glb || pnpm run assets:glb) && NEXT_PUBLIC_ASSET_FORMAT=glb NEXT_PUBLIC_ASSETS_URL=/assets-glb pnpm -C apps/web exec vercel build --prod --standalone && rm -rf apps/web/.vercel/output/static/assets && find apps/web/.vercel/output -name '.env*' -delete && pnpm -C apps/web exec vercel deploy --prebuilt --prod"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "5.1.0"

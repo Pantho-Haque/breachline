@@ -328,14 +328,15 @@ export class LocalGame {
   sell(item: string) { if (this.opts.online) return this.opts.online.send({ t: "sell", item }); sell(this.m, this.local, item); this.controls.slot = this.me.slot; this.pushHud(); }
   request(item: string) { if (this.opts.online) return this.opts.online.send({ t: "request", item }); requestGun(this.m, this.local, item); this.pushHud(); }
 
-  /** Films this frame. Test mode films five seconds in ten and compares the two halves' frame rates. */
+  /** Films this frame. Test mode films every other five seconds of the first 30 and compares the frame rates. */
   private filming(t: number, dt: number) {
     const film = this.film!;
     film.frame(t);
-    if (!this.opts.duel!.test || this.m.over) return;
+    if (!this.opts.duel!.test) return;
+    if (this.m.clock < 45) { film.on = true; return; } // from here every kill is on film
     const s = film.stats[film.on ? "on" : "off"];
     s.frames++; s.secs += dt;
-    film.on = this.m.clock % 10 > 5 || this.m.clock < 5;
+    film.on = this.m.clock % 10 > 5;
   }
 
   private say(text: string, tone: "good" | "bad" | "info", seconds = 2.5) { this.banner = { text, tone, until: performance.now() + seconds * 1000 }; }
