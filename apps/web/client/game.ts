@@ -408,7 +408,7 @@ export class LocalGame {
       const q = this.prev.get(p.id);
       if (q) { q.x = p.pos.x; q.y = p.pos.y; q.z = p.pos.z; q.yaw = p.yaw; } else this.prev.set(p.id, { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw });
     }
-    if (link.closed && !m.over && !this.lost) { this.lost = true; this.say(link.closed, "bad", 6); this.pushHud(); }
+    if (link.closed && !m.over && !this.lost) { this.lost = true; document.exitPointerLock(); this.say(link.closed, "bad", 6); this.pushHud(); }
   }
   private lost = false;
 

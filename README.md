@@ -155,6 +155,7 @@ browser to browser. Nothing to run or pay for: `pnpm play` locally, then a norma
 How it works: [multiplayer.html](multiplayer.html); the netcode and its tests: [docs/netcode.md](docs/netcode.md).
 
 ```sh
+PARTY_URL=http://localhost:3000 node apps/web/e2e/party.mjs    # friends in a party: 2 to 7 real browsers, lobby to rematch
 ONLINE_URL=http://localhost:3000 node apps/web/e2e/online.mjs   # two real browsers, 150 ms simulated ping
 ```
 

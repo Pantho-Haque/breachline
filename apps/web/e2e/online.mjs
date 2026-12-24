@@ -29,10 +29,10 @@ const INIT = () => { // pointer lock granted at once, like a desktop browser aft
   Document.prototype.exitPointerLock = function () { if (locked) { locked = null; change(); } };
 };
 
-const browser = await chromium.launch({ args: process.env.ONLINE_SW ? ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
+const browser = await chromium.launch({ ...(process.env.E2E_CHROME ? { executablePath: process.env.E2E_CHROME } : {}), args: process.env.ONLINE_SW ? ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--allow-loopback-in-peer-connection"] });
 const errors = [];
 async function player(name) {
-  const ctx = await browser.newContext({ viewport: { width: 1100, height: 700 } });
+  const ctx = await browser.newContext({ viewport: { width: 1100, height: 700 }, permissions: ["microphone"] }); // lets WebRTC use every interface: a VPN stays out of the ping
   await ctx.addInitScript(INIT);
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(`${name}: ${e.message}`));
@@ -54,7 +54,7 @@ try {
   await b.page.goto(`${BASE}/online?code=${code}`);
   const t0 = Date.now();
   await b.page.getByRole("button", { name: "Join" }).click();
-  await b.page.locator(".online-member.me").waitFor({ timeout: 30_000 });
+  await b.page.locator(".online-member.me").waitFor({ timeout: 40_000 });
   out.joinMs = Date.now() - t0; // relays + WebRTC handshake
   await b.page.getByRole("button", { name: "Switch here" }).click(); // to Team B
   await a.page.waitForFunction(() => document.querySelectorAll(".online-team")[1]?.textContent?.includes("Bravo"), null, { timeout: 10_000 });

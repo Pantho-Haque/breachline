@@ -10,6 +10,7 @@
 
 .obj-wps { inset: 0; overflow: hidden; }
 .obj-wp { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; margin: -9px 0 0 -40px; width: 80px; text-align: center; font-weight: 800; text-shadow: 0 1px 3px #000, 0 0 8px #000; will-change: transform; --c: #ffd04a; }
+.obj-wp:not([style]) { visibility: hidden; } /* just added: the next frame places it (it would flash in the corner) */
 .obj-wp i { width: 12px; height: 12px; border: 2px solid var(--c); transform: rotate(45deg); background: color-mix(in srgb, var(--c) 35%, transparent); }
 .obj-wp b { color: var(--c); font-size: 0.82rem; letter-spacing: 0.08em; white-space: nowrap; }
 .obj-wp span { font-size: 0.68rem; color: var(--text); opacity: 0.85; font-variant-numeric: tabular-nums; }

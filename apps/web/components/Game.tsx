@@ -172,6 +172,16 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
         </div>
       )}
 
+      {hud?.net?.lost && !hud.over && (
+        <div className="overlay gpu-lost" role="alert" onClick={(e) => e.stopPropagation()}>
+          <div className="panel sheet" style={{ width: 400, textAlign: "center" }}>
+            <b>The host left</b>
+            <p className="muted">The match ran in their browser, so it has ended for everyone. It isn&apos;t saved to your match history.</p>
+            <Link className="btn" href="/online">Play online</Link>
+          </div>
+        </div>
+      )}
+
       {hud?.over && <MatchSummary s={hud} onAgain={() => { setHud(null); setRun((r) => r + 1); }} />}
 
       {!ready && (
@@ -238,7 +248,7 @@ function PauseMenu({ s, ask, onAsked, onResume, onSettings }: { s: HudState; ask
           <p>{s.net?.host ? "You're the host: the match ends for everyone." : s.net ? "A bot takes your seat, and the match won't be saved to your match history." : "The match ends here and won't be saved to your match history."}</p>
           <div className="pn-row2">
             <button type="button" className="pn-btn inline" autoFocus onClick={() => setView("menu")}>Stay</button>
-            <Link className="pn-btn inline danger solid" href="/">Leave match</Link>
+            <Link className="pn-btn inline danger solid" href="/" onClick={() => { if (s.net) Party.current?.leave(); }}>Leave match</Link>
           </div>
         </div>
       )}

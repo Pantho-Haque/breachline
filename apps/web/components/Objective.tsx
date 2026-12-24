@@ -55,21 +55,17 @@ function Waypoints({ o }: { o: ObjectiveState }) {
     let W = el.clientWidth, H = el.clientHeight, raf = 0;
     const ro = new ResizeObserver(() => { W = el.clientWidth; H = el.clientHeight; });
     ro.observe(el);
-    // last values written per marker, so unchanged ones skip the DOM; reset only when the markers themselves change
-    // (pushHud builds a new array every 10 Hz push: resetting on that lost the side memory of a marker straight behind)
+    // last values written per marker, so unchanged ones skip the DOM; reset when its element is a new one (keyed by
+    // id, so a marker keeps its element, and the side memory of one straight behind, through every 10 Hz push)
+    const nodes: HTMLElement[] = [];
     const px: number[] = [], py: number[] = [], dist: number[] = [], edge: number[] = [], near: boolean[] = [];
-    let seen: unknown = null, seenIds = "";
     const tick = () => {
       raf = requestAnimationFrame(tick);
       const { waypoints: list, camera } = live.current;
       if (el.children.length !== list.length) return; // React hasn't caught up with a new list yet
-      if (list !== seen) {
-        seen = list;
-        const ids = list.map((w) => w.id).join();
-        if (ids !== seenIds) { seenIds = ids; px.length = py.length = dist.length = edge.length = near.length = 0; }
-      }
       for (let i = 0; i < list.length; i++) {
         const w = list[i]!, node = el.children[i] as HTMLElement;
+        if (nodes[i] !== node) { nodes[i] = node; delete px[i]; delete py[i]; delete dist[i]; delete edge[i]; delete near[i]; }
         v.set(w.src.pos.x, w.src.pos.y + w.lift, w.src.pos.z);
         const d = Math.round(camera.position.distanceTo(v));
         v.project(camera);

@@ -6,11 +6,12 @@ import { BotController, MAPS, NET, RoomCore, TIMINGS, createMatch, seatPlayers, 
 export type HostIn =
   | { t: "init"; mid: string; seats: Seat[]; seed: number; map: MapId }
   | { t: "connect" | "disconnect"; pid: string }
-  | { t: "in"; pid: string; data: string };
+  | { t: "in"; pid: string; data: string }
+  | { t: "test"; phaseT?: number; score?: [number, number]; still?: boolean; place?: Record<string, { x: number; z: number; yaw: number }> };
 /** out: this tick's messages, [player, JSON] each; over: the match ended */
 export type HostOut = { t: "out"; msgs: [string, string][] } | { t: "over" };
 
-let room: RoomCore | null = null;
+let room: RoomCore | null = null, bots: BotController | null = null;
 let timer: ReturnType<typeof setInterval> | null = null;
 let started = 0, done = 0;
 const post = (o: HostOut) => (self as unknown as Worker).postMessage(o);
@@ -40,7 +41,7 @@ self.onmessage = (e: MessageEvent<HostIn>) => {
   const msg = e.data;
   if (msg.t === "init") {
     const m = createMatch({ map: Object.hasOwn(MAPS, msg.map) ? msg.map : "kiln", players: seatPlayers(msg.seats), seed: msg.seed, mode: "standard" });
-    room = new RoomCore(m, new BotController("normal", msg.seed), msg.mid, (what, err) => console.error(what, err));
+    room = new RoomCore(m, bots = new BotController("normal", msg.seed), msg.mid, (what, err) => console.error(what, err));
     return;
   }
   if (!room) return;
@@ -50,4 +51,11 @@ self.onmessage = (e: MessageEvent<HostIn>) => {
     if (!timer) timer = setInterval(tick, (NET.tick * 1000) / 2); // twice per tick: tick() runs what's due
   } else if (msg.t === "disconnect") room.disconnect(msg.pid); // a bot holds the seat
   else if (msg.t === "in") room.message(msg.pid, msg.data, Date.now());
+  else if (process.env.NODE_ENV === "development" && msg.t === "test") { // e2e/party.mjs only: skip waits and set up a duel
+    const m = room.m;
+    if (msg.still) bots!.think = () => ({});
+    if (msg.score) m.score = msg.score;
+    if (msg.phaseT !== undefined) m.phaseT = msg.phaseT;
+    for (const [pid, at] of Object.entries(msg.place ?? {})) { const p = m.players.find((x) => x.id === pid); if (p) { p.pos.x = at.x; p.pos.z = at.z; p.yaw = at.yaw; } }
+  }
 };

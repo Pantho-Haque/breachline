@@ -51,6 +51,8 @@ The data channels are reliable and ordered, like TCP: nothing is lost, but a los
 | Hits on a strafing target, aiming at what's on screen | over 85 % with lag compensation; under 60 % without |
 | Bandwidth | under 1.2 KB per snapshot and 36 KB/s down; about 15 messages a second up |
 
+**`apps/web/e2e/party.mjs`** plays the whole party flow with up to seven real browsers over real WebRTC: six friends in a lobby, a full party, joining while the relays drop messages, hero select, and on each Dhaka map a match where friends walk, one shoots another, one leaves (a bot takes the seat), the match ends and they play again; then the host leaving. It brings its own small relay, so it needs no internet. `PARTY_ONLY="lobby"` runs part of it.
+
 **`apps/web/e2e/online.mjs`** uses two real browsers peer to peer: one creates a party and hosts, the other joins by code through the public relays. The host's `?netsim=75,15` delays every message 75 ± 15 ms each way. Measured on the guest, in combat (dev server and production build):
 
 | | Result |
@@ -82,6 +84,6 @@ In a match, press **`** for the readout: fps, ping, how far back others are draw
 - Your abilities' world effects (smokes, walls, devices) appear when the server's snapshot says so, about half a round trip after your cast animation.
 - The data channels are reliable and ordered, so a lost packet still stalls the ones behind it. Unordered channels would avoid that, but the snapshot diffs would then need acknowledged baselines. The 90th-percentile delay with extrapolation rides most stalls out.
 - The host decides everything, so a host with a modified page could cheat, and the host plays at 0 ping. Fine for friends.
-- The host's tab ending ends the match: closing it, reloading it, or a laptop going to sleep. There's no host migration.
+- The host's tab ending ends the match: closing it, reloading it, or a laptop going to sleep. There's no host migration; guests are told and sent back to Play online.
 - Some networks (strict corporate, university or mobile ones) block direct connections. Without a TURN relay server, those players can't join; the page says so.
 - Every player's position goes to every client, even behind walls.

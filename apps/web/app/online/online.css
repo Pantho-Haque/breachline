@@ -22,8 +22,8 @@
 .online-team small { color: var(--muted); font-weight: 600; }
 .online-member { display: flex; gap: 10px; align-items: center; padding: 6px 8px; background: rgba(255, 255, 255, 0.04); }
 .online-member.me { outline: 1px solid var(--accent); }
-.online-member span { flex: 1; display: flex; flex-direction: column; font-weight: 700; }
-.online-member span small { font-weight: 500; }
+.online-member > span:has(small) { flex: 1; display: flex; flex-direction: column; font-weight: 700; }
+.online-member > span small { font-weight: 500; }
 .online-member i { font-style: normal; font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
 .online-member i.ready { color: #7be36b; }
 .online-heroes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }

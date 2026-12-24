@@ -135,7 +135,7 @@ describe("p2p party session", () => {
     expect(new Set(a).size).toBe(a.length);
   });
 
-  it("joining while they pick heroes or play is refused with a reason; a wrong code gives up after 20 s", async () => {
+  it("joining while they pick heroes or play is refused with a reason; a wrong code gives up after two tries", async () => {
     const { host, guests: [g] } = await party(1);
     g!.change({ t: "ready", ready: true }); host.change({ t: "ready", ready: true });
     await tick();
@@ -146,7 +146,7 @@ describe("p2p party session", () => {
     expect(await late).toMatch(/already picking heroes or playing/);
     expect(host.members).toHaveLength(2);
     const W = await tab("lost"), lost = W.Party.join("ZZZZZZ", "Lost").catch((e: Error) => e.message);
-    await tick(20_100);
+    await tick(24_500);
     expect(await lost).toMatch(/No open party with that code/);
   });
 
@@ -232,6 +232,7 @@ describe("p2p party session", () => {
     host.leave();
     await tick();
     expect(g!.error).toMatch(/host left/);
+    expect([g!.members, g!.phase, g!.match]).toEqual([[], "lobby", null]); // not stuck in hero select or a dead match
     expect(closed).toEqual(["The host left"]);
   });
 

@@ -23,7 +23,8 @@ type Action = { send(data: unknown, opts?: { target?: string | string[] }): Prom
 
 const APP = `breachline-p${PROTOCOL}`; // pages on another protocol never meet
 const CODE = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I
-const JOIN_MS = 20_000;
+const JOIN_MS = 12_000; // per try (two tries); a normal join takes about 3 s
+const RELAYS = 8; // how many public relays each side uses (the library's default is 5): any one they share is enough
 /** Hero select: 40 s on the clock (ends early when everyone has locked), then a moment to see the team before loading. */
 export const SELECT_MS = 40_000;
 const REVEAL_MS = 2_000;
@@ -64,23 +65,33 @@ export class Party {
     return p;
   }
 
-  /** Joins a friend's party by its code; resolves once the host has let us in. */
+  /**
+   * Joins a friend's party by its code; resolves once the host has let us in. Two tries: the library calls out for
+   * about 8 s and then only once a minute, so when the relays drop those first calls, only a fresh start gets through.
+   */
   static async join(code: string, name: string) {
+    return await Party.knock(code, name) ?? await Party.knock(code, name)
+      ?? Promise.reject(new Error("No open party with that code. Check it, and that the host still has the lobby open."));
+  }
+
+  /** One try at joining: the party, or null if nobody answered in time. Rejects when the host says no. */
+  private static async knock(code: string, name: string) {
     const p = await Party.open(code, false, name);
-    return new Promise<Party>((ok, fail) => {
-      const timer = setTimeout(() => { p.leave(); fail(new Error("No open party with that code. Check it, and that the host still has the lobby open.")); }, JOIN_MS);
+    return new Promise<Party | null>((ok, fail) => {
+      const quit = async () => { clearTimeout(timer); off(); await p.leave(); };
+      const timer = setTimeout(() => void quit().then(() => ok(null)), JOIN_MS);
       const off = p.subscribe(() => {
-        if (p.members.length) { clearTimeout(timer); off(); ok(p); }
-        else if (p.error) { clearTimeout(timer); off(); p.leave(); fail(new Error(p.error)); }
+        if (p.members.some((m) => m.pid === p.me)) { clearTimeout(timer); off(); ok(p); } // the host lists us: we're in
+        else if (p.error) { const why = p.error; void quit().then(() => fail(new Error(why))); }
       });
     });
   }
 
   private static async open(code: string, host: boolean, name: string) {
-    Party.current?.leave();
+    await Party.current?.leave();
     const { joinRoom, selfId } = await import("trystero"); // client only, and only when someone plays online
     let p: Party | null = null;
-    const room = joinRoom({ appId: APP }, code, {
+    const room = joinRoom({ appId: APP, relayConfig: { redundancy: RELAYS } }, code, {
       onJoinError: () => { if (p && !p.members.length) { p.error = "Couldn't connect to the host directly. Your network (or theirs) may block peer-to-peer play."; p.emit(); } },
     });
     p = new Party(code, host, selfId, room, name);
@@ -155,13 +166,14 @@ export class Party {
     return pipe;
   }
 
-  leave() {
+  /** Leaves; await it before joining the same code again (the library hands back a room it is still closing). */
+  async leave() {
     if (this.selectTimer) clearInterval(this.selectTimer);
     this.worker?.terminate();
     this.worker = null;
-    try { this.room.leave(); } catch { /* already gone */ }
     if (Party.current === this) Party.current = null;
     this.subs.clear();
+    try { await this.room.leave(); } catch { /* already gone */ }
   }
 
   // ---- host ----
@@ -231,7 +243,8 @@ export class Party {
       if (!this.match) this.core.leave(peer);
       this.broadcast();
     } else if (peer === this.hostId) {
-      this.error = "The host left the party.";
+      this.error = "The host left, so this party is closed.";
+      this.members = []; this.phase = "lobby"; this.match = null; // nobody's screen waits for a host who is gone
       this.pipe?.onclose?.("The host left");
       this.emit();
     }

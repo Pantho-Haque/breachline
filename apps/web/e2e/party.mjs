@@ -1,0 +1,284 @@
+#!/usr/bin/env node
+// Playing with friends, end to end: up to seven real browsers in one party over real WebRTC. The only stand-in is the
+// relay that introduces them: a tiny Nostr relay in this script (so runs repeat, need no internet, and can lose
+// messages on purpose). `node apps/web/e2e/online.mjs` measures the netcode and uses the public relays.
+//
+//   PARTY_URL=http://localhost:3200 node apps/web/e2e/party.mjs        (needs a dev server: `next dev`)
+//   PARTY_ONLY="lobby,host" …   only scenarios whose name includes one of these · PARTY_SHOTS=dir saves pictures
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { chromium } from "playwright-core";
+
+const BASE = (process.env.PARTY_URL ?? "http://localhost:3200").replace(/\/$/, "");
+const ONLY = (process.env.PARTY_ONLY ?? "").split(",").filter(Boolean), SHOTS = process.env.PARTY_SHOTS;
+const MAPS = ["kiln", "driftyard", "saltworks", "gulshan2", "mirpur", "uttara"]; // packages/game MAPS, in order (checked below)
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+
+// ---------- the relay ----------
+/** Passes events between the browsers' relay sockets. `lose(name)`: true drops that player's event. */
+class Relay {
+  subs = new Set(); lose = () => false;
+  async attach(ctx, name) {
+    await ctx.routeWebSocket(/^wss:/, (ws) => {
+      const mine = new Map(), url = ws.url();
+      ws.onMessage((raw) => {
+        const [t, a, ...filters] = JSON.parse(raw);
+        if (t === "REQ") { this.subs.delete(mine.get(a)); const s = { url, ws, id: a, filters }; mine.set(a, s); this.subs.add(s); ws.send(JSON.stringify(["EOSE", a])); }
+        else if (t === "CLOSE") this.subs.delete(mine.get(a));
+        else if (t === "EVENT") {
+          ws.send(JSON.stringify(["OK", a.id, true, ""]));
+          if (this.lose(name)) return;
+          const x = a.tags.find((g) => g[0] === "x")?.[1];
+          for (const s of this.subs) if (s.url === url && s.filters.some((f) => f.kinds.includes(a.kind) && f["#x"].includes(x))) s.ws.send(JSON.stringify(["EVENT", s.id, a]));
+        }
+      });
+      ws.onClose(() => { for (const s of mine.values()) this.subs.delete(s); });
+    });
+  }
+}
+
+// ---------- players ----------
+const INIT = () => {
+  let locked = null; // pointer lock granted at once, like a desktop browser after a click
+  Object.defineProperty(Document.prototype, "pointerLockElement", { configurable: true, get() { return locked; } });
+  const change = () => queueMicrotask(() => document.dispatchEvent(new Event("pointerlockchange")));
+  Element.prototype.requestPointerLock = function () { if (locked !== this) { locked = this; change(); } return Promise.resolve(); };
+  Document.prototype.exitPointerLock = function () { if (locked) { locked = null; change(); } };
+  const W = window.Worker; // the host's match worker, so the test can skip waits (host.worker.ts "test")
+  window.Worker = class extends W { postMessage(m, ...r) { if (m?.t === "init") window.__match = this; return super.postMessage(m, ...r); } };
+  const rnd = crypto.getRandomValues.bind(crypto); // the host's map draw (p2p.ts launch): window.__map picks it; Next's own draws stay random
+  crypto.getRandomValues = (a) => { rnd(a); if (window.__map !== undefined && a instanceof Uint32Array && a.length === 1 && /launch/.test(new Error().stack)) a[0] = window.__map; return a; };
+};
+const button = (p, name) => p.page.getByRole("button", { name, exact: true });
+const until = (p, fn, arg, timeout = 15_000) => p.page.waitForFunction(fn, arg, { timeout });
+const host = (p, o) => p.page.evaluate((o) => window.__match.postMessage({ t: "test", ...o }), o);
+const lobby = (p) => p.page.evaluate(() => [...document.querySelectorAll(".online-team")].map((t) => [...t.querySelectorAll(".online-member > span:has(small)")].map((s) => s.firstChild.textContent)));
+const sees = (p, a, b) => until(p, ([a, b]) => [a, b].every((names, i) => { const got = [...(document.querySelectorAll(".online-team")[i]?.querySelectorAll(".online-member > span:has(small)") ?? [])].map((s) => s.firstChild.textContent); return got.length === names.length && names.every((n) => got.includes(n)); }), [a, b]).catch(async () => assert.deepEqual(await lobby(p), [a, b], `${p.name}'s lobby`));
+const alert = async (p, re, ms = 40_000) => { const e = p.page.getByRole("alert").filter({ hasText: re }).first(); await e.waitFor({ timeout: ms }); return e; };
+
+class Game {
+  relay = new Relay(); players = []; errors = [];
+  constructor(browser) { this.browser = browser; }
+  async player(name) {
+    const ctx = await this.browser.newContext({ viewport: { width: 1024, height: 640 }, permissions: ["microphone"] });
+    await ctx.addInitScript(INIT);
+    await this.relay.attach(ctx, name);
+    const page = await ctx.newPage(), p = { name, page, ctx };
+    page.on("pageerror", (e) => this.errors.push(`${name}: ${e.message}`));
+    page.on("console", (m) => { if (m.type() === "error" && !/favicon|WebSocket connection/.test(m.text())) this.errors.push(`${name}: ${m.text().slice(0, 250)}`); });
+    page.on("dialog", (d) => d.accept().catch(() => {}));
+    await page.goto(`${BASE}/how-to-play`);
+    await page.evaluate((n) => {
+      localStorage.setItem("breachline:v1:profile", JSON.stringify({ name: n, hero: "kestrel", difficulty: "normal", mode: "standard" }));
+      localStorage.setItem("breachline:v1:settings", JSON.stringify({ preset: "low", volume: 0 }));
+    }, name);
+    this.players.push(p);
+    return p;
+  }
+  /** The first player opens a party from the menu; the others join it by code from theirs. */
+  async party(names) {
+    const ps = await Promise.all(names.map((n) => this.player(n)));
+    await ps[0].page.goto(BASE);
+    await button(ps[0], "Create a party").click();
+    this.code = (await ps[0].page.locator(".online-code b").textContent({ timeout: 30_000 })).trim();
+    for (const p of ps.slice(1)) await this.join(p); // in order, so teams are known: the first three are Team A
+    return ps;
+  }
+  async join(p, code = this.code) {
+    await p.page.goto(BASE);
+    await p.page.getByLabel("Party code").fill(code.toLowerCase());
+    await button(p, "Join").click();
+    await p.page.locator(".online-member.me").waitFor({ timeout: 40_000 });
+  }
+  /** Everyone readies, the host starts, everyone locks in, and the match is up on every screen. */
+  async match(ps, map) {
+    for (const p of ps) await button(p, "Ready").click();
+    await ps[0].page.evaluate((i) => { window.__map = i; }, MAPS.indexOf(map));
+    await button(ps[0], "Start hero select").click();
+    for (const p of ps) { await p.page.locator(".sel-lock").waitFor({ timeout: 15_000 }); await p.page.locator(".sel-lock").click(); }
+    await this.inMatch(ps, map);
+  }
+  async inMatch(ps, map) {
+    await Promise.all(ps.map(async (p) => {
+      await p.page.waitForURL(/\/play\?online=/, { timeout: 30_000 });
+      await until(p, () => window.__bl?.m && window.__bl.opts.online && !window.__bl.opts.online.closed, null, 120_000);
+      await p.page.getByText("Click to play").waitFor({ timeout: 60_000 });
+      await p.page.mouse.click(512, 320);
+      p.id = await p.page.evaluate(() => window.__bl.local);
+    }));
+    const at = await Promise.all(ps.map((p) => p.page.evaluate(() => ({ mid: new URLSearchParams(location.search).get("online"), map: window.__bl.m.map.id, url: new URLSearchParams(location.search).get("map") }))));
+    for (const x of at) assert.deepEqual(x, { mid: at[0].mid, map, url: map }, "everyone is in the same match on the same map");
+  }
+  async close() { await Promise.all(this.players.map((p) => p.ctx.close().catch(() => {}))); }
+}
+/** What a player's screen says about the match (names, teams and heroes by id). */
+const roster = (p) => p.page.evaluate(() => window.__bl.m.players.map((x) => [x.id, x.name, x.team, x.hero, x.bot]).sort((a, b) => (a[0] < b[0] ? -1 : 1)));
+const see = (p, id) => p.page.evaluate((id) => { const x = window.__bl.m.players.find((q) => q.id === id); return { x: x.pos.x, z: x.pos.z, hp: x.hp, alive: x.alive, kills: x.kills }; }, id);
+const phase = (p, ph) => until(p, (ph) => window.__bl.m.phase === ph, ph, 20_000);
+
+// ---------- scenarios ----------
+// loopback, with the microphone permission below (without it a page only offers its default route): otherwise a VPN on
+// this machine carries, and slows, even the traffic between two local browsers
+const browser = await chromium.launch({ ...(process.env.E2E_CHROME ? { executablePath: process.env.E2E_CHROME } : {}), args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--mute-audio", "--allow-loopback-in-peer-connection"] });
+let failed = 0, ran = 0;
+async function scenario(name, fn) {
+  if (ONLY.length && !ONLY.some((o) => name.includes(o))) return;
+  const g = new Game(browser), t0 = Date.now(); let why = "";
+  try { await fn(g); assert.deepEqual([...new Set(g.errors)].slice(0, 4), [], "no page errors"); }
+  catch (e) { why = String(e?.message ?? e).split("\n").slice(0, 8).join("\n     "); if (SHOTS) for (const p of g.players) await p.page.screenshot({ path: `${SHOTS}/fail-${name.slice(0, 20).replace(/\W+/g, "-")}-${p.name}.png` }).catch(() => {}); }
+  await g.close(); ran++; if (why) failed++;
+  console.log(`${why ? "FAIL" : "PASS"}  ${name}  (${((Date.now() - t0) / 1000).toFixed(1)} s)${why ? `\n     ${why}` : ""}`);
+}
+
+await scenario("lobby: six friends join, a seventh is told it's full, teams and ready work, leaving frees the seat", async (g) => {
+  const ps = await g.party(["Ana", "Ben", "Cy", "Dee", "Eli", "Fay"]), [a, b, , d] = ps;
+  for (const p of ps) await sees(p, ["Ana", "Ben", "Cy"], ["Dee", "Eli", "Fay"]);
+  const late = await g.player("Gus");
+  await late.page.goto(`${BASE}/online?code=${g.code}&join=1`);
+  await alert(late, /party is full/);
+  await button(d, "Leave party").click();
+  for (const p of [a, b]) await sees(p, ["Ana", "Ben", "Cy"], ["Eli", "Fay"]);
+  await button(b, "Switch here").click();
+  for (const p of [a, b]) await sees(p, ["Ana", "Cy"], ["Ben", "Eli", "Fay"]);
+  assert.equal(await button(a, "Switch here").count(), 0, "Team B is full: no switch");
+  assert.equal(await button(b, "Start hero select").count(), 0, "only the host can start");
+  const left = ps.filter((p) => p !== d);
+  for (const p of left.slice(1)) await button(p, "Ready").click();
+  assert.ok(await button(a, "Start hero select").isDisabled(), "the host isn't ready yet");
+  await button(a, "Ready").click();
+  await until(a, () => [...document.querySelectorAll("button")].some((x) => x.textContent === "Start hero select" && !x.disabled));
+  await button(b, "Not ready").click();
+  await until(a, () => [...document.querySelectorAll("button")].some((x) => x.textContent === "Start hero select" && x.disabled));
+  if (SHOTS) await a.page.screenshot({ path: `${SHOTS}/lobby.png` });
+});
+
+await scenario("joining: a lost first message is retried, a wrong code says so", async (g) => {
+  let from = 0, lost = 0; // the friend's relays swallow everything for their first 9 s (the library then waits a minute)
+  g.relay.lose = (name) => name === "Ben" && Date.now() - (from ||= Date.now()) < 9_000 && !!++lost;
+  const [a, b] = await g.party(["Ana", "Ben"]);
+  assert.ok(lost > 0, "messages were lost");
+  await sees(a, ["Ana", "Ben"], []); await sees(b, ["Ana", "Ben"], []);
+  const c = await g.player("Cy");
+  await c.page.goto(`${BASE}/online?code=ZZZZZZ&join=1`);
+  await alert(c, /No open party with that code/);
+});
+
+await scenario("hero select: a teammate's locked hero is taken, a latecomer is turned away, the host leaving tells everyone", async (g) => {
+  const [a, b] = await g.party(["Ana", "Ben"]);
+  for (const p of [a, b]) await button(p, "Ready").click();
+  await button(a, "Start hero select").click();
+  for (const p of [a, b]) await p.page.locator(".sel-lock").waitFor();
+  await a.page.locator(".sel-tile").nth(3).click();
+  await a.page.locator(".sel-lock").click();
+  await b.page.waitForTimeout(500);
+  await b.page.locator(".sel-tile").nth(3).click(); // only opens it to look at
+  const late = await g.player("Cy");
+  await late.page.goto(`${BASE}/online?code=${g.code}&join=1`);
+  await alert(late, /already picking heroes or playing/);
+  if (SHOTS) await b.page.screenshot({ path: `${SHOTS}/select.png` });
+  await a.page.goto("about:blank"); // the host closes the tab
+  await alert(b, /host left/i);
+  await b.page.getByRole("button", { name: "Create a party" }).waitFor({ timeout: 5_000 }); // and can start over
+});
+
+for (const map of MAPS.slice(3)) await scenario(`match on ${map}: friends move, duel, drop to a bot, finish, and play again`, async (g) => {
+  const [a, b, c] = await g.party(["Ana", "Ben", "Cy"]); // Ana (host) and Ben on A; Cy moves to B
+  await button(c, "Switch here").click();
+  await sees(a, ["Ana", "Ben"], ["Cy"]);
+  const ps = [a, b, c];
+  await g.match(ps, map);
+  const rs = await Promise.all(ps.map(roster));
+  assert.deepEqual(rs[1], rs[0]); assert.deepEqual(rs[2], rs[0], "the same line-up on every screen");
+  assert.deepEqual(rs[0].filter((x) => !x[4]).map((x) => `${x[1]} ${x[2]}`).sort(), ["Ana 0", "Ben 0", "Cy 1"]);
+  assert.equal(rs[0].length, 6, "bots fill the empty seats");
+  await host(a, { still: true, phaseT: 0.05 });
+  for (const p of ps) await phase(p, "combat");
+
+  // a friend walks with the real W key: the others see them where they see themselves
+  const from = await see(b, b.id);
+  await b.page.keyboard.down("KeyW"); await b.page.waitForTimeout(1200); await b.page.keyboard.up("KeyW");
+  await b.page.waitForTimeout(600);
+  const to = await see(b, b.id);
+  assert.ok(Math.hypot(to.x - from.x, to.z - from.z) > 2, `Ben walked ${Math.hypot(to.x - from.x, to.z - from.z).toFixed(1)} m`);
+  for (const p of [a, c]) {
+    const t0 = Date.now(), off = async () => { const s = await see(p, b.id); return Math.hypot(s.x - to.x, s.z - to.z); };
+    let d = await off(); const trace = [d.toFixed(1)];
+    while (d > 0.5 && Date.now() - t0 < 4_000) { await p.page.waitForTimeout(250); d = await off(); trace.push(d.toFixed(1)); }
+    const net = await b.page.evaluate(() => { const c = window.__bl.opts.online.core; return `rtt ${Math.round(c.rtt * 1000)} ms`; });
+    if (process.env.PARTY_TRACE) console.log(p.name, "sees Ben off by", trace.join(" "), net);
+    assert.ok(d < 0.5, `${p.name} still sees Ben ${d.toFixed(2)} m off after ${Date.now() - t0} ms (${net})`);
+  }
+
+  // a duel: Cy (guest) and Ben face each other 8 m apart on site A; Cy shoots with the real mouse button
+  const duel = await a.page.evaluate(() => {
+    const m = window.__bl.m.map, C = m.size.x / m.w, open = (r, c) => ".ab".includes(m.rows[r]?.[c] ?? "#"), s = m.sites.A;
+    for (let r = Math.floor(s.z0 / C); r < s.z1 / C; r++) for (let c0 = Math.floor(s.x0 / C) - 2; c0 < s.x1 / C; c0++)
+      if ([0, 1, 2, 3, 4, 5].every((i) => [-1, 0, 1].every((k) => open(r + k, c0 + i)))) return { z: (r + 0.5) * C, x0: (c0 + 0.5) * C, x1: (c0 + 4.5) * C };
+    return null;
+  });
+  assert.ok(duel, "an open 8 m lane on site A");
+  // which yaw looks along +x: ask the game itself (forward for yaw 0 is found by where W went)
+  const face = await b.page.evaluate(([f, t]) => { const y = window.__bl.me.yaw, went = Math.atan2(t.x - f.x, t.z - f.z); return y - went; }, [from, to]);
+  await host(a, { place: { [c.id]: { x: duel.x0, z: duel.z, yaw: 0 }, [b.id]: { x: duel.x1, z: duel.z, yaw: 0 } } });
+  await until(c, ([x, z]) => Math.hypot(window.__bl.me.pos.x - x, window.__bl.me.pos.z - z) < 0.3, [duel.x0, duel.z]);
+  await c.page.waitForTimeout(600);
+  const aim = await c.page.evaluate(([id, k]) => {
+    const G = window.__bl, me = G.me, t = G.m.players.find((p) => p.id === id), dx = t.pos.x - me.pos.x, dz = t.pos.z - me.pos.z;
+    G.controls.yaw = Math.atan2(dx, dz) + k; G.controls.pitch = -0.06; return Math.hypot(dx, dz);
+  }, [b.id, face]);
+  assert.ok(aim > 6 && aim < 10, `Cy sees Ben ${aim.toFixed(1)} m away`);
+  const before = (await see(c, c.id)).kills;
+  for (let i = 0; i < 40 && (await see(c, b.id)).alive; i++) { await c.page.mouse.down(); await c.page.waitForTimeout(80); await c.page.mouse.up(); await c.page.waitForTimeout(220); }
+  for (const p of ps) { await until(p, (id) => !window.__bl.m.players.find((x) => x.id === id).alive, b.id, 5_000).catch(() => assert.fail(`${p.name} never saw Ben go down (hp ${p === c ? "?" : ""})`)); assert.equal((await see(p, c.id)).kills, before + 1, `${p.name} sees Cy's kill`); }
+  if (SHOTS) await c.page.screenshot({ path: `${SHOTS}/${map}-duel.png` });
+
+  // Ben leaves from the pause menu: a bot takes the seat, the others play on
+  await b.page.keyboard.press("Escape"); await b.page.evaluate(() => document.exitPointerLock());
+  await button(b, "Leave match").click(); await b.page.getByRole("link", { name: "Leave match" }).click();
+  await b.page.waitForURL(`${BASE}/`);
+  for (const p of [a, c]) await until(p, (id) => window.__bl.m.players.find((x) => x.id === id).bot === true, b.id).catch(() => assert.fail(`${p.name}: no bot took Ben's seat`));
+
+  // match point: the next round ends it; both see the same result and go back to the party
+  await host(a, { score: [4, 4], phaseT: 0.05 }); // the round clock runs out: the defenders win
+  for (const p of [a, c]) await until(p, () => window.__bl.m.over, null, 40_000);
+  const res = await Promise.all([a, c].map((p) => p.page.evaluate(() => ({ score: [...window.__bl.m.score], winner: window.__bl.m.result?.winner }))));
+  assert.deepEqual(res[0], res[1], "the same result on both screens");
+  for (const p of [a, c]) await p.page.getByRole("link", { name: "Back to the party" }).click({ timeout: 30_000 });
+  for (const p of [a, c]) await sees(p, ["Ana"], ["Cy"]);
+  await g.join(b); // Ben comes back with the same code
+  for (const p of ps) await sees(p, ["Ana", "Ben"], ["Cy"]);
+  await g.match(ps, map); // and they play another
+});
+
+await scenario("host leaves mid-match: guests are told and can get out", async (g) => {
+  const [a, b] = await g.party(["Ana", "Ben"]);
+  await g.match([a, b], "kiln");
+  await a.page.evaluate(() => document.exitPointerLock());
+  await button(a, "Leave match").click(); await a.page.getByRole("link", { name: "Leave match" }).click();
+  const box = await alert(b, /host left/i, 15_000);
+  if (SHOTS) await b.page.screenshot({ path: `${SHOTS}/host-left.png` });
+  await box.getByRole("link", { name: "Play online" }).click();
+  await b.page.getByRole("button", { name: "Create a party" }).click(); // starts a party of their own
+  await b.page.locator(".online-member.me").waitFor();
+  await button(a, "Create a party").click(); // the host can too, and isn't pulled back into the old match
+  await a.page.locator(".online-member.me").waitFor();
+});
+
+await scenario("full match: six friends, three a side, all in one match", async (g) => {
+  const ps = await g.party(["Ana", "Ben", "Cy", "Dee", "Eli", "Fay"]), [a] = ps;
+  await g.match(ps, "gulshan2");
+  const rs = await Promise.all(ps.map(roster));
+  for (const r of rs) assert.deepEqual(r, rs[0], "the same line-up on every screen");
+  assert.ok(rs[0].every((x) => !x[4]), "no bots: all six seats are friends");
+  await host(a, { phaseT: 0.05 });
+  for (const p of ps) await phase(p, "combat");
+  await Promise.all(ps.map((p) => p.page.keyboard.down("KeyW"))); await a.page.waitForTimeout(1500);
+  await Promise.all(ps.map((p) => p.page.keyboard.up("KeyW"))); await a.page.waitForTimeout(800);
+  const own = await Promise.all(ps.map((p) => see(p, p.id)));
+  for (const p of ps) for (const [i, q] of ps.entries()) { const s = await see(p, q.id), d = Math.hypot(s.x - own[i].x, s.z - own[i].z); assert.ok(d < 0.5, `${p.name} sees ${q.name} ${d.toFixed(2)} m off`); }
+  if (SHOTS) await ps[1].page.screenshot({ path: `${SHOTS}/six.png` });
+});
+
+await browser.close();
+console.log(`${ran - failed}/${ran} passed`);
+process.exit(failed || !ran ? 1 : 0);
