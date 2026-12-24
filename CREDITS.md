@@ -34,6 +34,26 @@ the game ships WebP copies (colour, OpenGL normal, packed AO/roughness/metal) in
 | Saltworks salt-crust floor, salt heaps (`textures/salt`, colour made greyscale and lifted) | Mud Cracked Dry 03 | Dario Barresi, Dimitrios Savva | https://polyhaven.com/a/mud_cracked_dry_03 |
 | Saltworks whitewashed walls (`textures/plaster`) | Plastered Wall 02 | Charlotte Baglioni | https://polyhaven.com/a/plastered_wall_02 |
 
+## Dhaka maps: Gulshan 2, Mirpur 10, Uttara (map data)
+The street layout, building footprints and heights come from open data, fetched by `tools/maps/fetch.mjs` and
+`fetch_overture.sh`. The raw files are in `maps-src/<id>/01-raw/`, and each one's `SOURCES.md` gives its date.
+
+| Data | Source | Licence |
+| --- | --- | --- |
+| Streets, buildings, building levels, metro viaduct and station, trees, poles | © OpenStreetMap contributors, https://www.openstreetmap.org/copyright | ODbL 1.0 |
+| Extra building footprints (Microsoft ML Buildings, Google Open Buildings) and transport segments | Overture Maps Foundation, https://overturemaps.org | ODbL 1.0 |
+| Shop / office / mosque points (to guess what a building is used for) | Overture Maps Foundation places | CDLA Permissive 2.0 |
+
+The maps are a Produced Work of these databases. The derived data in `maps-src/` is shared under ODbL.
+
+The buildings' looks are invented (`tools/maps/dress.py`); no photos are used.
+
+| Used for | Asset | Licence |
+| --- | --- | --- |
+| Facades, shopfronts, station tile, cast concrete, pavers, leaves (`textures/facade-*`, `station`, `cement`, `paver`, `leaf`) | Drawn by `tools/maps/textures.mjs` | Ours |
+| Shop signs (`textures/signs`): 40 invented Bangla shop names, no real brands | Drawn by `tools/maps/textures.mjs` in Noto Sans Bengali (Google, https://fonts.google.com/noto/specimen/Noto+Sans+Bengali); only the rendered atlas ships | SIL Open Font License 1.1 |
+| Buses, rickshaw art, billboards, road signs, posters (`textures/banners`): invented operators and products, public place names only | Drawn by `tools/maps/textures.mjs` in Noto Sans Bengali (Google, SIL OFL) | Ours |
+
 ## Guns (Quaternius, CC0)
 "Ultimate Guns Pack" by Quaternius (https://quaternius.com/packs/ultimategun.html), CC0 1.0 (public domain,
 https://creativecommons.org/publicdomain/zero/1.0/). The GLB files came from the pack's mirror on Poly Pizza

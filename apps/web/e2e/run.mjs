@@ -27,7 +27,8 @@ const VIEW = { width: 800, height: 500 };
 const LOAD = 300_000; // a match load in software GL (assets, warm-up, the 4 s versus screen)
 const ALLOWED = [/pointer ?lock/i];
 const HEROES = ["kestrel", "ember", "murk", "lumen", "anvil", "mend"];
-const MAPS = ["kiln", "driftyard", "saltworks"];
+const DHAKA = ["gulshan2", "mirpur", "uttara"];
+const MAPS = ["kiln", "driftyard", "saltworks", ...DHAKA];
 
 // ---------- the one-browser-at-a-time lock ----------
 function takeLock() {
@@ -267,6 +268,77 @@ async function main() {
       await sim(page, 1);
       assert.ok((await bl(page, () => window.__bl.renderer.renderer.info.render.frame)) > f0, "frames render");
       assert.ok(await bl(page, () => window.__bl.renderer.renderer.info.render.calls > 0), "draw calls issued");
+    });
+  }
+
+  // The Dhaka maps, played through: the model matches the grid, you run from spawn to each site on the real controls'
+  // path, plant there, and the round resolves; the next one starts. E2E_SHOTS saves what the player saw.
+  for (const map of DHAKA) for (const site of ["A", "B"]) {
+    await scenario(`Dhaka ${map}: run to ${site}, plant, ${site === "A" ? "defuse" : "detonate"}, next round`, async (page, note) => {
+      await match(page, { map });
+      await clickToPlay(page);
+      await freezeBots(page);
+      const sun = await bl(page, () => {
+        const R = window.__bl.renderer, sun = [];
+        R.scene.traverse((o) => {
+          if (o.isDirectionalLight && o.castShadow) sun.push(!!o.shadow.map);
+        });
+        return sun;
+      });
+      assert.deepEqual(sun, [true], "the sun's shadow map is baked");
+      await toCombat(page);
+      // run there: the site's own way-field (the same one the floor arrows use) drives the movement keys' command
+      await bl(page, (site) => {
+        const g = window.__bl, m = g.m, me = g.me, map = m.map, C = map.size.x / map.w, ch = site.toLowerCase();
+        m.charge.state = "carried"; m.charge.carrier = me.id;
+        const ok = (r, c) => ".abTD".includes(map.rows[r]?.[c] ?? "#"), free = (r, c) => [-1, 0, 1].every((a) => [-1, 0, 1].every((b) => ok(r + a, c + b)));
+        const s = map.sites[site], cr = (s.z0 + s.z1) / 2 / C, cc = (s.x0 + s.x1) / 2 / C, goals = [];
+        map.rows.forEach((row, r) => [...row].forEach((x, c) => { if (x === ch && free(r, c)) goals.push([Math.hypot(r - cr, c - cc), r, c]); }));
+        goals.sort((a, b) => a[0] - b[0]);
+        const [, gr, gc] = goals[0], d = new Map([[gr * map.w + gc, 0]]), q = [[gr, gc]];
+        for (let i = 0; i < q.length; i++) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const r = q[i][0] + a, c = q[i][1] + b, k = r * map.w + c;
+          if (ok(r, c) && !d.has(k)) { d.set(k, d.get(q[i][0] * map.w + q[i][1]) + 1); q.push([r, c]); }
+        }
+        const run = (window.__run = { start: m.time, arrived: 0, still: 0, worst: 0, last: { ...me.pos, t: m.time } });
+        const sample = g.controls.sample.bind(g.controls);
+        g.controls.sample = () => {
+          const r = Math.floor(me.pos.z / C), c = Math.floor(me.pos.x / C), here = d.get(r * map.w + c);
+          const inp = sample();
+          if (m.time > run.last.t) {
+            const moved = Math.hypot(me.pos.x - run.last.x, me.pos.z - run.last.z);
+            run.still = moved < 0.3 * (m.time - run.last.t) ? run.still + m.time - run.last.t : 0;
+            if (!run.arrived) run.worst = Math.max(run.worst, run.still);
+            run.last = { ...me.pos, t: m.time };
+          }
+          if (run.arrived || here === 0) { run.arrived ||= m.time; return { ...inp, mx: 0, mz: 0, use: true }; }
+          const next = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => [r + a, c + b]).filter(([a, b]) => (d.get(a * map.w + b) ?? 1e9) < here)
+            .sort(([a, b], [e, f]) => Math.hypot(a - gr, b - gc) - Math.hypot(e - gr, f - gc))[0];
+          const yaw = Math.atan2(-((next[1] + 0.5) * C - me.pos.x), -((next[0] + 0.5) * C - me.pos.z));
+          g.controls.yaw = yaw;
+          return { ...inp, yaw, mx: 0, mz: 1 };
+        };
+      }, site);
+      await sim(page, 5);
+      if (process.env.E2E_SHOTS) await page.screenshot({ path: join(process.env.E2E_SHOTS, `${map}-${site}-run.png`) });
+      await until(page, () => window.__run.arrived > 0, null, LOAD);
+      const run = await bl(page, () => ({ sec: window.__run.arrived - window.__run.start, worst: window.__run.worst }));
+      note(`spawn to ${site} in ${run.sec.toFixed(1)} s, longest standstill ${run.worst.toFixed(2)} s`);
+      assert.ok(run.sec < 32, "a site is a run of under 32 s away");
+      assert.ok(run.worst < 1, "never stuck on the way");
+      await until(page, () => window.__bl.m.phase === "planted", null, LOAD);
+      assert.equal(await bl(page, () => window.__bl.m.charge.site), site);
+      if (process.env.E2E_SHOTS) await page.screenshot({ path: join(process.env.E2E_SHOTS, `${map}-${site}-planted.png`) });
+      if (site === "A") await bl(page, () => {
+        const g = window.__bl, m = g.m, c = m.charge.pos, d = m.players.find((p) => p.team !== g.me.team && p.alive);
+        d.pos = { x: c.x + 0.5, y: c.y, z: c.z }; d.vel = { x: 0, y: 0, z: 0 };
+        g.bots.think = () => ({ [d.id]: { mx: 0, mz: 0, yaw: d.yaw, pitch: 0, jump: false, crouch: false, walk: false, fire: false, reload: false, use: true, slot: d.slot, ability: null, ads: 0, ping: false, drop: false, reset: false, dropCharge: false } });
+      });
+      else await bl(page, () => { window.__bl.m.phaseT = 2; }); // the last seconds of the fuse
+      await until(page, () => window.__bl.m.phase === "end", null, LOAD);
+      assert.equal(await bl(page, () => window.__bl.m.charge.state), site === "A" ? "defused" : "exploded");
+      await skipEnd(page);
+      await until(page, () => window.__bl.m.round === 2 && window.__bl.m.phase === "buy", null, 60_000);
     });
   }
 

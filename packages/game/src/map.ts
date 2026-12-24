@@ -1,13 +1,15 @@
 // A map is a text grid. Each cell is CELL metres square.
 //   #  wall          o  low cover (1.1 m)     O  high cover (2.5 m: above a jump off low cover, 1.1 + 1.24)
+//   m  vehicle cover (1.7 m: hides all but the top of a standing head, only climbed from low cover)
 //   .  floor         a / b  site A / B floor (plantable)
 //   T  attacker spawn          D  defender spawn
 import type { Side } from "./data";
-import { DRIFTYARD, SALTWORKS } from "./maps";
+import { DRIFTYARD, GULSHAN2, MIRPUR, SALTWORKS, UTTARA } from "./maps";
+export { DHAKA_CALLOUTS } from "./maps";
 
 export const CELL = 2;
 const WALL_H = 5;
-const COVER_H: Record<string, number> = { "#": WALL_H, o: 1.1, O: 2.5 };
+const COVER_H: Record<string, number> = { "#": WALL_H, o: 1.1, m: 1.7, O: 2.5 };
 
 export interface Box { min: [number, number, number]; max: [number, number, number]; kind: "wall" | "low" | "high" | "ability"; }
 export interface Vec { x: number; y: number; z: number; }
@@ -129,6 +131,9 @@ export const MAPS = {
   kiln: parseMap("kiln", "Kiln", KILN),
   driftyard: parseMap("driftyard", "Driftyard", DRIFTYARD),
   saltworks: parseMap("saltworks", "Saltworks", SALTWORKS),
+  gulshan2: parseMap("gulshan2", "Gulshan 2", GULSHAN2),
+  mirpur: parseMap("mirpur", "Mirpur 10", MIRPUR),
+  uttara: parseMap("uttara", "Uttara", UTTARA),
 };
 export type MapId = keyof typeof MAPS;
 

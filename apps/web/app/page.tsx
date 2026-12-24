@@ -1,12 +1,11 @@
 "use client";
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { HEROES, MAPS, MODES, heroById, type Difficulty, type Mode } from "@breachline/game";
 import { Portrait } from "@/components/Portrait";
 import { SettingsPanel } from "@/components/SettingsPanel";
-import { DEFAULTS, load, save, type MatchRecord, type Profile, type Settings, type Stats } from "@/lib/storage";
+import { DEFAULTS, load, pickMap, save, type MatchRecord, type Profile, type Settings, type Stats } from "@/lib/storage";
 import { music, uiHandlers, uiSound } from "@/client/music";
 import { setMuted } from "@/client/audio";
 import { levelOf, today } from "@/lib/progress";
@@ -73,15 +72,8 @@ export default function Menu() {
       <section className="home-main" key={tab}>
         {tab === "play" && (
           <>
-            <div className="eyebrow home-in" style={{ animationDelay: "0ms" }}>3v3 · tactical · heroes</div>
-            <h1 className="home-logo" aria-label="Breachline">
-              <span>{[..."BREACH"].map((c, i) => <span key={i} style={{ animationDelay: `${60 + i * 45}ms` }}>{c}</span>)}</span>
-              <span className="accent">{[..."LINE"].map((c, i) => <span key={i} style={{ animationDelay: `${330 + i * 45}ms` }}>{c}</span>)}</span>
-            </h1>
-            {touch && <p className="notice">Breachline needs a keyboard and mouse. Open it on a laptop or desktop.</p>}
-
             {/* who you are: callsign, account level and today's first-win bonus */}
-            <div className="home-card-me home-in" style={{ animationDelay: "300ms" }}>
+            <aside className="home-card-me home-in" style={{ animationDelay: "300ms" }} aria-label="You">
               <label className="field">Callsign
                 <input value={profile.name} maxLength={16} onChange={(e) => updateProfile({ ...profile, name: e.target.value })} />
               </label>
@@ -90,7 +82,18 @@ export default function Menu() {
                 <div><span>Level {lvl.level}</span><i><em style={{ width: `${(lvl.into / lvl.need) * 100}%` }} /></i></div>
                 {stats.winDay !== today() && <small className="home-bonus">First win today: double XP</small>}
               </div>
-            </div>
+              <div className="home-record">
+                <span><b>{stats.matches}</b> matches</span>
+                <span><b>{stats.wins}</b> wins</span>
+                <span><b>{stats.deaths ? (stats.kills / stats.deaths).toFixed(2) : stats.kills}</b> K/D</span>
+              </div>
+            </aside>
+            <div className="eyebrow home-in" style={{ animationDelay: "0ms" }}>3v3 · tactical · heroes</div>
+            <h1 className="home-logo" aria-label="Breachline">
+              <span>{[..."BREACH"].map((c, i) => <span key={i} style={{ animationDelay: `${60 + i * 45}ms` }}>{c}</span>)}</span>
+              <span className="accent">{[..."LINE"].map((c, i) => <span key={i} style={{ animationDelay: `${330 + i * 45}ms` }}>{c}</span>)}</span>
+            </h1>
+            {touch && <p className="notice">Breachline needs a keyboard and mouse. Open it on a laptop or desktop.</p>}
 
             {/* the guided training: offered first until you've finished it, then a small replay link */}
             <button type="button" className={`home-train home-in${profile.trained ? " done" : ""}`} style={{ animationDelay: "340ms" }}
@@ -114,8 +117,13 @@ export default function Menu() {
                 ))}
               </div>
               {/* Standard, fast and practice (pick any agent to explore) go through hero select; deathmatch goes straight in with the last hero. */}
-              <button type="button" className="home-play" onClick={() => { const pick = profile.mode !== "deathmatch"; if (!pick) music.fadeOut(); router.push(pick ? "/select" : `/play?${new URLSearchParams({ mode: profile.mode, hero: profile.hero, difficulty: profile.difficulty })}`); }}>
-                <span>Play</span><small>{MODES[profile.mode]?.name} vs {profile.difficulty} bots · {Object.keys(MAPS).length} maps</small>
+              <div className="home-maps" role="radiogroup" aria-label="Map">
+                {["random", ...Object.keys(MAPS)].map((id) => (
+                  <button key={id} type="button" role="radio" aria-checked={profile.map === id} style={id === "random" ? undefined : { backgroundImage: `linear-gradient(transparent 20%, rgba(8, 11, 16, 0.88)), url(/ui/maps/${id}.webp)` }} onClick={() => updateProfile({ ...profile, map: id })}>{id === "random" ? "Random map" : mapName(id)}</button>
+                ))}
+              </div>
+              <button type="button" className="home-play" onClick={() => { const pick = profile.mode !== "deathmatch"; if (!pick) music.fadeOut(); router.push(pick ? "/select" : `/play?${new URLSearchParams({ mode: profile.mode, hero: profile.hero, difficulty: profile.difficulty, map: pickMap(profile) })}`); }}>
+                <span>Play</span><small>{MODES[profile.mode]?.name} vs {profile.difficulty} bots · {profile.map === "random" ? "random map" : mapName(profile.map)}</small>
               </button>
             </section>
 
@@ -130,11 +138,6 @@ export default function Menu() {
               </div>
             </section>
 
-            <div className="home-record home-in" style={{ animationDelay: "540ms" }}>
-              <span><b>{stats.matches}</b> matches</span>
-              <span><b>{stats.wins}</b> wins</span>
-              <span><b>{stats.deaths ? (stats.kills / stats.deaths).toFixed(2) : stats.kills}</b> K/D</span>
-            </div>
           </>
         )}
 
@@ -173,7 +176,6 @@ export default function Menu() {
         )}
       </section>
 
-      <footer className="home-foot muted">New here? <Link href="/how-to-play">How to Play</Link></footer>
     </main>
   );
 }

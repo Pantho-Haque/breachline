@@ -1,0 +1,10 @@
+{
+  "fetched": "2026-11-24T18:11:19.616Z",
+  "endpoint": "https://api.openstreetmap.org/api/0.6/map",
+  "tiles": 9,
+  "centre": [
+    23.79475,
+    90.41462
+  ],
+  "radius": 700
+}

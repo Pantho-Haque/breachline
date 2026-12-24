@@ -1,0 +1,35 @@
+{
+  "drawCalls": 21,
+  "triangles": 59486,
+  "meshes": [
+    "M_asphalt",
+    "M_banners",
+    "M_brick",
+    "M_cement",
+    "M_container",
+    "M_facade-glass",
+    "M_facade-net",
+    "M_facade-office",
+    "M_facade-old",
+    "M_facade-res",
+    "M_facade-shop",
+    "M_leaf",
+    "M_metal",
+    "M_paint",
+    "M_paver",
+    "M_plain",
+    "M_planks",
+    "M_plaster",
+    "M_signs",
+    "M_station",
+    "M_tiles"
+  ],
+  "bytes": 709872,
+  "rawBytes": 4232348,
+  "budget": {
+    "drawCalls": 40,
+    "triangles": 150000,
+    "bytes": 8388608
+  },
+  "overBudget": []
+}

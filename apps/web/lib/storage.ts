@@ -1,14 +1,14 @@
 // Everything a player keeps, in this browser's local storage, under versioned keys.
 // Blocked or empty storage (private windows, cleared data) never breaks the game: reads fall back to defaults.
-import type { Difficulty, Mode } from "@breachline/game";
+import { MAPS, type Difficulty, type Mode } from "@breachline/game";
 import { today, xpFor, type XpGain } from "./progress";
 
 export type Action =
   | "forward" | "back" | "left" | "right" | "jump" | "crouch" | "walk" | "reload" | "use"
   | "buy" | "scoreboard" | "primary" | "sidearm" | "knife" | "abilityC" | "abilityQ" | "abilityE" | "abilityX" | "ping" | "drop" | "comms" | "reset" | "dropCharge" | "tacmap";
 
-/** `trained`: finished the guided training (the menu stops offering it first). */
-export interface Profile { name: string; hero: string; difficulty: Difficulty; mode: Mode; trained: boolean }
+/** `trained`: finished the guided training (the menu stops offering it first). `map`: a map id, or "random". */
+export interface Profile { name: string; hero: string; difficulty: Difficulty; mode: Mode; trained: boolean; map: string }
 export interface Settings {
   sensitivity: number; // 1 = 0.0022 rad per pixel
   fov: number;
@@ -41,7 +41,7 @@ export const DEFAULT_KEYS: Record<Action, string> = {
   dropCharge: "Digit4", tacmap: "KeyM",
 };
 export const DEFAULTS = {
-  profile: { name: "Player", hero: "kestrel", difficulty: "normal", mode: "standard", trained: false } as Profile,
+  profile: { name: "Player", hero: "kestrel", difficulty: "easy", mode: "standard", trained: false, map: "random" } as Profile,
   settings: { sensitivity: 1, fov: 90, volume: 0.6, musicVolume: 0.5, menuSound: true, voice: true, preset: "medium", highlight: "#ff3b6b", reducedFlash: false, aimToggle: false, minimapRotate: false, keys: DEFAULT_KEYS, crosshair: DEFAULT_CROSSHAIR } as Settings,
   history: [] as MatchRecord[],
   stats: { matches: 0, wins: 0, losses: 0, draws: 0, kills: 0, deaths: 0, headshots: 0, shots: 0, hits: 0, xp: 0, winDay: "" } as Stats,
@@ -78,6 +78,7 @@ export function load<K extends Key>(k: K): (typeof DEFAULTS)[K] {
     if (k === "profile") {
       merged.difficulty = oneOf(merged.difficulty, ["easy", "normal", "hard"], DEFAULTS.profile.difficulty);
       merged.mode = oneOf(merged.mode, ["standard", "fast", "practice", "deathmatch"], DEFAULTS.profile.mode);
+      merged.map = oneOf(merged.map, ["random", ...Object.keys(MAPS)], DEFAULTS.profile.map);
     }
     if (k === "settings") {
       const s = merged as unknown as Settings, v = isObj(value) ? value : {};
@@ -135,3 +136,6 @@ export function recordMatch(rec: MatchRecord, shots: number, hits: number): Matc
   save("mastery", { ...mastery, [rec.hero]: was + earned });
   return { gain, before, after: s.xp, hero: { id: rec.hero, gain: earned, before: was, after: was + earned } };
 }
+
+/** The map a profile plays next: its chosen one, or a random one. */
+export const pickMap = (p: Profile) => (Object.hasOwn(MAPS, p.map) ? p.map : Object.keys(MAPS)[Math.floor(Math.random() * Object.keys(MAPS).length)]!);

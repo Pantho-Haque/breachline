@@ -4,7 +4,9 @@
 // Each map has a THEME: its materials, tints, light and landmarks.
 // The static map is merged into one mesh per material, with UVs in metres so every texture tiles at its real size.
 import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { CELL, walkable, type Box, type GameMap, type Rect } from "@breachline/game";
 import type { Settings } from "@/lib/storage";
@@ -24,6 +26,19 @@ const SURFACES = {
   plate: { dir: "plate", size: 1 },
   salt: { dir: "salt", size: 4 }, // greyscale cracked crust
   plaster: { dir: "plaster", size: 2.23 },
+  // the Dhaka maps' drawn surfaces (tools/maps/textures.mjs). A facade is 4 × 4 different bays of 3.2 m, tinted per building
+  "facade-res": { dir: "facade-res", size: 12.8 },
+  "facade-old": { dir: "facade-old", size: 12.8 },
+  "facade-shop": { dir: "facade-shop", size: 12.8 },
+  "facade-glass": { dir: "facade-glass", size: 12.8 },
+  "facade-office": { dir: "facade-office", size: 12.8 },
+  "facade-net": { dir: "facade-net", size: 12.8 },
+  station: { dir: "station", size: 4 },
+  cement: { dir: "cement", size: 4.8 },
+  paver: { dir: "paver", size: 3.2 },
+  leaf: { dir: "leaf", size: 2 },
+  plain: { dir: "", size: 1 }, // vehicles, cables, railings: vertex colour only
+  paint: { dir: "", size: 1 }, // road markings, a centimetre above the floor
 } as const;
 type Surface = keyof typeof SURFACES;
 
@@ -32,6 +47,7 @@ const PLINTH = 0.35, BAND = [3.3, 3.55] as const, CAP = 0.14, CAP_LIP = 0.06;
 
 function material(s: Surface, preset: Settings["preset"], manager: THREE.LoadingManager) {
   const { dir, size } = SURFACES[s];
+  if (!dir) return new THREE.MeshStandardMaterial({ vertexColors: true, roughness: s === "paint" ? 0.85 : 0.55, metalness: 0, polygonOffset: s === "paint", polygonOffsetFactor: -1 });
   const loader = new THREE.TextureLoader(manager);
   const load = (name: string, srgb = false) => {
     const t = loader.load(fileUrl(`/textures/${dir}/${name}.webp`), s === "planks" && srgb ? crateFrame : undefined);
@@ -411,7 +427,8 @@ function lights(scene: THREE.Scene, map: GameMap, settings: Settings, dome: THRE
   sun.castShadow = settings.preset !== "low";
   const size = settings.preset === "high" ? 4096 : 2048;
   sun.shadow.mapSize.set(size, size);
-  Object.assign(sun.shadow.camera, { left: -56, right: 56, top: 56, bottom: -56, near: 1, far: 170 });
+  const half = Math.max(map.size.x, map.size.z) / 2 + 16; // 56 m on the 80×60 m maps, 96 m on the 160×120 m Dhaka maps
+  Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 1, far: 170 + (half - 56) * 2 });
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.03;
   sun.shadow.radius = 2;
@@ -489,6 +506,8 @@ interface Theme {
   floor: Surface; site: Surface; floorTint: THREE.Color; spawnTint: THREE.Color; siteTint: THREE.Color; sitePaint: string;
   wall(b: Box, i: number, out: Parts): void; low(b: Box, i: number, out: Parts): void; high(b: Box, i: number, out: Parts): void;
   landmarks(map: GameMap, out: Parts): void;
+  /** A generated model (tools/maps, public/maps/<id>.glb) drawn in place of the themed boxes and landmarks. */
+  model?: string;
 }
 const WHITE = new THREE.Color(1, 1, 1);
 const THEMES: Record<string, Theme> = {
@@ -524,6 +543,65 @@ const THEMES: Record<string, Theme> = {
   },
 };
 
+// The Dhaka maps (tools/maps): real streets, generated buildings; a hazy afternoon over the city.
+const dhaka = (model: string, over: Partial<Theme> = {}): Theme => ({
+  sky: "#a9bccb", horizon: "#dcd6c8", fog: [45, 230], skyIntensity: 0.95,
+  // high sun from the south-west corner, far enough out that the towers on that side are in front of it (shadow camera)
+  hemi: ["#e6e8e6", "#8a7c68"], sun: { color: "#ffe6c0", intensity: 3.3, from: [-76, 150, -50] },
+  fill: [0.4, 1.8], env: 1.05, exposure: 1,
+  grade: { horizon: [1.45, 1.32, 1.12], zenith: [1.35, 1.28, 1.15], ground: [1.4, 1.18, 0.9], glow: 2.5 },
+  floor: "asphalt", site: "concrete", floorTint: new THREE.Color(0.95, 0.94, 0.92), spawnTint: new THREE.Color(0.85, 0.85, 0.85), siteTint: WHITE, sitePaint: "#f6f2e6",
+  wall: brickWall, low: (b, i, o) => crate(b, i, o), high: shed, landmarks: () => {}, model, ...over,
+});
+THEMES.gulshan2 = dhaka("/maps/gulshan2.glb");
+THEMES.mirpur = dhaka("/maps/mirpur.glb", { site: "tiles" });
+THEMES.uttara = dhaka("/maps/uttara.glb");
+
+/**
+ * A generated map model: one mesh per surface named M_<surface>, with vertex colours. Each is unpacked (meshopt
+ * quantises), flattened to world space and given the surface's material and metre UVs, like the procedural maps.
+ * Facades bring their own UVs (whole bays), and the two sign atlases are drawn as they are.
+ */
+function model(scene: THREE.Scene, url: string, settings: Settings, manager: THREE.LoadingManager) {
+  new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).load(fileUrl(url), (gltf) => {
+    gltf.scene.updateMatrixWorld(true);
+    gltf.scene.traverse((o) => {
+      const src = o as THREE.Mesh, s = /^M_(.+)$/.exec(src.name)?.[1];
+      if (src.isMesh && (s === "signs" || s === "banners")) { // UVs into an atlas (tools/maps/textures.mjs)
+        const map = new THREE.TextureLoader(manager).load(fileUrl(`/textures/${s}/color.webp`));
+        map.flipY = false; // glTF UVs: origin top left
+        map.colorSpace = THREE.SRGBColorSpace;
+        map.anisotropy = settings.preset === "high" ? 8 : 4;
+        const mesh = new THREE.Mesh(src.geometry, new THREE.MeshStandardMaterial({ map, roughness: 0.7, metalness: 0 }));
+        mesh.applyMatrix4(src.matrixWorld);
+        mesh.receiveShadow = true;
+        mesh.updateMatrix();
+        mesh.matrixAutoUpdate = false;
+        scene.add(mesh);
+        return;
+      }
+      if (!src.isMesh || !s || !(s in SURFACES)) return;
+      const g = new THREE.BufferGeometry();
+      for (const [k, a] of Object.entries(src.geometry.attributes)) {
+        const n = a.itemSize, f = new Float32Array(a.count * n), get = [a.getX, a.getY, a.getZ, a.getW];
+        for (let i = 0; i < a.count; i++) for (let j = 0; j < n; j++) f[i * n + j] = get[j]!.call(a, i);
+        g.setAttribute(k, new THREE.BufferAttribute(f, n));
+      }
+      g.setIndex(src.geometry.index);
+      g.applyMatrix4(src.matrixWorld);
+      if (!s.startsWith("facade-")) {
+        g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(g.attributes.position!.count * 2), 2));
+        worldUV(g);
+      }
+      const mesh = new THREE.Mesh(g, material(s as Surface, settings.preset, manager));
+      mesh.castShadow = s !== "paint";
+      mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false;
+      scene.add(mesh);
+    });
+  });
+}
+
 /** `ready` resolves once every texture and the sky have arrived, so the renderer can warm up before play. */
 export function buildWorld(scene: THREE.Scene, map: GameMap, settings: Settings): { barrier: THREE.Group; ready: Promise<void>; sites: SiteSigns; exposure: number } {
   const manager = new THREE.LoadingManager();
@@ -534,8 +612,8 @@ export function buildWorld(scene: THREE.Scene, map: GameMap, settings: Settings)
   lights(scene, map, settings, sky(scene, theme), manager, theme);
 
   const parts = Object.fromEntries(Object.keys(SURFACES).map((k) => [k, []])) as unknown as Parts;
-  solids(map, parts, theme);
-  floors(map, parts, theme);
+  if (theme.model) model(scene, theme.model, settings, manager);
+  else { solids(map, parts, theme); floors(map, parts, theme); }
   theme.landmarks(map, parts);
   for (const s of Object.keys(parts) as Surface[]) {
     if (!parts[s].length) continue;

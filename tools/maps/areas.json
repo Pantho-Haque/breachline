@@ -1,0 +1,47 @@
+{
+  "gulshan2": {
+    "name": "Gulshan 2",
+    "lat": 23.79475,
+    "lon": 90.41462,
+    "radius": 700,
+    "searchRadius": 380,
+    "defaultLevels": 10,
+    "profile": "gulshan",
+    "sizeM": [
+      160,
+      120
+    ]
+  },
+  "mirpur": {
+    "name": "Mirpur 10",
+    "lat": 23.80709,
+    "lon": 90.36861,
+    "radius": 700,
+    "searchRadius": 380,
+    "defaultLevels": 6,
+    "profile": "mirpur",
+    "requireMetro": true,
+    "maxOpenSquareM": 28,
+    "siteSpread": {
+      "dc": 8,
+      "dr": 10
+    },
+    "sizeM": [
+      160,
+      120
+    ]
+  },
+  "uttara": {
+    "name": "Uttara",
+    "lat": 23.8661,
+    "lon": 90.3986,
+    "radius": 700,
+    "searchRadius": 380,
+    "defaultLevels": 6,
+    "profile": "uttara",
+    "sizeM": [
+      160,
+      120
+    ]
+  }
+}

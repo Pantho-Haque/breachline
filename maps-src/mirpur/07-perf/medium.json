@@ -1,0 +1,280 @@
+{
+ "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
+ "preset": "medium",
+ "size": "1600x900",
+ "dpr": 1,
+ "throttle": 1,
+ "vsync": false,
+ "summary": {
+  "fps": 222.7,
+  "frameAvg": 4.49,
+  "p95": 7.6,
+  "p99": 9.8,
+  "long33": 0,
+  "drawCallsAvg": 62.9,
+  "drawCallsMax": 79,
+  "trianglesAvg": 198553,
+  "heapSlopeMBs": 0.099,
+  "hudPushesPerSec": 9.7,
+  "reactCommitsPerSec": 9.9,
+  "jsMs": {
+   "charge": 0.001,
+   "avatars(part)": 0.009,
+   "pickups": 0.002,
+   "fx.sync": 0.002,
+   "auras": 0.001,
+   "tags": 0.07,
+   "viewmodel": 0.092,
+   "fx.update": 0.004,
+   "blast": 0.001,
+   "gl.render": 3.743,
+   "render": 4.106,
+   "frame": 4.191,
+   "bots": 0.024,
+   "events+audio": 0.006,
+   "renderEvents": 0.001,
+   "hud": 0.004
+  }
+ },
+ "windows": [
+  {
+   "fps": 222.7,
+   "frameAvg": 4.49,
+   "p50": 4.1,
+   "p95": 7.7,
+   "p99": 10.7,
+   "long33": 0,
+   "long50": 0,
+   "frames": 2675,
+   "jsMs": {
+    "charge": 0.002,
+    "avatars(part)": 0.014,
+    "pickups": 0.002,
+    "fx.sync": 0.002,
+    "auras": 0.001,
+    "tags": 0.07,
+    "viewmodel": 0.092,
+    "fx.update": 0.005,
+    "blast": 0.001,
+    "gl.render": 3.735,
+    "render": 4.106,
+    "frame": 4.191,
+    "bots": 0.034,
+    "events+audio": 0.012,
+    "renderEvents": 0.002,
+    "hud": 0.004
+   },
+   "drawCalls": {
+    "avg": 62.9,
+    "max": 79
+   },
+   "triangles": {
+    "avg": 199698,
+    "max": 200817
+   },
+   "memory": {
+    "start": {
+     "geometries": 152,
+     "textures": 106,
+     "programs": 48
+    },
+    "end": {
+     "geometries": 152,
+     "textures": 106,
+     "programs": 48
+    }
+   },
+   "heapMB": {
+    "min": 58.2,
+    "max": 89,
+    "slopeMBs": 0.789
+   },
+   "hudPushesPerSec": 9.7,
+   "reactCommitsPerSec": 9.9,
+   "pixelRatio": 1,
+   "phase": "combat",
+   "round": 1,
+   "effects": 1
+  },
+  {
+   "fps": 222.7,
+   "frameAvg": 4.49,
+   "p50": 4.1,
+   "p95": 7.5,
+   "p99": 9.6,
+   "long33": 0,
+   "long50": 0,
+   "frames": 2676,
+   "jsMs": {
+    "charge": 0.001,
+    "avatars(part)": 0.009,
+    "pickups": 0.002,
+    "fx.sync": 0.003,
+    "auras": 0.001,
+    "tags": 0.07,
+    "viewmodel": 0.095,
+    "fx.update": 0.004,
+    "blast": 0.001,
+    "gl.render": 3.743,
+    "render": 4.074,
+    "frame": 4.132,
+    "bots": 0.024,
+    "events+audio": 0.006,
+    "renderEvents": 0.001,
+    "hud": 0.004
+   },
+   "drawCalls": {
+    "avg": 65.8,
+    "max": 78
+   },
+   "triangles": {
+    "avg": 198553,
+    "max": 200215
+   },
+   "memory": {
+    "start": {
+     "geometries": 152,
+     "textures": 106,
+     "programs": 48
+    },
+    "end": {
+     "geometries": 152,
+     "textures": 106,
+     "programs": 48
+    }
+   },
+   "heapMB": {
+    "min": 51.1,
+    "max": 88.8,
+    "slopeMBs": -0.827
+   },
+   "hudPushesPerSec": 9.7,
+   "reactCommitsPerSec": 9.7,
+   "pixelRatio": 1,
+   "phase": "combat",
+   "round": 1,
+   "effects": 1
+  },
+  {
+   "fps": 216.2,
+   "frameAvg": 4.62,
+   "p50": 4.2,
+   "p95": 7.6,
+   "p99": 9.8,
+   "long33": 0,
+   "long50": 0,
+   "frames": 2597,
+   "jsMs": {
+    "charge": 0.001,
+    "avatars(part)": 0.007,
+    "pickups": 0.002,
+    "fx.sync": 0.002,
+    "auras": 0.001,
+    "tags": 0.044,
+    "viewmodel": 0.054,
+    "fx.update": 0.002,
+    "blast": 0.001,
+    "gl.render": 4.105,
+    "render": 4.324,
+    "frame": 4.36,
+    "bots": 0.01,
+    "events+audio": 0.003,
+    "renderEvents": 0,
+    "hud": 0.004
+   },
+   "drawCalls": {
+    "avg": 44.8,
+    "max": 63
+   },
+   "triangles": {
+    "avg": 195463,
+    "max": 200341
+   },
+   "memory": {
+    "start": {
+     "geometries": 152,
+     "textures": 106,
+     "programs": 48
+    },
+    "end": {
+     "geometries": 152,
+     "textures": 106,
+     "programs": 48
+    }
+   },
+   "heapMB": {
+    "min": 52.7,
+    "max": 80.6,
+    "slopeMBs": 0.099
+   },
+   "hudPushesPerSec": 9.7,
+   "reactCommitsPerSec": 9.9,
+   "pixelRatio": 1,
+   "phase": "buy",
+   "round": 2,
+   "effects": 0
+  }
+ ],
+ "cpu": {
+  "buckets": {
+   "other": "7074 ms (59.0%)",
+   "react/next": "3820 ms (31.8%)",
+   "(program)": "1288 ms (10.7%)",
+   "(idle)": "49 ms (0.4%)",
+   "GC": "10 ms (0.1%)"
+  },
+  "top": [
+   "3816 ms (31.8%)  uniformMatrix4fv :0",
+   "1288 ms (10.7%)  (program) :0",
+   "1053 ms (8.8%)  uniformMatrix3fv :0",
+   "364 ms (3.0%)  updateMatrixWorld 3jwbckj0if2iu.js:42",
+   "361 ms (3.0%)  bindTexture :0",
+   "340 ms (2.8%)  multiplyMatrices 3jwbckj0if2iu.js:42",
+   "272 ms (2.3%)  renderBufferDirect 3jwbckj0if2iu.js:388",
+   "272 ms (2.3%)  eQ 3jwbckj0if2iu.js:388",
+   "270 ms (2.2%)  activeTexture :0",
+   "258 ms (2.2%)  drawElements :0",
+   "193 ms (1.6%)  bindVertexArray :0",
+   "191 ms (1.6%)  update 3jwbckj0if2iu.js:42",
+   "188 ms (1.6%)  texSubImage2D :0",
+   "186 ms (1.6%)  updateWorldMatrix 3jwbckj0if2iu.js:42",
+   "151 ms (1.3%)  texParameteri :0",
+   "145 ms (1.2%)  update 3jwbckj0if2iu.js:296",
+   "138 ms (1.2%)  uniform3f :0",
+   "138 ms (1.2%)  drawArrays :0",
+   "120 ms (1.0%)  (anon) 3jwbckj0if2iu.js:388",
+   "119 ms (1.0%)  declutterTags 2_w_xo2zceadi.js:30",
+   "95 ms (0.8%)  aO 3jwbckj0if2iu.js:342",
+   "91 ms (0.8%)  slerpFlat 3jwbckj0if2iu.js:42",
+   "83 ms (0.7%)  upload 3jwbckj0if2iu.js:342",
+   "76 ms (0.6%)  w :6",
+   "71 ms (0.6%)  setFromRotationMatrix 3jwbckj0if2iu.js:42"
+  ]
+ },
+ "alloc": {
+  "totalKB": 265492,
+  "top": [
+   "50150 KB  update 3jwbckj0if2iu.js:42",
+   "47794 KB  R 2bo904vc-5x54.js:271",
+   "40727 KB  aW 3jwbckj0if2iu.js:342",
+   "14396 KB  az 3jwbckj0if2iu.js:342",
+   "10500 KB  H 2bo904vc-5x54.js:271",
+   "9997 KB  aV 3jwbckj0if2iu.js:342",
+   "6994 KB  interpolate_ 3jwbckj0if2iu.js:42",
+   "5493 KB  setup 3jwbckj0if2iu.js:42",
+   "5413 KB  renderBufferDirect 3jwbckj0if2iu.js:388",
+   "4400 KB  sort :0",
+   "4002 KB  slerpFlat 3jwbckj0if2iu.js:42",
+   "3708 KB  thinkOne 2bo904vc-5x54.js:271",
+   "3612 KB  join :0",
+   "2879 KB  eQ 3jwbckj0if2iu.js:388",
+   "2484 KB  j 3jwbckj0if2iu.js:364",
+   "2464 KB  w :6",
+   "2463 KB  B 2bo904vc-5x54.js:271",
+   "2113 KB  render 2_w_xo2zceadi.js:30",
+   "1951 KB  se 3jwbckj0if2iu.js:342",
+   "1787 KB  hypot :0"
+  ],
+  "perFrameKB": 97.72
+ }
+}

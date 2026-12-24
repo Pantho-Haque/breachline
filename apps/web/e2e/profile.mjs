@@ -6,7 +6,7 @@
 //   E2E_URL=http://localhost:3000 node apps/web/e2e/profile.mjs
 // Env: PROF_PRESET (low|medium|high, default medium), PROF_SECONDS (per window, default 12), PROF_WINDOWS (default 3),
 // PROF_SIZE (WxH, default 1600x900), PROF_DPR (device pixel ratio, default 1), PROF_THROTTLE (CPU slowdown, e.g. 4),
-// PROF_VSYNC=1 (cap at the display rate; default uncapped so fps shows headroom), PROF_SW=1 (software GL like the e2e suite), PROF_OUT (write JSON).
+// PROF_VSYNC=1 (cap at the display rate; default uncapped so fps shows headroom), PROF_SW=1 (software GL like the e2e suite), PROF_OUT (write JSON), PROF_MAP (default kiln), E2E_CHROME (a chrome binary).
 // Shares the e2e suite's one-browser lock.
 import { mkdirSync, rmdirSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -156,6 +156,7 @@ takeLock();
 let browser;
 try {
   browser = await chromium.launch({
+    executablePath: process.env.E2E_CHROME || undefined,
     headless: !process.env.E2E_HEADED,
     args: process.env.PROF_SW ? ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
       : [...(process.env.PROF_VSYNC ? [] : ["--disable-gpu-vsync", "--disable-frame-rate-limit"]), "--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--enable-precise-memory-info", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"],
@@ -171,7 +172,7 @@ try {
     localStorage.setItem("breachline:v1:settings", JSON.stringify({ ...s, preset }));
     localStorage.setItem("breachline:v1:profile", JSON.stringify({ name: "Tester", hero: "kestrel", difficulty: "hard", mode: "standard" }));
   }, PRESET);
-  await page.goto(`${BASE}/play?map=kiln&hero=kestrel&allies=ember,murk&enemies=lumen,anvil,mend&difficulty=hard&mode=standard`);
+  await page.goto(`${BASE}/play?map=${process.env.PROF_MAP ?? "kiln"}&hero=kestrel&allies=ember,murk&enemies=lumen,anvil,mend&difficulty=hard&mode=standard`);
   await page.waitForFunction(() => window.__bl?.m && window.__bl.m.time > 0, null, { timeout: 300_000 });
   const gpu = await page.evaluate(() => { const gl = window.__bl.renderer.renderer.getContext(), e = gl.getExtension("WEBGL_debug_renderer_info"); return gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER); });
   await page.getByText("Click to play").waitFor({ timeout: 60_000 });

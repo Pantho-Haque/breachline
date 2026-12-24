@@ -17,3 +17,9 @@ apps/web/public/assets-glb/
 
 # graft's local graph cache — regenerable, not committed (run `graft build`).
 /graft/
+
+# Dhaka maps: old Blender scenes (the pipeline no longer uses Blender), never committed
+maps-src/**/*.blend
+maps-src/**/*.blend1
+maps-src/**/*.state
+maps-src/**/*.raw.glb

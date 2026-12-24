@@ -26,6 +26,7 @@ Options:
 
 - `PROF_PRESET`: `low`, `medium` or `high`.
 - `PROF_DPR=2` for Retina.
+- `PROF_MAP=mirpur` to profile another map (default `kiln`).
 - `PROF_THROTTLE=4` for a slow laptop.
 - `PROF_VSYNC=1` to cap at the display rate.
 

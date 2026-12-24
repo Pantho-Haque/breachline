@@ -1,0 +1,19 @@
+{
+  "id": "mirpur",
+  "candidate": 1,
+  "chosen": "2026-11-25",
+  "centre": {
+    "x": -56,
+    "z": -100,
+    "lat": 23.807994,
+    "lon": 90.36806
+  },
+  "rotationDeg": 165,
+  "playable": {
+    "widthM": 80,
+    "depthM": 60,
+    "cell": 2
+  },
+  "backdropRadiusM": 300,
+  "note": "window 3 (viaduct across the middle) tuned to 43 % plants at best; window 1 (at the station) reached 87 %, Kiln is 86 %"
+}

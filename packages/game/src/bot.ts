@@ -86,7 +86,7 @@ function mateInLine(m: Match, p: Player, o: Vec, d: Vec, maxT: number, range = m
 }
 const LOOKAHEAD = 0.35; // s: a 3-round burst plus a step
 
-const COVER = new Set(["o", "O", "#"]);
+const COVER = new Set(["o", "m", "O", "#"]);
 /** v, or the middle of the nearest floor cell when v is inside cover or a wall: a jittered hold spot could land in a
  *  crate, and a bot with its goal in a box walked into the box face for the rest of the round. */
 function onFloor(m: Match, v: Vec): Vec {

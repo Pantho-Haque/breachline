@@ -1,0 +1,18 @@
+{
+  "id": "uttara",
+  "candidate": 2,
+  "chosen": "2026-11-25",
+  "centre": {
+    "x": -128,
+    "z": -224,
+    "lat": 23.868126,
+    "lon": 90.397343
+  },
+  "rotationDeg": 0,
+  "playable": {
+    "widthM": 80,
+    "depthM": 60,
+    "cell": 2
+  },
+  "backdropRadiusM": 300
+}

@@ -54,7 +54,7 @@ export function HowToPlay() {
       </section>
       <section className="htp-card">
         <h2>Attack and defend</h2>
-        <p><span className="atk"><SideGlyph side="atk" />Attackers</span> carry the Charge to site <b>A</b> or <b>B</b> and plant it. They win when it detonates or every defender is down.</p>
+        <p><span className="atk"><SideGlyph side="atk" />Attackers</span> carry the Charge (the bomb) to site <b>A</b> or <b>B</b> and plant it. They win when it detonates or every defender is down.</p>
         <p><span className="def"><SideGlyph side="def" />Defenders</span> stop the plant, run out the {TIMINGS.combat} s round clock, or defuse a planted Charge. Killing every attacker before a plant also wins.</p>
         <p>The HUD always shows your side, what the Charge is doing, and markers to the sites, the Charge and its carrier.</p>
       </section>

@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CELL, MAPS, type GameMap, type Side } from "@breachline/game";
+import { CELL, DHAKA_CALLOUTS, MAPS, type GameMap, type Side } from "@breachline/game";
 import type { HudState } from "@/client/game";
 import { load } from "@/lib/storage";
 import { teamColors } from "@/lib/team";
@@ -15,6 +15,7 @@ const GOLD = "#ffcf5a";
 const CALLOUTS: Record<string, [string, number, number][]> = {
   kiln: [["A Main", 5.5, 17], ["B Main", 34.5, 17], ["Mid", 20, 16.5], ["Link", 20, 10.5], ["A Back", 10, 3], ["B Back", 30, 3], ["Lobby", 10, 22.5]],
   driftyard: [["A Main", 4, 16.5], ["B Main", 32.5, 19.5], ["Mid", 17, 15.5], ["Courtyard", 19.5, 9], ["Quay", 10, 3.5], ["Lobby", 19, 22.5]],
+  ...DHAKA_CALLOUTS,
   saltworks: [["A Main", 3.5, 18], ["B Main", 38, 18.5], ["Pump House", 21, 13], ["Mid", 21, 17.5], ["A Link", 15, 12], ["B Link", 28, 9.5], ["Top", 12, 4.5], ["Lobby", 21, 22.5]],
 };
 type Rect = { x0: number; z0: number; x1: number; z1: number };
@@ -31,14 +32,15 @@ function outerEdge(map: GameMap, r: Rect): [number, number] {
 }
 
 interface Label { t: string; c: number; r: number; font: string; color: string }
-function labelsOf(map: GameMap, side: Side, team: Team): Label[] {
+/** `brief`: a big map on the small minimap names only the main streets (the rest is under it, and on the M map). */
+function labelsOf(map: GameMap, side: Side, team: Team, brief = false): Label[] {
   const out: Label[] = [];
   for (const site of ["A", "B"] as const) { const [c, r] = mid(map.sites[site]); out.push({ t: site, c, r, font: "900 30px system-ui", color: GOLD }); }
   for (const z of ["atk", "def"] as const) {
     const [c, r] = outerEdge(map, map.spawnZone[z]), mine = z === side;
     out.push({ t: mine ? "YOUR SPAWN" : "ENEMY SPAWN", c, r, font: "800 9px system-ui", color: mine ? team.ally : team.enemy });
   }
-  for (const [t, c, r] of CALLOUTS[map.id] ?? []) out.push({ t: t.toUpperCase(), c, r, font: "700 8.5px system-ui", color: "rgba(235,240,248,0.82)" });
+  for (const [t, c, r] of CALLOUTS[map.id] ?? []) if (!brief || map.w < 60 || / Main$|^Mid$/.test(t)) out.push({ t: t.toUpperCase(), c, r, font: "700 8.5px system-ui", color: "rgba(235,240,248,0.82)" });
   return out;
 }
 /** fs scales the font (the tactical map's bake uses 2); 1 keeps the per-frame path allocation-free. */
@@ -81,7 +83,7 @@ function bake(map: GameMap, k: number, dpr: number, labels: Label[] | null, fs =
   // cover: low boxes dimmer than high ones
   map.rows.forEach((row, r) => { for (let col = 0; col < row.length; col++) {
     const ch = row[col];
-    if (ch === "o" || ch === "O") { x.fillStyle = ch === "O" ? "rgba(235,240,250,0.75)" : "rgba(235,240,250,0.42)"; x.fillRect(col * k + 0.5, r * k + 0.5, k - 1, k - 1); }
+    if (ch === "o" || ch === "m" || ch === "O") { x.fillStyle = ch !== "o" ? "rgba(235,240,250,0.75)" : "rgba(235,240,250,0.42)"; x.fillRect(col * k + 0.5, r * k + 0.5, k - 1, k - 1); }
   } });
   // wall edges: a light line wherever floor meets wall
   x.strokeStyle = "rgba(225,232,245,0.55)"; x.lineWidth = 1; x.beginPath();
@@ -195,7 +197,8 @@ export function Minimap({ s }: { s: HudState }) {
   const map = MAPS[s.map as keyof typeof MAPS] ?? MAPS.kiln;
   const k = W / map.w, H = Math.round(map.h * k), side = s.side;
   const labels = useMemo(() => labelsOf(map, side, team), [map, side, team]);
-  const layer = useMemo(() => (typeof document === "undefined" ? null : bake(map, k, Math.min(2, window.devicePixelRatio || 1), rotate ? null : labels)), [map, k, rotate, labels]);
+  const brief = useMemo(() => labelsOf(map, side, team, true), [map, side, team]);
+  const layer = useMemo(() => (typeof document === "undefined" ? null : bake(map, k, Math.min(2, window.devicePixelRatio || 1), rotate ? null : brief)), [map, k, rotate, brief]);
   // "YOU" for the first 10 s of round 1, however long that buy phase is (pistol rounds run longer)
   const buyLen = useRef(0);
   if (s.round === 1 && s.phase === "buy") buyLen.current = Math.max(buyLen.current, s.phaseT);
@@ -214,7 +217,7 @@ export function Minimap({ s }: { s: HudState }) {
   }, [labels, map, k, H, team]);
 
   useEffect(() => {
-    if (ref.current && layer) draw(ref.current, s, { layer, labels, map, k, W, H, rotate, team, u: 1, you });
+    if (ref.current && layer) draw(ref.current, s, { layer, labels: brief, map, k, W, H, rotate, team, u: 1, you });
   });
   return (
     <>

@@ -1763,7 +1763,7 @@ function respawn(m: Match, p: Player) {
 /** A random open floor cell at least 12 m from every living enemy and out of their sight (else the farthest one tried). */
 export function safeSpawn(m: Match, p: Player): Vec {
   const cells: Vec[] = [];
-  m.map.rows.forEach((row, r) => [...row].forEach((ch, c) => { if (ch !== "#" && ch !== "o" && ch !== "O") cells.push({ x: (c + 0.5) * CELL, y: 0, z: (r + 0.5) * CELL }); }));
+  m.map.rows.forEach((row, r) => [...row].forEach((ch, c) => { if (ch !== "#" && ch !== "o" && ch !== "m" && ch !== "O") cells.push({ x: (c + 0.5) * CELL, y: 0, z: (r + 0.5) * CELL }); }));
   const enemies = m.players.filter((q) => q.alive && q !== p && foes(m, p, q));
   const boxes = solids(m);
   let best = cells[0]!, bestD = -1;

@@ -26,7 +26,7 @@ the range, each done by doing it (look, move, jump, crouch, buy, shoot, headshot
 `pnpm dev` is for editing: unminified code and React's checks make it stutter (on an M2, frames over 33 ms several
 times a second); `pnpm play` runs what Vercel serves (60 fps steady, ~400 fps of headroom).
 
-Faster loading: `pnpm assets:glb` (needs Blender) compresses the heroes into `apps/web/public/assets-glb/`
+Faster loading: `pnpm assets:glb` (Node only, no Blender) compresses the heroes into `apps/web/public/assets-glb/`
 (78 MB → 7.5 MB). Once that folder exists, `pnpm dev` uses it. Rerun it after changing `assets-src/`.
 Hero portraits (`apps/web/public/portraits/`) are renders of the models: with `pnpm dev` running,
 `PW=<playwright-core> CHROME=<chrome> node tools/portraits.mjs http://localhost:3000` redraws them (page `/dev/portraits`, `page.dev.tsx`: `next dev` only, left out of production builds by `pageExtensions`).
@@ -116,9 +116,9 @@ apps/web/        Next.js app (menu, game, HUD) → Vercel
                  posed on the hero's own hand bones, first-person poses (VIEW_*), third-person holds (measureHolds)
   components/    HUD, buy menu, scoreboard, settings (panels.css: the shared panel design system)
   lib/storage.ts local storage (versioned keys)
-packages/game/   the rules in pure TypeScript: movement, guns, economy, rounds, abilities, bots, Kiln
+packages/game/   the rules in pure TypeScript: movement, guns, economy, rounds, abilities, bots, the maps (Kiln, Driftyard, Saltworks and the Dhaka maps: Gulshan 2, Mirpur 10, Uttara)
 scripts/         assets.mjs (local copy), login.mjs (the Vercel login check before a deploy)
-tools/           convert.mjs + convert.py (Blender → compressed .glb), portraits.mjs, gun-icons.mjs
+tools/           convert.mjs (FBX → compressed .glb via three.js + gltf-transform), portraits.mjs, gun-icons.mjs
 ```
 
 ## Checks
@@ -160,7 +160,7 @@ ONLINE_URL=http://localhost:3000 node apps/web/e2e/online.mjs   # two real brows
 
 ## Deploying
 
-Vercel is the only service. `pnpm run deploy`: login check → the compressed models (`public/assets-glb`, ~7.5 MB; built with Blender only if
+Vercel is the only service. `pnpm run deploy`: login check → the compressed models (`public/assets-glb`, ~7.5 MB; built by `tools/convert.mjs` only if
 missing: rerun `pnpm assets:glb` after changing `assets-src/`) → `vercel build
 --prod` with the models served by Vercel itself → `vercel deploy --prebuilt --prod`. No other service, no env vars.
 Offline and online play both work; each browser keeps its own career and match history (online matches included).

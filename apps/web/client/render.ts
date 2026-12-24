@@ -235,9 +235,6 @@ export class Renderer {
     this.scene.add(this.charge.group); // hidden until needed; warm() compiles it
     this.charge.held.traverse((o) => o.layers.set(VM_LAYER));
     this.viewmodel.add(this.charge.held); // the planter's own view of it (hidden until then; warm() compiles it too)
-    // Bake the shadow map now, before any avatar or gun exists, so only the map is in it.
-    this.renderer.shadowMap.needsUpdate = true;
-    this.renderer.render(this.scene, this.camera);
   }
 
   /** Off = fixed pixel ratio (screenshots). */
@@ -280,6 +277,9 @@ export class Renderer {
    */
   async warm(m: Match) {
     await this.worldReady;
+    // Bake the shadow map now: the map's model has arrived, and no avatar or gun exists yet, so only the map is in it.
+    this.renderer.shadowMap.needsUpdate = true;
+    this.renderer.render(this.scene, this.camera);
     this.localTeam = m.players.find((p) => p.id === this.localId)?.team ?? 0;
     this.ffa = m.mode === "deathmatch";
     for (const p of m.players) this.avatar(p); // ally name tags too: their sprite program is the pings'

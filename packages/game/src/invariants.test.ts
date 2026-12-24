@@ -717,11 +717,11 @@ describe("climbing", () => {
     return false;
   }
 
-  it("high cover (2.2 m) can't be reached by jumping off low cover or a Bulwark (1.1 m)", () => {
+  it("high cover (2.5 m) can't be reached by jumping off low cover, a vehicle (1.7 m) or a Bulwark (1.1 m)", () => {
     const climbs: string[] = [];
     for (const map of MAP_IDS) {
-      const boxes = MAPS[map].boxes, highs = boxes.filter((b) => b.kind === "high");
-      for (const low of boxes.filter((b) => b.kind === "low")) for (const high of highs) {
+      const boxes = MAPS[map].boxes, highs = boxes.filter((b) => b.kind === "high" && b.max[1] > 2);
+      for (const low of boxes.filter((b) => b.max[1] < 2)) for (const high of highs) {
         const gap = Math.max(high.min[0] - low.max[0], low.min[0] - high.max[0], high.min[2] - low.max[2], low.min[2] - high.max[2]);
         if (gap < 3.5 && reaches(map, low, high)) climbs.push(`${map}: low ${JSON.stringify(low.min)} → high ${JSON.stringify(high.min)}`);
       }

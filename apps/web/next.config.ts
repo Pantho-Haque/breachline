@@ -11,7 +11,7 @@ if (glb) console.log("Assets: public/assets-glb (compressed). Rerun `pnpm assets
 // when its hash changes (client/store.ts). Read once per build or dev-server start.
 const assetsUrl = process.env.NEXT_PUBLIC_ASSETS_URL || (glb ? "/assets-glb" : "/assets");
 const manifest: Record<string, [string, number]> = {};
-for (const dir of [assetsUrl, "/textures"]) {
+for (const dir of [assetsUrl, "/textures", "/maps"]) {
   if (!dir.startsWith("/") || !existsSync(`public${dir}`)) continue; // a CDN URL: loaded straight from there
   for (const rel of readdirSync(`public${dir}`, { recursive: true, encoding: "utf8" }).sort()) {
     const file = `public${dir}/${rel}`;
@@ -30,7 +30,7 @@ const config: NextConfig = {
   // immutable already.)
   async headers() {
     const week = "public, max-age=604800, stale-while-revalidate=2592000";
-    return ["/textures/:path*", "/ui/:path*", "/voice/:path*", "/portraits/:path*", "/assets-glb/:path*"].map((source) => ({ source, headers: [{ key: "Cache-Control", value: week }] }));
+    return ["/textures/:path*", "/maps/:path*", "/ui/:path*", "/voice/:path*", "/portraits/:path*", "/assets-glb/:path*"].map((source) => ({ source, headers: [{ key: "Cache-Control", value: week }] }));
   },
   // Lets two dev servers run side by side (NEXT_DIST_DIR=.next-a next dev -p 3101).
   distDir: process.env.NEXT_DIST_DIR || ".next",

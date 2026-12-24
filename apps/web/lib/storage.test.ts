@@ -12,8 +12,8 @@ describe("local storage", () => {
 
   it("returns defaults when empty, round-trips a save", () => {
     expect(load("profile").name).toBe("Player");
-    save("profile", { name: "Ada", hero: "murk", difficulty: "hard", mode: "fast", trained: true });
-    expect(load("profile")).toEqual({ name: "Ada", hero: "murk", difficulty: "hard", mode: "fast", trained: true });
+    save("profile", { name: "Ada", hero: "murk", difficulty: "hard", mode: "fast", trained: true, map: "mirpur" });
+    expect(load("profile")).toEqual({ name: "Ada", hero: "murk", difficulty: "hard", mode: "fast", trained: true, map: "mirpur" });
     localStorage.setItem("breachline:v1:profile", JSON.stringify({ name: "Old" })); // a save from before training existed
     expect(load("profile").trained).toBe(false);
   });

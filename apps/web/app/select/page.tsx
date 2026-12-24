@@ -3,14 +3,14 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { HEROES, MAPS, heroById, type Ability, type AbilityKey, type GameMap } from "@breachline/game";
+import { DHAKA_CALLOUTS, HEROES, MAPS, heroById, type Ability, type AbilityKey, type GameMap } from "@breachline/game";
 import { botNames } from "@/client/game";
 import { AbilityIcon } from "@/components/AbilityIcon";
 import { AbilityPreview } from "@/components/AbilityPreview";
 import { MapPreview } from "@/components/MapPreview";
 import { Portrait } from "@/components/Portrait";
 import { MasteryBadge } from "@/components/Mastery";
-import { callsign, load, save, type Profile } from "@/lib/storage";
+import { callsign, load, pickMap, save, type Profile } from "@/lib/storage";
 import { music, uiHandlers, uiSound } from "@/client/music";
 import "@/components/onboarding.css";
 import "@/components/select-fixes.css";
@@ -50,9 +50,8 @@ export default function Select() {
 
   useEffect(() => {
     const profile = load("profile");
-    const maps = Object.values(MAPS);
     setSetup({
-      map: maps[Math.floor(Math.random() * maps.length)]!,
+      map: MAPS[pickMap(profile) as keyof typeof MAPS],
       enemies: shuffle(HEROES.map((h) => h.id)).slice(0, 3),
       botAt: [2.5 + Math.random() * 4, 7 + Math.random() * 7],
       profile,
@@ -157,6 +156,8 @@ export default function Select() {
             <div><div className="eyebrow">Map</div><b>{setup.map.name}</b>
               {/* you are team 0, and team 0 attacks first (sideOf): pick a hero for the job */}
               {(setup.profile.mode === "standard" || setup.profile.mode === "fast") && <small className="sel-side">You attack first: plant the Charge</small>}
+              {/* the Dhaka maps are built from OpenStreetMap / Overture data (ODbL): attribution wherever the map is shown */}
+              {setup.map.id in DHAKA_CALLOUTS && <small className="sel-side">Map data © OpenStreetMap contributors, Overture Maps</small>}
             </div>
             <MapPreview map={setup.map} className="sel-mapimg" />
           </div>

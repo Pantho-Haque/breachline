@@ -1,0 +1,14 @@
+{
+  "rounds": 136,
+  "atkWins": 89,
+  "plants": 120,
+  "plantsAt": {
+    "A": 72,
+    "B": 48
+  },
+  "defuses": 32,
+  "timeouts": 0,
+  "atkWinRate": 0.65,
+  "plantRate": 0.88,
+  "firstKillSec": 11.3
+}

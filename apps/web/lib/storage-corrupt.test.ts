@@ -65,9 +65,10 @@ describe("storage: values of the wrong type fall back per field", () => {
   });
 
   it("a profile with an unknown mode or difficulty falls back to the default", () => {
-    put("profile", JSON.stringify({ name: "Ada", hero: "kestrel", difficulty: "nightmare", mode: "battle-royale" }));
+    put("profile", JSON.stringify({ name: "Ada", hero: "kestrel", difficulty: "nightmare", mode: "battle-royale", map: "atlantis" }));
     const p = load("profile");
     expect(p.name).toBe("Ada");
+    expect(p.map).toBe("random"); // a map that no longer exists plays a random one
     expect(["easy", "normal", "hard"]).toContain(p.difficulty);
     expect(["standard", "fast", "practice", "deathmatch"]).toContain(p.mode);
   });
@@ -103,7 +104,7 @@ describe("storage: key-map migration", () => {
 
   it("save then load round-trips every key", () => {
     const values = {
-      profile: { name: "Ada", hero: "murk", difficulty: "hard", mode: "fast", trained: true },
+      profile: { name: "Ada", hero: "murk", difficulty: "hard", mode: "fast", trained: true, map: "uttara" },
       settings: { ...structuredClone(DEFAULTS.settings), fov: 105, keys: { ...DEFAULT_KEYS, jump: "KeyJ" }, crosshair: { ...DEFAULT_CROSSHAIR, dot: false } },
       history: [rec()],
       stats: { ...DEFAULTS.stats, kills: 3 },

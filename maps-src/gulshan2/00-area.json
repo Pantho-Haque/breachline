@@ -1,0 +1,18 @@
+{
+  "id": "gulshan2",
+  "candidate": 1,
+  "chosen": "2026-11-25",
+  "centre": {
+    "x": 308,
+    "z": -88,
+    "lat": 23.795546,
+    "lon": 90.417644
+  },
+  "rotationDeg": 165,
+  "playable": {
+    "widthM": 80,
+    "depthM": 60,
+    "cell": 2
+  },
+  "backdropRadiusM": 300
+}

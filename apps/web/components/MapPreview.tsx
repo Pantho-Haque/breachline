@@ -6,7 +6,7 @@ import { load } from "@/lib/storage";
 import { teamColors } from "@/lib/team";
 
 const COLORS: Record<string, string> = {
-  "#": "#0d1117", ".": "#2a3340", o: "#46505e", O: "#5a6575", a: "#6b4a2a", b: "#2a4a6b", T: "#7a5a24", D: "#24607a",
+  "#": "#0d1117", ".": "#2a3340", o: "#46505e", m: "#505a69", O: "#5a6575", a: "#6b4a2a", b: "#2a4a6b", T: "#7a5a24", D: "#24607a",
 };
 /** Labelled: sites in muted gold and spawns in neutral grey, so only the words carry the ally/enemy colour. */
 const LABELLED: Record<string, string> = { ...COLORS, a: "#5e5126", b: "#5e5126", T: "#3a4350", D: "#3a4350" };
