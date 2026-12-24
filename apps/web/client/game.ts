@@ -6,6 +6,7 @@ import {
 import { CALLS, MODES, ORB_TIME, TAG_SLOW, freeMode, practiceHero, requestGun, resetPractice, type Mode, type ReportLine, type Vec } from "@breachline/game";
 import { CommWheel, MapPing } from "./comms";
 import { nowS, type OnlineLink } from "./online";
+import { DUEL_SECONDS, duelScore, type Duel } from "../lib/duel"; // relative: the unit tests load this file without the @ alias
 import { callsign, load, recordMatch, save, type Settings } from "@/lib/storage";
 import { Tutorial, senseOf, type TutorialView } from "./tutorial";
 import type { Assets } from "./assets";
@@ -55,7 +56,11 @@ export interface HudState {
   over: null | { result: "win" | "loss" | "draw"; us: number; them: number; kills: number; deaths: number; assists: number; headshots: number; accuracy: number; seconds: number;
     mvp: Mvp | null; highlights: { firstBloods: number; multiKills: number; clutches: number }; history: RoundResult[];
     /** XP this match earned, and the account's XP before and after (lib/progress.ts) */
-    xp?: ReturnType<typeof recordMatch> };
+    xp?: ReturnType<typeof recordMatch>;
+    /** A duel's final score. */
+    duel?: number };
+  /** A duel: your score so far and the one to beat. */
+  duel?: { score: number; rival?: { name: string; score: number } };
   /** Every finished round, oldest first. atk = your side in that round. */
   history: RoundResult[];
   bought: Record<string, number>; // item → price paid this buy phase
@@ -119,6 +124,8 @@ export interface GameOptions {
   online?: OnlineLink;
   /** Practice only: the guided training (tutorial.ts) walks you through the basics. */
   tutorial?: boolean;
+  /** Offline deathmatch only: a "beat me" duel (lib/duel.ts): 75 seconds from the first click, the link's seed, a score. */
+  duel?: Duel;
 }
 
 function pickHeroes(first: string, rnd: () => number, allies: string[] = [], enemies: string[] = []): [string[], string[]] {
@@ -151,6 +158,7 @@ export class LocalGame {
   private buyOpen = false;
   private boardOpen = false;
   private paused = false;
+  private begun = true; // a duel's clock waits for the first click
   private spectate = 0;
   private beepAt = 0;
   private recorded = false;
@@ -175,13 +183,15 @@ export class LocalGame {
     private onHud: (s: HudState) => void,
     private dom: { blind: HTMLElement; stoke?: HTMLElement; crosshair: HTMLElement; perf: HTMLElement },
   ) {
-    let seed = Date.now() % 100000;
+    let seed = opts.duel?.seed ?? Date.now() % 100000;
+    this.begun = !opts.duel;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const [ours, theirs] = pickHeroes(opts.hero, rnd, opts.allies, opts.enemies), bots = botNames(opts.name ?? "");
+    seed = opts.duel?.seed ?? seed; // a duel link plays the same whichever hero you bring
     if (opts.online) this.local = opts.online.core.self;
     this.announcer = new Announcer(this.local, (c) => this.sound.cue(c));
     this.m = opts.online ? opts.online.core.m : createMatch({
-      seed, mode: opts.mode,
+      seed, mode: opts.mode, clock: opts.duel && DUEL_SECONDS,
       map: opts.map && Object.hasOwn(MAPS, opts.map) ? (opts.map as keyof typeof MAPS) : undefined,
       players: [
         { id: this.local, name: callsign(opts.name), team: 0, hero: ours[0]!, bot: false },
@@ -192,6 +202,7 @@ export class LocalGame {
         { id: "b5", name: bots[4]!, team: 1, hero: theirs[2]!, bot: true },
       ],
     });
+    if (opts.duel) buy(this.m, this.local, "lancer"); // 75 seconds: no time to shop first (B still swaps the gun)
     this.bots = new BotController(opts.difficulty, seed);
     if (opts.tutorial && !opts.online && this.m.mode === "practice") this.tutorial = new Tutorial(this.me.hero);
     this.sound = new Sound(opts.settings.volume, opts.settings.voice);
@@ -202,7 +213,7 @@ export class LocalGame {
       onLockChange: (locked) => {
         const was = this.paused;
         if (!locked && !this.buyOpen && !this.practiceOpen && !this.m.over) this.paused = true;
-        if (locked) this.paused = false;
+        if (locked) { this.paused = false; this.begun = true; }
         // the defuse hiss runs on the audio clock and only rule steps stop it: hush it over the pause, bring it back after
         const d = this.m.phase === "planted" && !!this.m.charge.defuser;
         if (this.paused && !was && d) this.sound.cue("defuseOff");
@@ -303,7 +314,7 @@ export class LocalGame {
     this.last = t;
     const m = this.m, me = this.me;
     if (this.opts.online) this.netFrame(dt);
-    else if (!this.paused && !m.over) {
+    else if (!this.paused && !m.over && this.begun) {
       this.acc += dt;
       while (this.acc >= DT) {
         for (const p of m.players) {
@@ -705,7 +716,8 @@ export class LocalGame {
       const score = p.kills * 150 + p.damage + 100 * (this.objectives.get(p.id) ?? 0);
       if (score > best) { best = score; this.over.mvp = this.mvpOf(p, p.damage, p.kills); }
     }
-    this.over.xp = recordMatch({ // online too: there's no server, this browser's history is the record
+    if (this.opts.duel) this.over.duel = duelScore(me); // too short for XP or the match history
+    else this.over.xp = recordMatch({ // online too: there's no server, this browser's history is the record
       at: Date.now(), result, score: [this.over.us, this.over.them], hero: me.hero, map: m.map.id, difficulty: this.opts.difficulty,
       kills: me.kills, deaths: me.deaths, assists: me.assists, headshots: me.headshots, seconds: this.over.seconds,
     }, me.shots, me.hits);
@@ -788,7 +800,7 @@ export class LocalGame {
 
   /** Combat report, minimap pings and Cells, plus pick-up hints and progress. */
   private extras(): Pick<HudState, "report" | "pings" | "orbs" | "ghosts" | "hurt" | "mates" | "request" | "mode" | "mapName" | "wheel" | "calls" | "practice">
-    & Partial<Pick<HudState, "hint" | "progress" | "dots" | "us" | "them">> {
+    & Partial<Pick<HudState, "duel" | "hint" | "progress" | "dots" | "us" | "them">> {
     const m = this.m, me = this.me, nowMs = performance.now(), key = (a: keyof Settings["keys"]) => keyLabel(this.opts.settings.keys[a]);
     const out: ReturnType<LocalGame["extras"]> = { report: null, pings: [], orbs: [], ghosts: [], hurt: [], mates: [], request: null, mode: m.mode, mapName: m.map.name, wheel: { open: !!this.wheel?.open, sel: this.wheel?.sel ?? -1 }, calls: [], practice: null };
     this.calls = this.calls.filter((c) => c.until > nowMs);
@@ -816,7 +828,8 @@ export class LocalGame {
       out.dots = [{ x: me.pos.x, z: me.pos.z, ally: true, alive: me.alive, me: true }];
       out.us = me.kills;
       out.them = Math.max(0, ...m.players.filter((p) => p.id !== this.local).map((p) => p.kills)); // the best of the rest
-      if (me.alive) out.hint = `${key("buy")}: any gun, free · first to ${MODES.deathmatch.winKills} kills`;
+      if (this.opts.duel) out.duel = { score: duelScore(me), rival: this.opts.duel.rival };
+      if (me.alive) out.hint = this.opts.duel ? `${key("buy")}: swap your gun, free` : `${key("buy")}: any gun, free · first to ${MODES.deathmatch.winKills} kills`;
     }
     const show = !freeMode(m) && (m.phase === "end" || m.phase === "over" || (!me.alive && m.phase !== "buy")); // free modes: no rounds to report
     if (show) {

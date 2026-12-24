@@ -32,3 +32,8 @@
 .go dd { margin: 0; color: var(--muted); }
 .go .muted button, .go .muted a { pointer-events: auto; }
 @keyframes go-pulse { 50% { color: var(--accent); } }
+
+/* a duel's score, in the match clock's place */
+.duel-chip { white-space: nowrap; }
+.duel-chip b { font: 900 1.1rem var(--display); color: var(--text); font-variant-numeric: tabular-nums; }
+.duel-chip.ahead b { color: var(--accent); }

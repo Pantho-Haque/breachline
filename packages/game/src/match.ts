@@ -237,12 +237,12 @@ function newPlayer(s: PlayerSetup): Player {
   };
 }
 
-export function createMatch(opts: { map?: keyof typeof MAPS; players: PlayerSetup[]; seed?: number; mode?: Mode }): Match {
+export function createMatch(opts: { map?: keyof typeof MAPS; players: PlayerSetup[]; seed?: number; mode?: Mode; /** Match length in seconds, instead of the mode's own. */ clock?: number }): Match {
   const mode = opts.mode ?? "standard";
   const m: Match = {
     mode,
     map: MAPS[opts.map ?? "kiln"],
-    time: 0, clock: MODES[mode].clock, round: 1, phase: "buy", phaseT: TIMINGS.buy, phaseTotal: TIMINGS.buy,
+    time: 0, clock: opts.clock ?? MODES[mode].clock, round: 1, phase: "buy", phaseT: TIMINGS.buy, phaseTotal: TIMINGS.buy,
     score: [0, 0], lossStreak: [0, 0],
     players: (mode === "practice" ? opts.players.slice(0, 1) : opts.players).map(newPlayer),
     charge: { state: "carried", carrier: null, pos: { x: 0, y: 0, z: 0 }, site: null, plantedAt: 0, saved: 0, defuser: null, droppedBy: null, droppedAt: 0 },

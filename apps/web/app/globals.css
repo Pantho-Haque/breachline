@@ -417,4 +417,5 @@ table.list th { color: var(--muted); font-weight: 600; font-size: 0.72rem; lette
 @media (max-height: 680px) and (min-width: 761px) {
   .home-main { padding-top: 10px; padding-bottom: 8px; }
   .home-main > .eyebrow, .home-train small { display: none; }
+  .home-starts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-width: 600px; } /* training and duel side by side */
 }

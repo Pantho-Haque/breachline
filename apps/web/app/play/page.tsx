@@ -1,7 +1,8 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, useMemo } from "react";
+import { duelQuery, parseDuel } from "@/lib/duel";
 import { MAPS, isMode, type Difficulty, type Mode } from "@breachline/game";
 
 // WebGL and pointer lock only exist in the browser.
@@ -21,6 +22,10 @@ function Play() {
   const mid = q.get("online");
   const online = mid ? { mid } : undefined;
   const tutorial = mode === "practice" && q.get("tutorial") === "1"; // the guided training (client/tutorial.ts)
+  // a "beat me" duel (lib/duel.ts): /play?duel=1&m=mirpur&s=<seed>… The link's map and bots win over the rest.
+  const query = q.get("duel") === "1" && !mid ? parseDuel(q) : null;
+  const duelKey = query && duelQuery(query), duel = useMemo(() => (duelKey ? parseDuel(new URLSearchParams(duelKey))! : undefined), [duelKey]); // one object per link: Game restarts when it changes
+  if (duel) return <Game hero={hero} difficulty={duel.difficulty} map={duel.map} allies={[]} enemies={[]} mode="deathmatch" duel={duel} />;
   return <Game hero={hero} difficulty={difficulty} map={map} allies={list("allies", 2)} enemies={list("enemies", 3)} mode={mode} online={online} tutorial={tutorial} />;
 }
 

@@ -964,6 +964,54 @@ async function main() {
     await sheet.waitFor({ timeout: 10_000 });
   });
 
+  // The "beat me" duel (lib/duel.ts): one player sets a score and copies the link, a friend opens it with another hero.
+  await scenario("duel: 75 seconds, a poster, and a link that gives a friend the same match", async (page, note) => {
+    await fresh(page, { profile: { name: "Rafi", hero: "ember", difficulty: "easy" } });
+    await page.goto(`${BASE}/duel?m=kiln&s=1`); // not a duel link: a fresh duel is offered
+    await page.getByRole("button", { name: "Start" }).waitFor();
+    const play = async (button) => {
+      await page.getByRole("button", { name: button }).click();
+      await page.getByText("Click to play").waitFor({ timeout: LOAD });
+      const at = () => bl(page, () => { const m = window.__bl.m; return { map: m.map.id, clock: m.clock, rng: m.rng, spots: m.players.map((p) => [p.pos.x, p.pos.z]) }; });
+      const start = await at();
+      await page.waitForTimeout(800);
+      assert.deepEqual(await at(), start, "nothing moves before the first click");
+      assert.equal(start.clock, 75);
+      await clickToPlay(page);
+      await until(page, () => window.__bl.m.clock < 75, null, 30_000);
+      return start;
+    };
+    const finish = async (stats) => {
+      await bl(page, (s) => { Object.assign(window.__bl.me, s); window.__bl.m.clock = 0.05; }, stats);
+      await page.locator(".duel-over canvas.on").waitFor({ timeout: 60_000 });
+    };
+    const first = await play("Start");
+    assert.equal(await bl(page, () => window.__bl.me.primary), "lancer", "a rifle from the first second");
+    await finish({ kills: 6, headshots: 3, deaths: 2 });
+    await expectText(page.locator(".duel-score"), "625");
+    const inked = await bl(page, () => { const c = document.querySelector(".duel-over canvas"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, seen = new Set(); for (let i = 0; i < d.length; i += 4004) seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]); return seen.size; });
+    assert.ok(inked > 50, `the poster is painted (${inked} colours)`);
+    const [saved] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Save poster" }).click()]);
+    assert.equal(saved.suggestedFilename(), "breachline-poster.jpg");
+    await bl(page, () => { Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { window.__copied = t; } } }); });
+    await page.getByRole("button", { name: "Copy link" }).click();
+    await expectText(page.locator(".duel-note"), "Link copied");
+    const link = (await bl(page, () => window.__copied)).match(/https?:\S+/)[0];
+    assert.equal(await bl(page, () => JSON.parse(localStorage.getItem("breachline:v1:history") ?? "[]").length), 0, "a duel isn't a match record");
+
+    // the friend
+    await fresh(page, { profile: { name: "Nadia", hero: "mend", difficulty: "hard" } });
+    await page.goto(link);
+    await expectText(page.locator(".duel-card"), /Rafi scored 625/);
+    assert.match(await page.locator('meta[property="og:title"]').getAttribute("content"), /Rafi.*625/, "the link's preview says whose score it is");
+    const second = await play("Beat Rafi");
+    assert.deepEqual(second, first, "same map, same spots, same dice, another hero");
+    await expectText(page.locator(".duel-chip"), "beat Rafi: 625");
+    await finish({ kills: 7, headshots: 0, deaths: 0 });
+    await expectText(page.locator(".duel-side h2"), "You beat Rafi");
+    note(link);
+  });
+
   await scenario("deathmatch: you and bots respawn", async (page) => {
     await match(page, { mode: "deathmatch" });
     await clickToPlay(page);
@@ -1352,7 +1400,7 @@ async function main() {
     await page.keyboard.press("Enter");
     await page.waitForURL(/\/select/, { timeout: 15_000 });
     await page.goto(`${BASE}/`);
-    await expectText(page.locator(".home-train b"), /^Training$/);
+    await expectText(page.locator(".home-train.done b"), /^Training$/);
   });
 
   // Bullet holes by what's hit: a brick wall (stone), a crate (wood), a shed (metal) on Kiln; a wall-bang holes the

@@ -42,6 +42,16 @@ function Flair({ f, ult }: { f: HudState["flair"]; ult: string }) {
   );
 }
 
+/** A "beat me" duel: your score and the friend's, in the match clock's place (the big timer shows the clock). */
+function DuelChip({ d: { score, rival } }: { d: NonNullable<HudState["duel"]> }) {
+  const ahead = !!rival && score > rival.score;
+  return (
+    <div className={`clock panel duel-chip${ahead ? " ahead" : ""}`}>
+      <b>{score.toLocaleString("en")}</b> {rival ? `${ahead ? "ahead of" : "beat"} ${rival.name}: ${rival.score.toLocaleString("en")}` : "points"}
+    </div>
+  );
+}
+
 export function Hud({ s }: { s: HudState }) {
   const planted = s.phase === "planted";
   // practice and deathmatch: no teams, rounds or money (and no abilities in deathmatch)
@@ -77,7 +87,7 @@ export function Hud({ s }: { s: HudState }) {
         {!practice && <span className="score" style={{ color: "var(--ally)" }} title={free ? "your kills" : undefined}>{s.us}</span>}
         <div style={{ position: "relative" }}>
           <div className={`timer panel ${planted ? "planted" : ""} ${low ? "low" : ""}`}>
-            <span className="tnum">{planted && <ChargeGlyph size={16} />}{s.phase === "over" ? "—" : fmt(s.phaseT)}</span>
+            <span className="tnum">{planted && <ChargeGlyph size={16} />}{s.phase === "over" ? "—" : fmt(s.duel ? s.clock : s.phaseT)}</span>
             {caption && <small className="cap">{caption}</small>}
           </div>
           <div className="under">
@@ -87,7 +97,7 @@ export function Hud({ s }: { s: HudState }) {
                 <ReasonGlyph reason={r.reason} size={9} weight={4} />
               </i>
             ))}</div>}
-            <div className={`clock panel ${s.clock < 60 ? "low" : ""}`}>MATCH {fmt(s.clock)}</div>
+            {s.duel ? <DuelChip d={s.duel} /> : <div className={`clock panel ${s.clock < 60 ? "low" : ""}`}>MATCH {fmt(s.clock)}</div>}
           </div>
         </div>
         {!practice && <span className="score" style={{ color: "var(--enemy)" }} title={free ? "the leader's kills" : undefined}>{s.them}</span>}

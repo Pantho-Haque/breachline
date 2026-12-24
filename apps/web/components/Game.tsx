@@ -8,6 +8,7 @@ import { Party } from "@/client/p2p";
 import { music } from "@/client/music";
 import { keyLabel } from "@/client/objective";
 import { callsign, load, save, type Settings } from "@/lib/storage";
+import type { Duel } from "@/lib/duel";
 import { teamVars } from "@/lib/team";
 import { BuyMenu } from "./BuyMenu";
 import { HowToPlay } from "./HowToPlay";
@@ -16,6 +17,7 @@ import { PracticePanel } from "./PracticePanel";
 import { TutorialCard } from "./TutorialCard";
 import { CrosshairMarks } from "./CrosshairMarks";
 import { Hud } from "./Hud";
+import { DuelResult } from "./DuelResult";
 import { MatchSummary } from "./MatchSummary";
 import { Scoreboard } from "./Scoreboard";
 import { DOWNLOAD_FAILED, sharedAssets, type LoadState } from "./HeroStage";
@@ -38,9 +40,11 @@ export interface MatchSetup {
   online?: { mid: string };
   /** Practice only: the guided training. */
   tutorial?: boolean;
+  /** A "beat me" duel (lib/duel.ts). Keep the object stable: a new one starts a new match. */
+  duel?: Duel;
 }
 
-export default function Game({ hero, difficulty, map, allies, enemies, mode, online, tutorial }: MatchSetup) {
+export default function Game({ hero, difficulty, map, allies, enemies, mode, online, tutorial, duel }: MatchSetup) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const blind = useRef<HTMLDivElement>(null);
   const stoke = useRef<HTMLDivElement>(null);
@@ -111,7 +115,7 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
     Promise.all([assets, link])
       .then(([assets, link]) => {
         if (cancelled || !canvas.current) { link?.close(); return; }
-        const g = new LocalGame(canvas.current, assets, { hero, difficulty, name: profile.name, settings, map, allies, enemies, mode, online: link, tutorial }, setHud, { blind: blind.current!, stoke: stoke.current!, crosshair: crosshair.current!, perf: perf.current! });
+        const g = new LocalGame(canvas.current, assets, { hero, difficulty, name: profile.name, settings, map, allies, enemies, mode, online: link, tutorial, duel }, setHud, { blind: blind.current!, stoke: stoke.current!, crosshair: crosshair.current!, perf: perf.current! });
         game.current = g;
         setSide(sideOf(g.m, g.me.team)); // offline you are team 0; online, wherever the lobby put you
         if (process.env.NODE_ENV === "development" || process.env.NEXT_PUBLIC_PERF) (window as unknown as { __bl: LocalGame }).__bl = g; // NEXT_PUBLIC_PERF: a production build for e2e/profile.mjs
@@ -128,8 +132,9 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
     window.addEventListener("resize", onResize);
     window.addEventListener("keydown", onKey);
     return () => { cancelled = true; off(); window.removeEventListener("resize", onResize); window.removeEventListener("keydown", onKey); game.current?.stop(); game.current = null; }; // stop() also silences queued lines and the beep
-  }, [hero, difficulty, map, lineup, mode, run, online?.mid, tutorial]); // `lineup` stands in for the two arrays
+  }, [hero, difficulty, map, lineup, mode, run, online?.mid, tutorial, duel]); // `lineup` stands in for the two arrays
 
+  const again = () => { setHud(null); setRun((r) => r + 1); };
   const g = game.current;
   const clickStage = () => {
     if (!g || !hud || hud.over || hud.buyOpen) return;
@@ -182,7 +187,7 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
         </div>
       )}
 
-      {hud?.over && <MatchSummary s={hud} onAgain={() => { setHud(null); setRun((r) => r + 1); }} />}
+      {hud?.over && (duel ? <DuelResult s={hud} duel={duel} name={name} hero={hero} onAgain={again} /> : <MatchSummary s={hud} onAgain={again} />)}
 
       {!ready && (
         <Versus
@@ -197,12 +202,13 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
         <div className="overlay" style={{ background: "rgba(5,7,10,0.35)" }}>
           <div className="panel sheet go">
             <b>Click to play</b>
+            {duel && <p style={{ margin: "4px 0 0" }}>75 seconds, everyone against everyone. {duel.rival ? <>Beat <b>{duel.rival.name}</b>: {duel.rival.score.toLocaleString("en")} points.</> : "Score as high as you can."}</p>}
             <dl>
               <dt><kbd>{[keys.forward, keys.left, keys.back, keys.right].map(keyLabel).join(" ")}</kbd></dt><dd>Move</dd>
               <dt>Mouse</dt><dd>Aim · left click shoots</dd>
               <dt><kbd>{keyLabel(keys.buy)}</kbd></dt><dd>Buy guns and armor</dd>
-              <dt><kbd>{keyLabel(keys.use)}</kbd></dt><dd>Plant or defuse (hold)</dd>
-              <dt>{(["abilityC", "abilityQ", "abilityE", "abilityX"] as const).map((k) => <kbd key={k}>{keyLabel(keys[k])}</kbd>)}</dt><dd>Abilities</dd>
+              {!duel && <><dt><kbd>{keyLabel(keys.use)}</kbd></dt><dd>Plant or defuse (hold)</dd></>}
+              {!duel && <><dt>{(["abilityC", "abilityQ", "abilityE", "abilityX"] as const).map((k) => <kbd key={k}>{keyLabel(keys[k])}</kbd>)}</dt><dd>Abilities</dd></>}
               <dt><kbd>{keyLabel(keys.scoreboard)}</kbd></dt><dd>Scores · <kbd>Esc</kbd> menu</dd>
             </dl>
             {hud.practiceOpts && <p className="muted" style={{ margin: "8px 0 0" }}><kbd>P</kbd> or the <b>Change agent</b> button on the right switches agent and shows every ability in action</p>}

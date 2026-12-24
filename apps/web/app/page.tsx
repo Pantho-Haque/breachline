@@ -1,5 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { HEROES, MAPS, MODES, heroById, type Difficulty, type Mode } from "@breachline/game";
@@ -96,12 +97,18 @@ export default function Menu() {
             </h1>
             {touch && <p className="notice">Breachline needs a keyboard and mouse. Open it on a laptop or desktop.</p>}
 
-            {/* the guided training: offered first until you've finished it, then a small replay link */}
-            <button type="button" className={`home-train home-in${profile.trained ? " done" : ""}`} style={{ animationDelay: "340ms" }}
-              onClick={() => { music.fadeOut(); router.push(`/play?${new URLSearchParams({ mode: "practice", tutorial: "1", hero: profile.hero, map: "kiln" })}`); }}>
-              <b>{profile.trained ? "Training" : "New here? Start the training"}</b>
-              <small>{profile.trained ? "Replay the basics on the range" : `${STEPS.length} short steps on the range: move, shoot, aim, abilities · about 3 minutes`}</small>
-            </button>
+            <div className="home-starts">
+              {/* the guided training: offered first until you've finished it, then a small replay link */}
+              <button type="button" className={`home-train home-in${profile.trained ? " done" : ""}`} style={{ animationDelay: "340ms" }}
+                onClick={() => { music.fadeOut(); router.push(`/play?${new URLSearchParams({ mode: "practice", tutorial: "1", hero: profile.hero, map: "kiln" })}`); }}>
+                <b>{profile.trained ? "Training" : "New here? Start the training"}</b>
+                <small>{profile.trained ? "Replay the basics on the range" : `${STEPS.length} short steps on the range: move, shoot, aim, abilities · about 3 minutes`}</small>
+              </button>
+              <Link className="home-train duel" href="/duel">
+                <b>Beat me <span lang="bn">· পাড়ার লড়াই</span></b>
+                <small>75 seconds in Dhaka, your own cinema poster, and a link that dares a friend</small>
+              </Link>
+            </div>
 
             {/* vs bots: pick a mode tile, then Play (hero select, loading, the match) */}
             <section className="home-modes home-in" style={{ animationDelay: "380ms" }} aria-label="Play against bots">

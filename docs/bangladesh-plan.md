@@ -26,14 +26,14 @@ of poor people, a religion, a district or a political side. We also don't copy i
 
 ## What we build, in order
 
-### 1. The "beat me" link (first)
-- A 60–90 second duel against bots on a small piece of a Dhaka map. At the end: score, poster, **"বন্ধুকে চ্যালেঞ্জ করো"**.
+### 1. The "beat me" link (first): built
+- A 75-second duel against bots on a Dhaka map. At the end: score, poster, **"বন্ধুকে চ্যালেঞ্জ করো"**.
 - The link holds the map, hero, bot setup and score to beat. Your friend plays the same setup whenever they like.
 - Why first: a new multiplayer game is empty. This is playing *against friends* without both being online, and needs no server.
 - After a duel, one button opens a live party with the same friend.
 - Limit: a score inside a link can be faked. Fine between friends, not for prizes.
 
-### 2. The poster
+### 2. The poster: built, except the painted frames, the wide size and the whole-party cast
 - Made in the browser from the match: hero picture, names, map, a film title and a role. Examples: "মিরপুরের বাঘ" for the top
   player, "ক্যাম্পার নাম্বার ওয়ান" for hiding, "ইকো রাউন্ডের রাজা" for winning with a cheap gun.
 - In a party, the whole lobby is the cast. Everyone is on it, so everyone has a reason to share it.

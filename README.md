@@ -26,6 +26,9 @@ the range, each done by doing it (look, move, jump, crouch, buy, shoot, headshot
 `pnpm dev` is for editing: unminified code and React's checks make it stutter (on an M2, frames over 33 ms several
 times a second); `pnpm play` runs what Vercel serves (60 fps steady, ~400 fps of headroom).
 
+**Beat me** (`/duel`) is a 75-second free-for-all against bots on a Dhaka map. It ends with your own cinema poster and a link:
+a friend who opens it gets the same map, spots and bots, and tries to beat your score (`lib/duel.ts`, `client/poster.ts`).
+
 Faster loading: `pnpm assets:glb` (Node only, no Blender) compresses the heroes into `apps/web/public/assets-glb/`
 (78 MB → 7.5 MB). Once that folder exists, `pnpm dev` uses it. Rerun it after changing `assets-src/`.
 Hero portraits (`apps/web/public/portraits/`) are renders of the models: with `pnpm dev` running,
@@ -156,6 +159,7 @@ How it works: [multiplayer.html](multiplayer.html); the netcode and its tests: [
 
 ```sh
 PARTY_URL=http://localhost:3000 node apps/web/e2e/party.mjs    # friends in a party: 2 to 7 real browsers, lobby to rematch
+DUEL_URL=http://localhost:3000 pnpm test:duel                   # the beat-me duel: played in full, shared, answered by a friend
 ONLINE_URL=http://localhost:3000 node apps/web/e2e/online.mjs   # two real browsers, 150 ms simulated ping
 ```
 
