@@ -20,7 +20,7 @@
 
 /* short screens (720p and under): percentage tops landed on the fixed-px rows above them (tracker row at 124 px, goal
    line 158-188 px). Keep the centre banners below those rows; on 900 px and up the percentages still win. */
-.banner, .rend { top: max(18%, 164px); }
+.banner { top: max(18%, 164px); }
 .obj-banner { top: max(24%, 200px); }
 .overlay.gpu-lost { z-index: 10; background: rgba(5, 7, 10, 0.94); } /* a lost canvas goes blank white */
 

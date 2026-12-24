@@ -136,9 +136,6 @@
 .bx-gun.info .bx-tag { color: var(--muted); border-color: var(--line); }
 .bx-gun.info .bx-price { color: var(--muted); }
 .bx-ab.info .bx-ab-icon { grid-row: auto; opacity: 0.75; }
-.bx-dots { display: flex; gap: 4px; }
-.bx-dots i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--muted); }
-.bx-dots i.on { background: var(--accent); border-color: var(--accent); }
 .bx-team { gap: 4px; }
 .bx-mate { display: grid; grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1.3fr) 18px 58px; align-items: center; gap: 8px; font-size: 0.8rem; }
 .bx-mate > b { color: var(--ally); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -207,16 +207,3 @@ export const HEROES: Hero[] = [
 ];
 
 export const heroById = (id: string) => HEROES.find((h) => h.id === id) ?? HEROES[0]!;
-
-/** Ability sources that can deal damage, by kind: the kill feed names them. */
-const DAMAGE_KINDS = ["cluster", "fire", "thorns", "turret", "talons", "lance"] as const;
-/** Kill-feed label for a damage source: a gun's name, "Knife", "Charge", or the ability's name. */
-export function sourceName(weapon: string): string {
-  if (Object.hasOwn(WEAPONS, weapon)) return WEAPONS[weapon]!.name;
-  if (weapon === "knife") return "Knife";
-  if (weapon === "charge") return "Charge";
-  if ((DAMAGE_KINDS as readonly string[]).includes(weapon)) {
-    for (const h of HEROES) for (const k of ["C", "Q", "E", "X"] as const) if (h.abilities[k].kind === weapon) return h.abilities[k].name;
-  }
-  return weapon;
-}

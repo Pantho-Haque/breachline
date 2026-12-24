@@ -1,7 +1,7 @@
 # /// script
 # dependencies = ["pillow"]
 # ///
-# Step 4: the hand-designed competitive layouts of the Dhaka maps (replaces the random search in grid.mjs).
+# Step 4: the hand-designed competitive layouts of the Dhaka maps.
 #   Each map sits on the real landmark (areas: centre + rotation, metres from areas.json's centre) and keeps the real
 #   street pattern as its lanes, squared to the 2 m grid. Everything is a rectangle of cells (r0, c0, r1, c1), inclusive.
 #     floors  carve open ground, with what it's paved with (road | path | tile | market)

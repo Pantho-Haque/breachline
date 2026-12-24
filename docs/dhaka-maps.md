@@ -57,8 +57,6 @@ Data steps, only to refresh from OpenStreetMap and Overture: `fetch.mjs`, `fetch
 and dates are in `maps-src/<id>/01-raw/SOURCES.md`. Each map's centre and rotation are in `layouts.py` (they replace
 `00-area.json`).
 
-Retired, and guarded so they can't overwrite the new files: `search.mjs`, `grid.mjs`, `facades.py`, `signs.mjs`.
-
 ## Checks
 
 ```bash

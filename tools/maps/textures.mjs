@@ -1,5 +1,5 @@
 // Step 5a: every generated texture of the Dhaka maps, drawn on canvas by headless Chromium (so Bangla conjuncts shape
-// correctly). Replaces facades.py and signs.mjs. Nothing here is a photo, a real brand or a phone number: the patterns
+// correctly). Nothing here is a photo, a real brand or a phone number: the patterns
 // follow what the real streets look like (rain-stained plaster, grilled windows, roll-up shutters, painted buses).
 //   facades  4 × 4 bays of 3.2 m (12.8 m), every bay different: res, old, shop, glass, office, net
 //   surfaces cement, paver, station (terracotta tile with pale bands), leaf

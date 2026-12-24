@@ -1544,10 +1544,6 @@ function dropCharge(m: Match, p: Player) {
   m.events.push({ t: "chargeDrop", id: p.id });
 }
 
-export function inSpawnZone(m: Match, p: Player) {
-  return inRect(m.map.spawnZone[sideOf(m, p.team)], p.pos.x, p.pos.z);
-}
-
 // ---------- drops, Cells (ult orbs), pings, spotting, combat report ----------
 
 /** Ult points, capped at what the hero's ultimate costs. */

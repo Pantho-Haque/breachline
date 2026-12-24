@@ -53,7 +53,6 @@ table.pn-table tr.ally { --tc: var(--ally); } table.pn-table tr.enemy { --tc: va
 table.pn-table tr.me td { background: color-mix(in srgb, var(--tc, #fff) 16%, var(--surface-2)); }
 table.pn-table tr.dead td { color: var(--muted); }
 table.pn-table tr.dead .pn-who b { text-decoration: line-through; text-decoration-color: rgba(255, 255, 255, 0.35); }
-table.pn-table .pn-kda b { font-size: var(--fs-md); }
 table.pn-table .k { color: var(--text); font-weight: 800; }
 table.pn-table .funds { color: var(--accent); font-weight: 800; }
 table.pn-table tr.pn-team td { background: none; box-shadow: none; padding: var(--sp-2) 8px 0; }

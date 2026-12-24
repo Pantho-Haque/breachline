@@ -1338,7 +1338,7 @@ async function main() {
       await until("Reload", () => { inp.reload = true; });
       await gameWait(2.8);
       let k = 0;
-      await until("Switch weapons", () => { c.slot = k++ < 6 ? "sidearm" : "primary"; });
+      await until("Switch weapons", () => { c.slot = Math.floor(k++ / 12) % 2 ? "primary" : "sidearm"; }); // keep swapping: a slow frame can miss one short press
       await gameWait(0.4);
       await until("Use an ability", () => { inp.ability = n++ % 20 === 0 ? "C" : null; });
       await gameWait(1.5);

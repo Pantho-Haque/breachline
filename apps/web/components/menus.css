@@ -1,52 +1,10 @@
 /* Scoreboard, buy menu and match summary. Solid panels (no blur), animations on opacity/transform only. */
-.panel.sb { width: fit-content; min-width: min(520px, calc(100vw - 32px)); max-width: min(720px, calc(100vw - 32px)); background: var(--panel-solid); backdrop-filter: none; }
 table.board td, table.board th { padding: 5px 7px; white-space: nowrap; }
 table.board .num { text-align: right; }
-table.board .team-h td { padding-top: 12px; font-size: 0.72rem; letter-spacing: 0.2em; font-weight: 800; text-transform: uppercase; border-bottom-color: currentColor; }
-table.board .team-h b { float: right; font-size: 1rem; letter-spacing: 0.06em; }
 table.board tr.me td:first-child { box-shadow: inset 3px 0 0 #fff; }
 table.board tr.dead { opacity: 0.45; }
 table.board .who { display: flex; align-items: center; gap: 6px; font-weight: 700; }
 table.board .carrier { color: var(--atk); font-size: 0.8rem; }
-.upips { display: inline-flex; gap: 2px; vertical-align: middle; }
-.upips i { width: 5px; height: 9px; border-radius: 1px; background: rgba(255, 255, 255, 0.14); }
-.upips i.on { background: var(--accent); }
-.upips.full i.on { background: #fff; }
-.sb-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; font-size: 0.78rem; }
-.rchips { display: inline-flex; flex-wrap: wrap; gap: 3px; }
-.rchip { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 4px; font-size: 0.66rem; font-weight: 800; color: #05070a; background: var(--muted); }
-.rchip.won { background: var(--ally); }
-.rchip.lost { background: var(--enemy); }
-
-/* buy menu */
-.panel.bm { background: var(--panel-solid); backdrop-filter: none; width: min(1040px, calc(100vw - 32px)); }
-.bm-grid { display: grid; grid-template-columns: 1fr 280px; gap: 16px; }
-.bm .item { position: relative; }
-.bm .ask { position: absolute; top: 3px; right: 4px; font-size: 0.7rem; color: var(--accent); line-height: 1; }
-.bm .ab-row { display: inline-flex; vertical-align: middle; align-items: center; gap: 8px; }
-.bm-detail { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; display: grid; gap: 8px; align-content: start; min-height: 260px; }
-.bm-detail h3 { margin: 0; font-size: 1.1rem; letter-spacing: 0.08em; }
-.bm-bar { display: grid; grid-template-columns: 64px 1fr 40px; align-items: center; gap: 8px; font-size: 0.75rem; color: var(--muted); }
-.bm-bar i { height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
-.bm-bar i b { display: block; height: 100%; background: var(--accent); transform-origin: left; }
-.bm-bar span:last-child { text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
-.bm-state { font-size: 0.8rem; font-weight: 700; }
-.bm-state.no { color: var(--bad); }
-.bm-loadout { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 0.82rem; }
-.bm-loadout span b { margin-left: 6px; }
-.bm-pulse { animation: bm-pulse-k 0.5s ease-in-out infinite alternate; }
-@keyframes bm-pulse-k { to { opacity: 0.35; } }
 
 /* match summary */
 .panel.ms { background: var(--panel-solid); backdrop-filter: none; width: min(980px, calc(100vw - 32px)); text-align: center; }
-.ms-top { display: grid; grid-template-columns: 1fr auto; gap: 18px; align-items: center; text-align: left; margin: 8px 0 16px; }
-.ms-mvp { display: flex; gap: 12px; align-items: center; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); }
-.ms-mvp .eyebrow { color: var(--atk); }
-.ms-halves { display: flex; justify-content: center; gap: 28px; flex-wrap: wrap; margin-bottom: 14px; }
-.ms-half { display: grid; gap: 4px; justify-items: center; }
-.ms-cols { display: grid; grid-template-columns: 1fr 240px; gap: 18px; text-align: left; align-items: start; }
-.ms-cols .sb-wrap { overflow-x: auto; }
-.ms-hl { display: grid; gap: 6px; font-size: 0.85rem; }
-.ms-hl li { list-style: none; padding: 6px 10px; border-left: 3px solid var(--atk); background: rgba(255, 255, 255, 0.03); border-radius: 0 6px 6px 0; }
-.ms-hl ul { margin: 0; padding: 0; display: grid; gap: 6px; }
-@media (max-width: 760px) { .bm-grid, .ms-cols, .ms-top { grid-template-columns: 1fr; } }

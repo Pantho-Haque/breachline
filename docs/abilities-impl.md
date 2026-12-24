@@ -79,8 +79,6 @@ export interface CastSpec {
   arc?: number;     // m, flight apex above the straight line
 }
 // Ability gains `cast: CastSpec` (required). Names/desc/numbers per docs/abilities.md.
-export function sourceName(weapon: string): string; // kill-feed label: gun name, "Knife", or the ability name for
-// "cluster" | "fire" | "thorns" | "turret" | "talons" | "lance" | "charge"
 ```
 
 Cast table (copy into `data.ts` exactly; builders tune visuals around these numbers, not the reverse):
