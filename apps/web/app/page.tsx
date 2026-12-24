@@ -95,7 +95,7 @@ export default function Menu() {
               <span>{[..."BREACH"].map((c, i) => <span key={i} style={{ animationDelay: `${60 + i * 45}ms` }}>{c}</span>)}</span>
               <span className="accent">{[..."LINE"].map((c, i) => <span key={i} style={{ animationDelay: `${330 + i * 45}ms` }}>{c}</span>)}</span>
             </h1>
-            {touch && <p className="notice">Breachline needs a keyboard and mouse. Open it on a laptop or desktop.</p>}
+            {touch && <p className="notice">On a phone you can play the 75-second duel. Full 3v3 matches need a laptop or desktop.</p>}
 
             <div className="home-starts">
               {/* the guided training: offered first until you've finished it, then a small replay link */}

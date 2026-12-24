@@ -16,7 +16,7 @@ and their friend's as ভিলেন (villain), with a link under it that says 
 |---|---|
 | **Baper Rasta**, a 3D Dhaka browser game built by one engineer, reports 1.1M players and 15.2M runs from its late-October launch to 15 December 2026 [1]. Press coverage credits familiar Dhaka life, Bangla humour, no install and a result card people share [2][3]. | A browser game set in Dhaka can spread here without an ad budget. Copy the reasons, not the game. |
 | TikTok reaches 68.3M adults, Facebook 64.1M, YouTube 54.3M. Median age is 26.3 [4]. | The game must make things worth posting, and links will mostly be opened from social apps. |
-| About 41% of web page views were on mobile in November 2026, and around 51% in June [5]. The popular shooters here, Free Fire and PUBG Mobile, are phone games. | Breachline currently **turns phones away**. This is our biggest problem. |
+| About 41% of web page views were on mobile in November 2026, and around 51% in June [5]. The popular shooters here, Free Fire and PUBG Mobile, are phone games. | Breachline turned phones away until the duel got touch controls. Full 3v3 still needs a computer. |
 | Universities already run Valorant and esports events [6][7][8]. | There is a ready PC audience that needs no teaching. |
 | A court ordered PUBG and Free Fire blocked in 2021 as harmful [9]. | Stay low on gore, short, with no gambling and no politics. |
 | Rickshaw painting is on UNESCO's heritage list (2023) [10], and film stars are one of its classic subjects [11]. | The poster style is local, proud and instantly recognised. I found no proof it is a current youth trend, so test it. |
@@ -40,7 +40,7 @@ of poor people, a religion, a district or a political side. We also don't copy i
 - One portrait size for stories and one wide size for Facebook. The phone or browser share menu does the rest.
 - Have a real rickshaw artist paint the frames and credit them. It looks better, and it is a story the press can write about.
 
-### 3. Phones
+### 3. Phones: touch controls built for the duel, not yet tried on real phones
 - Touch controls: left thumb moves, right thumb aims, big fire button, light aim help. Landscape only.
 - Start with the duel only, on a light graphics setting. Full 3v3 on phones comes after the duel runs well.
 - Test on real Tecno, Infinix, Xiaomi and Samsung budget phones, inside the Facebook and TikTok browsers.

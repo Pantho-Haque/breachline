@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { HudState } from "@/client/game";
 import { drawPoster } from "@/client/poster";
+import { isTouch } from "@/lib/touch";
 import { PLACE, duelQuery, filmTitle, type Duel } from "@/lib/duel";
 import "./panels.css";
 import "./duel.css";
@@ -59,7 +60,7 @@ export function DuelResult({ s, duel, name, hero, onAgain }: { s: HudState; duel
             <Link className="pn-btn" href="/duel">New duel</Link>
           </div>
           <div className="pn-row2">
-            <Link className="pn-btn" href="/online">Play together live</Link>
+            {!isTouch() && <Link className="pn-btn" href="/online">Play together live</Link>}
             <Link className="pn-btn" href="/">Menu</Link>
           </div>
         </div>

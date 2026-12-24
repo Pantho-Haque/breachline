@@ -3,9 +3,10 @@ import {
   BotController, ECONOMY, HEROES, MAPS, MOVE, NET, TIMINGS, WEAPONS, buy, createMatch, currentWeapon, heroById, idleInput, placementOf, sell, sideOf, siteAt, step, zoomsOf,
   type AbilityKey, type AbilityKind, type Difficulty, type GameEvent, type InputCommand, type Match, type Player, type Side, type Team,
 } from "@breachline/game";
-import { CALLS, MODES, ORB_TIME, TAG_SLOW, freeMode, practiceHero, requestGun, resetPractice, type Mode, type ReportLine, type Vec } from "@breachline/game";
+import { CALLS, MODES, ORB_TIME, TAG_SLOW, eyeOf, foes, freeMode, los, practiceHero, requestGun, resetPractice, type Mode, type ReportLine, type Vec } from "@breachline/game";
 import { CommWheel, MapPing } from "./comms";
 import { nowS, type OnlineLink } from "./online";
+import { SLOW, drift, onTarget } from "./aim";
 import { DUEL_SECONDS, duelScore, type Duel } from "../lib/duel"; // relative: the unit tests load this file without the @ alias
 import { callsign, load, recordMatch, save, type Settings } from "@/lib/storage";
 import { Tutorial, senseOf, type TutorialView } from "./tutorial";
@@ -126,6 +127,8 @@ export interface GameOptions {
   tutorial?: boolean;
   /** Offline deathmatch only: a "beat me" duel (lib/duel.ts): 75 seconds from the first click, the link's seed, a score. */
   duel?: Duel;
+  /** Played with thumbs (components/TouchControls.tsx). */
+  touch?: boolean;
 }
 
 function pickHeroes(first: string, rnd: () => number, allies: string[] = [], enemies: string[] = []): [string[], string[]] {
@@ -145,7 +148,7 @@ export class LocalGame {
   private local = "me";
   readonly m: Match;
   private bots: BotController;
-  private controls: Controls;
+  controls: Controls;
   private renderer: Renderer;
   private sound: Sound;
   private raf = 0;
@@ -222,7 +225,7 @@ export class LocalGame {
       },
       aimable: (k) => this.ready(k) && !!placementOf(this.m, this.me, k),
       turnable: (k) => heroById(this.me.hero).abilities[k].kind === "wall",
-    });
+    }, opts.touch);
     const me = this.me;
     this.controls.yaw = me.yaw;
     this.controls.slot = me.slot;
@@ -274,6 +277,17 @@ export class LocalGame {
   }
 
   lock() { this.sound.unlock(); this.controls.lock(); }
+  unlock() { this.controls.unlock(); }
+
+  /** Thumbs only (aim.ts): slower turning on an enemy in sight, and a light drift to the chest while aiming or firing. */
+  private aimHelp(dt: number) {
+    const m = this.m, me = this.me, c = this.controls, eye = eyeOf(me);
+    const hit = !me.alive || me.slot === "knife" ? null : onTarget(c.yaw, c.pitch, eye,
+      m.players.filter((p) => p.alive && foes(m, me, p)).map((p) => ({ x: p.pos.x, y: p.pos.y + (p.crouching ? 0.75 : 1.2), z: p.pos.z })),
+      (t) => los(m, eye, t));
+    c.grip = hit ? SLOW : 1;
+    if (hit && c.engaged) { c.yaw += drift(hit.dYaw, dt); c.pitch += drift(hit.dPitch, dt); }
+  }
   /** After a lost WebGL context comes back: three.js rebuilds its state, but the static shadows were baked once. */
   gpuRestored() { this.renderer.renderer.shadowMap.needsUpdate = true; }
 
@@ -281,7 +295,7 @@ export class LocalGame {
     const was = this.buyOpen;
     // never over the pause menu (the sim is stopped: the buy timer would freeze) or the match summary
     this.buyOpen = open && !this.paused && !this.m.over && (this.m.phase === "buy" || freeMode(this.m)) && this.me.alive;
-    if (this.buyOpen) { this.practiceOpen = false; document.exitPointerLock(); } // B from the practice sheet: one or the other
+    if (this.buyOpen) { this.practiceOpen = false; this.controls.unlock(); } // B from the practice sheet: one or the other
     else if (was && !this.m.over) this.controls.lock(); // only closing the Armory takes the mouse back (B on a menu must not)
     this.pushHud();
   }
@@ -291,7 +305,7 @@ export class LocalGame {
   togglePractice(open = !this.practiceOpen) {
     if (this.m.mode !== "practice" || (open && this.paused)) return; // not over the pause menu
     this.practiceOpen = open;
-    if (open) { this.buyOpen = false; document.exitPointerLock(); } else this.controls.lock();
+    if (open) { this.buyOpen = false; this.controls.unlock(); } else this.controls.lock();
     this.pushHud();
   }
   practiceHero(hero: string) {
@@ -313,6 +327,7 @@ export class LocalGame {
     const dt = Math.min(0.1, (t - this.last) / 1000);
     this.last = t;
     const m = this.m, me = this.me;
+    if (this.controls.touch && !this.paused) this.aimHelp(dt);
     if (this.opts.online) this.netFrame(dt);
     else if (!this.paused && !m.over && this.begun) {
       this.acc += dt;
@@ -419,7 +434,7 @@ export class LocalGame {
       const q = this.prev.get(p.id);
       if (q) { q.x = p.pos.x; q.y = p.pos.y; q.z = p.pos.z; q.yaw = p.yaw; } else this.prev.set(p.id, { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw });
     }
-    if (link.closed && !m.over && !this.lost) { this.lost = true; document.exitPointerLock(); this.say(link.closed, "bad", 6); this.pushHud(); }
+    if (link.closed && !m.over && !this.lost) { this.lost = true; this.controls.unlock(); this.say(link.closed, "bad", 6); this.pushHud(); }
   }
   private lost = false;
 
@@ -721,7 +736,7 @@ export class LocalGame {
       at: Date.now(), result, score: [this.over.us, this.over.them], hero: me.hero, map: m.map.id, difficulty: this.opts.difficulty,
       kills: me.kills, deaths: me.deaths, assists: me.assists, headshots: me.headshots, seconds: this.over.seconds,
     }, me.shots, me.hits);
-    document.exitPointerLock();
+    this.controls.unlock();
     this.pushHud();
   }
 

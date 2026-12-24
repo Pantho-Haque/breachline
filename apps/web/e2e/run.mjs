@@ -229,9 +229,12 @@ async function main() {
     await page.locator(".sel-roster .sel-tile").first().waitFor();
     await page.locator(".sel-timer b").waitFor();
     const free = page.locator(".sel-roster .sel-tile:not([data-taken])").nth(1);
-    await free.click();
-    const pick = (await free.locator("small").textContent()).trim().toLowerCase();
-    await page.locator(".sel-lock").click();
+    let pick;
+    for (let i = 0; i < 3; i++) { // a bot teammate can lock the same hero first: pick another, as a player would
+      await free.click();
+      pick = (await page.locator('.sel-roster .sel-tile[aria-pressed="true"] small').textContent()).trim().toLowerCase();
+      if (await page.locator(".sel-lock").click({ timeout: 4000 }).then(() => true, () => false)) break;
+    }
     await expectText(page.locator(".sel-timer b"), "LOCKED");
     assert.ok(await page.locator(".sel-roster .sel-tile").first().isDisabled(), "roster frozen after lock-in");
     await page.waitForURL(/\/play\?/, { timeout: 60_000 });

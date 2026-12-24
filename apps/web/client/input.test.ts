@@ -664,3 +664,38 @@ describe("aimed placements (Forge Wall, Fog Bank…): the key aims, a click plac
     expect(c.aiming).toBeNull();
   });
 });
+
+describe("thumbs", () => {
+  const thumbs = () => {
+    const locks: boolean[] = [];
+    const c = new Controls(canvas, settings(), { onBuy() {}, onScoreboard() {}, onLockChange: (l) => locks.push(l) }, true);
+    return { c, locks };
+  };
+  it("play without a pointer lock; stick, look and buttons work together", () => {
+    const { c, locks } = thumbs();
+    c.look(100, 0);
+    expect(c.yaw).toBe(0); // not playing yet
+    (c as unknown as { play(on: boolean): void }).play(true);
+    expect(locks).toEqual([true]);
+    c.sync(player("lancer"));
+    c.move(0.3, 0.5); c.look(100, 0); c.fire(true); c.hold("jump", true);
+    const s = c.sample();
+    expect([s.mx, s.mz, s.fire, s.jump]).toEqual([0.3, 0.5, true, true]);
+    expect(s.yaw).toBeCloseTo(-0.6);
+    c.grip = 0.5; c.look(100, 0);
+    expect(c.yaw).toBeCloseTo(-0.9); // slower on a target
+    c.swap(); expect(c.sample().slot).toBe("sidearm");
+    c.swap(); expect(c.sample().slot).toBe("primary");
+  });
+  it("a tap's made-up mouse click doesn't shoot; stopping lets everything go", () => {
+    const { c, locks } = thumbs();
+    (c as unknown as { play(on: boolean): void }).play(true);
+    fire("mousedown", { button: 0 });
+    expect(c.sample().fire).toBe(false);
+    c.move(0, 1); c.finger(true); c.fire(true);
+    c.unlock();
+    expect(locks).toEqual([true, false]);
+    const s = c.sample();
+    expect([s.mz, s.fire, c.engaged]).toEqual([0, false, false]);
+  });
+});

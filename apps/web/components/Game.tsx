@@ -9,11 +9,13 @@ import { music } from "@/client/music";
 import { keyLabel } from "@/client/objective";
 import { callsign, load, save, type Settings } from "@/lib/storage";
 import type { Duel } from "@/lib/duel";
+import { isTouch } from "@/lib/touch";
 import { teamVars } from "@/lib/team";
 import { BuyMenu } from "./BuyMenu";
 import { HowToPlay } from "./HowToPlay";
 import { SettingsPanel } from "./SettingsPanel";
 import { PracticePanel } from "./PracticePanel";
+import { TouchControls } from "./TouchControls";
 import { TutorialCard } from "./TutorialCard";
 import { CrosshairMarks } from "./CrosshairMarks";
 import { Hud } from "./Hud";
@@ -68,12 +70,13 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
   const hudNow = useRef(hud);
   hudNow.current = hud;
   const [gpuLost, setGpuLost] = useState(false);
+  const [touch] = useState(isTouch); // thumbs: on-screen controls, light graphics, played sideways
 
   // The browser can drop the WebGL context (GPU reset, driver update, too many tabs): the picture freezes with no word
   // why. Pause and say so; three.js rebuilds itself when the context comes back, and we re-bake the static shadows.
   useEffect(() => {
     const c = canvas.current!;
-    const lost = () => { setGpuLost(true); if (document.pointerLockElement) document.exitPointerLock(); };
+    const lost = () => { setGpuLost(true); game.current?.unlock(); };
     const back = () => { game.current?.gpuRestored(); setGpuLost(false); };
     c.addEventListener("webglcontextlost", lost);
     c.addEventListener("webglcontextrestored", back);
@@ -90,7 +93,7 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
       const h = hudNow.current;
       if (!h || h.over || (!h.locked && !h.paused)) { history.back(); return; }
       history.pushState(null, "", location.href);
-      if (h.locked) document.exitPointerLock(); // pauses: the pause menu opens on the confirm
+      if (h.locked) game.current?.unlock(); // pauses: the pause menu opens on the confirm
       setAskLeave(true);
     };
     window.addEventListener("popstate", onPop);
@@ -101,7 +104,7 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
     let cancelled = false;
     setReady(false);
     music.fadeOut(1.4); // every way into a match (hero select, the online lobby, a reload): the menu music goes
-    const profile = load("profile"), settings = load("settings");
+    const profile = load("profile"), settings = { ...load("settings"), ...(touch ? { preset: "low" as const } : {}) };
     liveSettings.current = settings;
     setName(callsign(profile.name));
     const intro = new Promise((r) => setTimeout(r, INTRO_MS));
@@ -115,7 +118,7 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
     Promise.all([assets, link])
       .then(([assets, link]) => {
         if (cancelled || !canvas.current) { link?.close(); return; }
-        const g = new LocalGame(canvas.current, assets, { hero, difficulty, name: profile.name, settings, map, allies, enemies, mode, online: link, tutorial, duel }, setHud, { blind: blind.current!, stoke: stoke.current!, crosshair: crosshair.current!, perf: perf.current! });
+        const g = new LocalGame(canvas.current, assets, { hero, difficulty, name: profile.name, settings, map, allies, enemies, mode, online: link, tutorial, duel, touch }, setHud, { blind: blind.current!, stoke: stoke.current!, crosshair: crosshair.current!, perf: perf.current! });
         game.current = g;
         setSide(sideOf(g.m, g.me.team)); // offline you are team 0; online, wherever the lobby put you
         if (process.env.NODE_ENV === "development" || process.env.NEXT_PUBLIC_PERF) (window as unknown as { __bl: LocalGame }).__bl = g; // NEXT_PUBLIC_PERF: a production build for e2e/profile.mjs
@@ -134,6 +137,14 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
     return () => { cancelled = true; off(); window.removeEventListener("resize", onResize); window.removeEventListener("keydown", onKey); game.current?.stop(); game.current = null; }; // stop() also silences queued lines and the beep
   }, [hero, difficulty, map, lineup, mode, run, online?.mid, tutorial, duel]); // `lineup` stands in for the two arrays
 
+  // Turned upright mid-match: pause (the "turn your phone" card covers it).
+  useEffect(() => {
+    if (!touch) return;
+    const q = matchMedia("(orientation: portrait)"), on = () => { if (q.matches) game.current?.unlock(); };
+    q.addEventListener("change", on);
+    return () => q.removeEventListener("change", on);
+  }, [touch]);
+
   const again = () => { setHud(null); setRun((r) => r + 1); };
   const g = game.current;
   const clickStage = () => {
@@ -143,13 +154,14 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
   };
 
   return (
-    <div className="stage" style={teamStyle} onClick={clickStage}>
+    <div className={`stage${touch ? " touch" : ""}`} style={teamStyle} onClick={clickStage}>
       <canvas ref={canvas} />
       <div className="blind" ref={blind} />
       <div className="stoke" ref={stoke} />
       <div className="perf panel" ref={perf} hidden />
       <div className="crosshair" ref={crosshair} hidden={!hud || !!hud.over}><CrosshairMarks c={cross} /></div>
       {hud && <Hud s={hud} />}
+      {touch && g && hud && hud.locked && !hud.over && <TouchControls c={g.controls} s={hud} onPause={() => g.unlock()} />}
       {hud?.tutorial && !hud.paused && !hud.buyOpen && <TutorialCard t={hud.tutorial} />}
       {hud && hud.boardOpen && !hud.over && !hud.paused && !hud.buyOpen && <Scoreboard s={hud} />}
       {hud?.practiceOpts && g && <PracticePanel s={hud} keys={keys} act={{ hero: (id) => g.practiceHero(id), toggle: (k) => g.practiceToggle(k), reset: () => g.practiceReset(), close: () => g.togglePractice(false), open: () => g.togglePractice(true) }} />}
@@ -166,6 +178,8 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
           setCross(s.crosshair);
         }} />
       )}
+
+      {touch && !hud?.over && <div className="tc-turn" role="status"><b lang="bn">ফোনটা কাত করুন</b><span>Turn your phone sideways to play.</span></div>}
 
       {gpuLost && (
         <div className="overlay gpu-lost" role="alert" onClick={(e) => e.stopPropagation()}>
@@ -201,16 +215,16 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
       {hud && !hud.locked && !hud.paused && !hud.buyOpen && !hud.over && !hud.practiceOpts?.open && (
         <div className="overlay" style={{ background: "rgba(5,7,10,0.35)" }}>
           <div className="panel sheet go">
-            <b>Click to play</b>
+            <b>{touch ? "Tap to play" : "Click to play"}</b>
             {duel && <p style={{ margin: "4px 0 0" }}>75 seconds, everyone against everyone. {duel.rival ? <>Beat <b>{duel.rival.name}</b>: {duel.rival.score.toLocaleString("en")} points.</> : "Score as high as you can."}</p>}
-            <dl>
+            {touch ? <p className="muted" style={{ margin: "8px 0 0" }}>Left thumb moves. Right thumb looks around. Hold the red button to shoot, and slide it to aim.</p> : <dl>
               <dt><kbd>{[keys.forward, keys.left, keys.back, keys.right].map(keyLabel).join(" ")}</kbd></dt><dd>Move</dd>
               <dt>Mouse</dt><dd>Aim · left click shoots</dd>
               <dt><kbd>{keyLabel(keys.buy)}</kbd></dt><dd>Buy guns and armor</dd>
               {!duel && <><dt><kbd>{keyLabel(keys.use)}</kbd></dt><dd>Plant or defuse (hold)</dd></>}
               {!duel && <><dt>{(["abilityC", "abilityQ", "abilityE", "abilityX"] as const).map((k) => <kbd key={k}>{keyLabel(keys[k])}</kbd>)}</dt><dd>Abilities</dd></>}
               <dt><kbd>{keyLabel(keys.scoreboard)}</kbd></dt><dd>Scores · <kbd>Esc</kbd> menu</dd>
-            </dl>
+            </dl>}
             {hud.practiceOpts && <p className="muted" style={{ margin: "8px 0 0" }}><kbd>P</kbd> or the <b>Change agent</b> button on the right switches agent and shows every ability in action</p>}
           </div>
         </div>
@@ -252,7 +266,7 @@ function PauseMenu({ s, ask, onAsked, onResume, onSettings }: { s: HudState; ask
             <button type="button" className="pn-btn" onClick={() => setView("help")}>How to Play<small>Rules and controls</small></button>
             <button type="button" className="pn-btn danger" onClick={() => setView("leave")}>Leave match</button>
           </div>
-          <p className="pn-sub" style={{ margin: "12px 0 0" }}>{s.net ? "Online, the match keeps going while this menu is open." : "The match is paused while the mouse is free."}</p>
+          <p className="pn-sub" style={{ margin: "12px 0 0" }}>{s.net ? "Online, the match keeps going while this menu is open." : isTouch() ? "The clock has stopped." : "The match is paused while the mouse is free."}</p>
         </div>
       )}
       {view === "leave" && (

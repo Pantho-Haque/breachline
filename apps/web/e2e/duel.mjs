@@ -1,6 +1,6 @@
 // The "beat me" duel end to end, as two friends live it: Rafi plays all 75 seconds with real keys and shots, shares the
 // poster and link, Nadia opens it in her own browser, loses, tries again, wins and sends it back. Plus what goes wrong
-// around it: pausing, broken links, share sheets that fail, phones, small laptops.
+// around it: pausing, broken links, share sheets that fail, small laptops. And a phone, played by touch alone.
 //   node e2e/duel.mjs                       (a server on http://localhost:3200, or DUEL_URL=…; it needs __bl: `next dev`,
 //                                            or a build with NEXT_PUBLIC_PERF=1)
 //   DUEL_ONLY="phone,links" node e2e/duel.mjs   E2E_CHROME=<path>   DUEL_SW=1 (software graphics, much slower)
@@ -36,7 +36,7 @@ const errors = [];
 async function person(who, opts = {}, view = { viewport: { width: 1280, height: 800 } }) {
   const context = await browser.newContext(view), page = await context.newPage();
   await page.addInitScript(INIT, opts);
-  page.on("console", (m) => { if (m.type() === "error") errors.push(`${who}: ${m.text().slice(0, 300)}`); });
+  page.on("console", (m) => { if (m.type() === "error" && !m.location()?.url.includes("/fonts/")) errors.push(`${who}: ${m.text().slice(0, 300)}`); });
   page.on("pageerror", (e) => errors.push(`${who}: ${e.message.slice(0, 300)}`));
   page.on("dialog", (d) => d.accept().catch(() => {}));
   return page;
@@ -97,6 +97,7 @@ const scenarios = {
     await text(rafi, ".duel-score b", new RegExp(`^${shown}$`));
     note(`Rafi: ${me.kills} kills, ${me.headshots} headshots, ${me.deaths} deaths = ${shown} in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
     assert.equal(await rafi.evaluate(() => localStorage.getItem("breachline:v1:history")), null, "a duel isn't saved as a match");
+    assert.deepEqual(await rafi.evaluate(() => [...document.fonts].filter((f) => f.family === "Poster").map((f) => f.status)), ["loaded", "loaded"], "the poster's own lettering");
     await rafi.getByRole("button", { name: "Challenge a friend" }).click();
     await rafi.waitForFunction(() => window.__shared.length);
     const sent = (await rafi.evaluate(() => window.__shared))[0], link = urlIn(sent.text);
@@ -168,6 +169,7 @@ const scenarios = {
     const want = { none: /Link copied/, fail: /Link copied/, cancel: /^$/, nothing: /https?:.*\/duel\?/ };
     await Promise.all(Object.entries(want).map(async ([share, said], i) => {
       const p = await person(`share ${share}`, { share });
+      if (share === "nothing") await p.route("**/fonts/**", (r) => r.abort()); // the poster still comes, in the device's own font
       await quick(p, `m=${["mirpur", "gulshan2", "uttara", "mirpur"][i]}&s=${20 + i}&d=easy`);
       await cut(p, { kills: 5, headshots: 1, deaths: 0 });
       await p.getByRole("button", { name: "Challenge a friend" }).click();
@@ -180,15 +182,125 @@ const scenarios = {
     }));
   },
 
-  async "phone: says what it needs, hands over the link, fits the screen"() {
-    const p = await person("phone", {}, devices["Pixel 7"]);
+  async "phone: Nadia opens the link, turns the phone, and plays it all with her thumbs"(note) {
+    const upright = devices["Pixel 7"].viewport, sideways = { width: 839, height: 360 };
+    const p = await person("phone", { share: "ok" }, { ...devices["Pixel 7"], viewport: upright });
+    await p.addInitScript(() => { delete Element.prototype.requestFullscreen; }); // like an iPhone (and full screen can't be resized here)
+    const fits = async (what) => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${what}: no sideways scroll`);
+    await p.goto(BASE);
+    await p.getByRole("link", { name: /Beat me/ }).waitFor();
+    assert.equal(await p.getByRole("button", { name: /Create a party/i }).isVisible(), false, "no 3v3 on a phone");
+    await fits("Home");
     await p.goto(`${BASE}/duel?m=uttara&s=9&n=Rafi&h=mend&p=875`);
-    await text(p, ".duel-card", /Rafi scored 875 .*keyboard and mouse/);
-    assert.equal(await p.getByRole("button", { name: /Beat Rafi/ }).count(), 0, "no button that can't work");
-    await p.getByRole("button", { name: "Copy link" }).click();
-    await text(p, ".duel-card", /Link copied/);
-    assert.match((await p.evaluate(() => window.__copied))[0], /\/duel\?m=uttara&s=9&n=Rafi/);
-    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "no sideways scroll");
+    await text(p, ".duel-card", /Rafi scored 875/);
+    await fits("the invite");
+    await p.getByLabel("Your name on the poster").fill("Nadia");
+    await p.getByRole("button", { name: "Beat Rafi" }).tap();
+    await text(p, ".tc-turn", /Turn your phone sideways/);
+    await p.setViewportSize(sideways);
+    await p.getByText("Tap to play").waitFor({ timeout: LOAD });
+    assert.equal(await p.locator(".tc-turn").isVisible(), false);
+    assert.equal(await p.evaluate(() => window.__bl.m.clock), 75, "the clock waits for the tap");
+    await p.touchscreen.tap(420, 60);
+    await p.locator(".tc").waitFor();
+
+    const cdp = await p.context().newCDPSession(p), fingers = new Map();
+    /** One finger down, along or up; the others stay put. (For Chrome, touchEnd lists the fingers that lift.) */
+    const touch = async (type, id, x, y) => {
+      const lifted = fingers.get(id);
+      if (type === "touchEnd") fingers.delete(id); else fingers.set(id, { id, x, y });
+      await cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [lifted] : [...fingers.values()] });
+    };
+    const me = () => p.evaluate(() => { const g = window.__bl; return { x: g.me.pos.x, z: g.me.pos.z, yaw: g.controls.yaw, shots: g.me.shots, slot: g.me.slot, clock: g.m.clock }; });
+    const middle = async (name) => { const b = await p.getByRole("button", { name }).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+
+    // every button is on screen and none covers another
+    const boxes = await p.locator(".tc-key").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { n: e.ariaLabel, x: r.x + r.width / 2, y: r.y + r.height / 2, r: r.width / 2 }; }));
+    assert.equal(boxes.length, 7);
+    for (const a of boxes) {
+      assert.ok(a.x - a.r >= 0 && a.x + a.r <= sideways.width && a.y - a.r >= 0 && a.y + a.r <= sideways.height && a.r >= 21, `${a.n} is on screen and big enough`);
+      for (const b of boxes) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= a.r + b.r, `${a.n} and ${b.n} don't overlap`);
+    }
+
+    // both thumbs at once: walk and turn; then lifting them stops both
+    const t0 = await me();
+    await touch("touchStart", 1, 130, 230); await touch("touchMove", 1, 130, 170);
+    await touch("touchStart", 2, 560, 120);
+    for (let i = 1; i <= 8; i++) { await touch("touchMove", 2, 560 - i * 10, 120); await p.waitForTimeout(40); }
+    const t1 = await me();
+    assert.ok(Math.hypot(t1.x - t0.x, t1.z - t0.z) > 0.5, "the left thumb walks");
+    assert.ok(t1.yaw - t0.yaw > 0.25, `the right thumb turns left (${(t1.yaw - t0.yaw).toFixed(2)})`);
+    assert.equal(t1.shots, 0, "neither shoots");
+    await touch("touchEnd", 2);
+    await p.waitForTimeout(200);
+    assert.deepEqual(await p.evaluate(() => [window.__bl.controls.stick.z, window.__bl.controls.engaged]), [1, false], "lifting one thumb leaves the other walking");
+    await touch("touchEnd", 1);
+    await p.waitForTimeout(500);
+    const t2 = await me(); await p.waitForTimeout(300); const t3 = await me();
+    assert.ok(Math.hypot(t3.x - t2.x, t3.z - t2.z) < 0.05 && t3.yaw === t2.yaw, "lifting them stops");
+
+    await p.getByRole("button", { name: "Change weapon" }).tap();
+    await p.waitForFunction(() => window.__bl.me.slot === "sidearm");
+    await p.getByRole("button", { name: "Change weapon" }).tap();
+    await p.waitForFunction(() => window.__bl.me.slot === "primary");
+    await p.getByRole("button", { name: "Aim", exact: true }).tap();
+    assert.equal(await p.evaluate(() => window.__bl.controls.ads), 1);
+    await p.getByRole("button", { name: "Aim", exact: true }).tap();
+    assert.equal(await p.evaluate(() => window.__bl.controls.ads), 0);
+
+    // turned upright (or the pause button): the clock stops until Resume
+    await p.setViewportSize(upright);
+    await text(p, ".tc-turn", /Turn your phone/);
+    const at = (await me()).clock;
+    await p.waitForTimeout(700);
+    assert.equal((await me()).clock, at, "upright: paused");
+    await p.setViewportSize(sideways);
+    await p.getByRole("button", { name: "Resume" }).tap();
+    await p.locator(".tc").waitFor();
+
+    // the rest of the duel, thumbs only: look towards the nearest enemy by dragging, short bursts while one is in sight
+    // (`grip` drops then), and another way with the stick when a wall stops her
+    const [fx, fy] = await middle("Shoot"), home = [600, 150];
+    let [x, y] = home, way = 0, firing = 0, was = await me();
+    await touch("touchStart", 1, 130, 230); await touch("touchMove", 1, 130, 170);
+    await touch("touchStart", 2, x, y);
+    for (let i = 1; ; i++) {
+      const s = await p.evaluate(() => {
+        const g = window.__bl, me = g.me, c = g.controls;
+        if (g.m.over) return null;
+        const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), k = 0.006 * c.grip;
+        const near = g.m.players.filter((q) => q !== me && q.alive).map((q) => { const d = Math.hypot(q.pos.x - me.pos.x, q.pos.z - me.pos.z); return { d, yaw: wrap(Math.atan2(me.pos.x - q.pos.x, me.pos.z - q.pos.z) - c.yaw), pitch: Math.atan2(q.pos.y + 1.2 - me.pos.y - 1.62, d) - c.pitch }; }).sort((a, b) => a.d - b.d)[0];
+        return { seen: me.alive && c.grip < 1, dx: near ? -near.yaw / k : 0, dy: near ? -near.pitch / k : 0 };
+      });
+      if (!s) break;
+      if (s.seen && !firing) { await touch("touchStart", 3, fx, fy); firing = i; } else if (firing && (!s.seen || i - firing > 9)) { await touch("touchEnd", 3); firing = 0; }
+      const step = (v) => Math.max(-60, Math.min(60, v * 0.5)), nx = x + step(s.dx), ny = y + step(s.dy);
+      if (nx < 400 || nx > 740 || ny < 60 || ny > 200) { await touch("touchEnd", 2); [x, y] = home; await touch("touchStart", 2, x, y); } // out of room: lift and start again
+      else { [x, y] = [nx, ny]; await touch("touchMove", 2, x, y); }
+      if (i % 25 === 0) {
+        const now = await me();
+        if (Math.hypot(now.x - was.x, now.z - was.z) < 1) way += 2; else way = 0;
+        was = now;
+        await touch("touchMove", 1, 130 + Math.sin(way) * 60, 230 - Math.cos(way) * 60);
+      }
+      await p.waitForTimeout(25);
+    }
+    await over(p);
+    const r = await p.evaluate(() => { const { kills, headshots, deaths, shots, hits } = window.__bl.me; return { kills, headshots, deaths, shots, hits, secs: window.__bl.m.time }; });
+    assert.ok(Math.abs(r.secs - 75) < 0.2 && r.shots > 20 && r.hits > 0 && r.kills > 0, `a real duel by touch (${JSON.stringify(r)})`);
+    const score = Math.max(0, r.kills * 100 + r.headshots * 25 - r.deaths * 25).toLocaleString("en");
+    await text(p, ".duel-score b", new RegExp(`^${score}$`));
+    note(`thumbs: ${r.kills} kills, ${r.headshots} headshots, ${r.deaths} deaths = ${score}, ${r.hits}/${r.shots} hits`);
+
+    for (const v of [sideways, upright]) {
+      await p.setViewportSize(v);
+      await p.getByRole("button", { name: "Challenge a friend" }).scrollIntoViewIfNeeded();
+      const b = await p.getByRole("button", { name: "Challenge a friend" }).boundingBox();
+      assert.ok(b.x >= 0 && b.x + b.width <= v.width && b.y + b.height <= v.height, `the share button fits ${v.width}×${v.height}`);
+    }
+    await p.getByRole("button", { name: "Challenge a friend" }).tap();
+    await p.waitForFunction(() => window.__shared.length);
+    assert.match((await p.evaluate(() => window.__shared))[0].text, new RegExp(`n=Nadia&h=\\w+&p=${score.replace(",", "")}`));
   },
 
   async "home: the duel and the party both fit without scrolling"() {

@@ -83,3 +83,9 @@ meshopt-compressed copies (deploy); `apps/web/client/guns.ts` maps them to weapo
 [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache-2.0) through `kokoro-js`, voices `af_heart` and
 `am_michael`, then trimmed and loudness-normalised with ffmpeg. The game plays `af_heart`; change `ANNOUNCER` in
 `apps/web/client/audio.ts` to switch. Lines are in our own words.
+
+## Fonts
+
+| What | From |
+|---|---|
+| Duel poster lettering (`apps/web/public/fonts`): Baloo Da 2 ExtraBold, © 2019 The Baloo 2 Project Authors | Google Fonts, https://fonts.google.com/specimen/Baloo+Da+2, SIL Open Font License 1.1 (`OFL.txt` beside the files) |

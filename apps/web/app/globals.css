@@ -419,3 +419,7 @@ table.list th { color: var(--muted); font-weight: 600; font-size: 0.72rem; lette
   .home-main > .eyebrow, .home-train small { display: none; }
   .home-starts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-width: 600px; } /* training and duel side by side */
 }
+
+/* phones: only what thumbs can play (the duel); 3v3 needs a keyboard for its abilities */
+@media (max-width: 760px) { .home { grid-template-rows: auto 1fr; } .home-main { align-self: start; } } /* the menu row took the whole height */
+@media (pointer: coarse) { .home-modes, .home-online-box, .home-starts > button { display: none; } }

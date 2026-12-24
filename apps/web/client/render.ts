@@ -13,6 +13,7 @@ import { ChargeModel, PLANT_HOLD, chargeWork, workProgress } from "./charge";
 import type { SiteSigns } from "./sites";
 import type { Settings } from "@/lib/storage";
 import { teamColors } from "@/lib/team";
+import { isTouch } from "../lib/touch"; // relative: unit tests load this file without the @ alias
 import { RETICLE_DEG, makeReticle, setReticle } from "./reticle";
 import { ACTION, LOAD, heldWeapon, newSample, poseParts, reloadAvatarGun, reloadGrips, reloadPlan, reloadProgress, samplePlan, type Anchor, type Sample } from "./reload";
 
@@ -190,7 +191,7 @@ export class Renderer {
 
   constructor(canvas: HTMLCanvasElement, map: GameMap, private assets: Assets, private localId: string, private settings: Settings) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: settings.preset !== "low", powerPreference: "high-performance" });
-    this.baseRatio = settings.preset === "high" ? Math.min(2, devicePixelRatio) : 1;
+    this.baseRatio = settings.preset === "high" ? Math.min(2, devicePixelRatio) : isTouch() ? Math.min(1.5, devicePixelRatio) : 1; // a phone's pixels are tiny: 1 looks blurred; adaptResolution lowers it if it's slow
     this.renderer.setPixelRatio(this.baseRatio);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     // Khronos PBR Neutral: keeps hero and site colours true (ACES skewed reds and clipped fire/flash highlights)

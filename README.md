@@ -28,6 +28,7 @@ times a second); `pnpm play` runs what Vercel serves (60 fps steady, ~400 fps of
 
 **Beat me** (`/duel`) is a 75-second free-for-all against bots on a Dhaka map. It ends with your own cinema poster and a link:
 a friend who opens it gets the same map, spots and bots, and tries to beat your score (`lib/duel.ts`, `client/poster.ts`).
+It plays on phones too, held sideways: `components/TouchControls.tsx` for the thumbs, `client/aim.ts` for the light aim help.
 
 Faster loading: `pnpm assets:glb` (Node only, no Blender) compresses the heroes into `apps/web/public/assets-glb/`
 (78 MB → 7.5 MB). Once that folder exists, `pnpm dev` uses it. Rerun it after changing `assets-src/`.

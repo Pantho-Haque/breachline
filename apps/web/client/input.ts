@@ -1,4 +1,5 @@
-// Keyboard + mouse → InputCommand. Mouse look needs pointer lock (click the game).
+// Keyboard + mouse, or thumbs (components/TouchControls.tsx) → InputCommand. Mouse look needs pointer lock (click the
+// game); on a phone `locked` just means playing.
 import { currentWeapon, zoomsOf, type AbilityKey, type InputCommand, type Player, type Slot, type Weapon } from "@breachline/game";
 import type { Action, Settings } from "@/lib/storage";
 
@@ -37,7 +38,13 @@ export class Controls {
   private byCode = new Map<string, Action[]>();
   private off: (() => void)[] = [];
 
-  constructor(private canvas: HTMLCanvasElement, private settings: Settings, private hooks: ControlHooks) {
+  /** Thumb stick, -1..1 each way (z forwards). */
+  private stick = { x: 0, z: 0 };
+  private fingers = 0; // on the look half or the fire button
+  /** Touch: how fast the look finger turns (aim help lowers it on a target, game.ts). */
+  grip = 1;
+
+  constructor(private canvas: HTMLCanvasElement, private settings: Settings, private hooks: ControlHooks, readonly touch = false) {
     for (const [action, code] of Object.entries(settings.keys)) {
       if (!code) continue; // unbound (""): some IME / virtual / media keys report code "" and must not trigger it
       const list = this.byCode.get(code);
@@ -47,7 +54,8 @@ export class Controls {
       document.addEventListener(t, f as EventListener);
       this.off.push(() => document.removeEventListener(t, f as EventListener));
     };
-    on("pointerlockchange", () => {
+    if (touch) on("visibilitychange", () => { if (document.visibilityState === "hidden") this.unlock(); }); // a call, another app: pause
+    else on("pointerlockchange", () => {
       this.locked = document.pointerLockElement === canvas;
       // a held scoreboard key whose keyup was lost (window blur, alt-tab) must not leave the board stuck open
       if (this.down.delete("scoreboard")) hooks.onScoreboard(false);
@@ -55,7 +63,7 @@ export class Controls {
       hooks.onLockChange(this.locked);
     });
     on("mousemove", (e) => {
-      if (!this.locked || this.frozen) return;
+      if (!this.locked || this.frozen || touch) return; // browsers follow a tap with made-up mouse events
       // Some browsers emit a rare huge jump in movementX/Y; a real flick is never this big in one event.
       if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return;
       const k = (0.0022 * this.settings.sensitivity) / this.zoom;
@@ -65,7 +73,7 @@ export class Controls {
     // the mouse's back / forward side buttons (3, 4) would leave the match with no confirm: Chrome cancels that
     // navigation when mouseup is prevented (Game.tsx guards the browser's own Back button)
     on("mousedown", (e) => {
-      if (!this.locked) return;
+      if (!this.locked || touch) return;
       if (e.button === 3 || e.button === 4) e.preventDefault();
       if (this.frozen) return; // a click on the map pings, it doesn't shoot
       if (this.aiming && (e.button === 0 || e.button === 2)) { // place it (the click doesn't shoot), turn it or cancel (no zoom)
@@ -79,6 +87,7 @@ export class Controls {
       if (e.button === 1) { e.preventDefault(); this.down.add("ping"); }
     });
     on("mouseup", (e) => {
+      if (touch) return;
       if (this.locked && (e.button === 3 || e.button === 4)) e.preventDefault();
       if (e.button === 0) this.fireDown = false;
       if (e.button === 1) this.down.delete("ping");
@@ -124,7 +133,41 @@ export class Controls {
     });
   }
 
+  /** Playing or not, without a pointer lock (touch). */
+  private play(on: boolean) {
+    if (this.locked === on) return;
+    this.locked = on;
+    if (!on) this.release();
+    this.hooks.onLockChange(on);
+  }
+  /** Gives the mouse back; on a phone, stops playing. The game pauses unless a panel is open. */
+  unlock() { if (this.touch) this.play(false); else if (document.pointerLockElement) document.exitPointerLock(); }
+
+  // ---- thumbs ----
+  move(x: number, z: number) { this.stick = { x, z }; }
+  look(dx: number, dy: number) {
+    if (!this.locked || this.frozen) return;
+    const k = (0.006 * this.settings.sensitivity * this.grip) / this.zoom;
+    this.yaw -= dx * k;
+    this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch - dy * k));
+  }
+  /** A finger on (or off) the look half or the fire button; `engaged`: aim help may drift. */
+  finger(on: boolean) { this.fingers = Math.max(0, this.fingers + (on ? 1 : -1)); }
+  get engaged() { return this.fingers > 0; }
+  fire(on: boolean) { if (on) this.fireLatch = true; this.fireDown = on; }
+  hold(a: "jump" | "crouch" | "reload", on: boolean) { if (on) this.down.add(a); else this.down.delete(a); }
+  /** Steps through the zoom levels and back to the hip. */
+  aim() { if (this.gun) this.ads = (this.ads + 1) % (zoomsOf(this.gun).length + 1); }
+  swap() { this.select(this.slot === "primary" ? "sidearm" : this.hasPrimary ? "primary" : this.slot === "sidearm" ? "knife" : "sidearm"); }
+
   lock() {
+    if (this.touch) {
+      this.play(true);
+      // Android: full screen, held sideways. iPhones offer neither: Game.tsx asks to turn the phone.
+      type Turn = ScreenOrientation & { lock?: (o: string) => Promise<void> };
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: "hide" }).then(() => (screen.orientation as Turn)?.lock?.("landscape")).catch(() => {});
+      return;
+    }
     // Raw mouse input (no OS acceleration), so the same hand movement always turns the same amount.
     const lock = this.canvas.requestPointerLock as unknown as ((o?: { unadjustedMovement?: boolean }) => Promise<void> | void) | undefined;
     const r = lock?.call(this.canvas, { unadjustedMovement: true });
@@ -138,7 +181,7 @@ export class Controls {
   }
 
   // latches too: a click or tap in the same step as Esc / alt-tab must not fire on resume
-  private release() { this.down.clear(); this.fireDown = this.fireLatch = false; this.ads = 0; this.ability = this.abilityLatch = this.aiming = null; }
+  private release() { this.stick = { x: 0, z: 0 }; this.fingers = 0; this.down.clear(); this.fireDown = this.fireLatch = false; this.ads = 0; this.ability = this.abilityLatch = this.aiming = null; }
 
   /** Zoom factor of the current aim (1 = hip); mouse turn scales by 1/zoom so aim feels the same zoomed. */
   get zoom() { return this.ads && this.gun ? zoomsOf(this.gun)[this.ads - 1] ?? 1 : 1; }
@@ -168,8 +211,8 @@ export class Controls {
     const ability = this.abilityLatch ?? this.ability;
     this.abilityLatch = null;
     return {
-      mx: (d("right") ? 1 : 0) - (d("left") ? 1 : 0),
-      mz: (d("forward") ? 1 : 0) - (d("back") ? 1 : 0),
+      mx: (d("right") ? 1 : 0) - (d("left") ? 1 : 0) || this.stick.x,
+      mz: (d("forward") ? 1 : 0) - (d("back") ? 1 : 0) || this.stick.z,
       yaw: this.yaw, pitch: this.pitch,
       jump: d("jump"), crouch: d("crouch"), walk: d("walk"),
       fire, reload: d("reload"), use: d("use"), slot: this.slot, ability, ads: this.ads, ...(ability && this.turn ? { turn: this.turn } : {}),
@@ -177,5 +220,9 @@ export class Controls {
     };
   }
 
-  dispose() { this.off.forEach((f) => f()); if (document.pointerLockElement) document.exitPointerLock(); }
+  dispose() {
+    this.off.forEach((f) => f());
+    if (!this.touch) this.unlock();
+    else if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); // the menus turn with the phone again
+  }
 }
