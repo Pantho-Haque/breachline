@@ -4,17 +4,20 @@ Written 24 December 2026. Facts have a source at the end; anything marked *(gues
 
 ## The idea in one line
 
-**পাড়ার লড়াই ("Para fight"): challenge your friends with one link, then the match turns you all into the cast of a
-rickshaw-art cinema poster.**
+**খোঁচা ("the poke"): beat your friend, and the game makes a short, funny video of it with a Bangla taunt. They get the
+video and a link to take revenge.**
 
-People will not share "a tactical shooter". They will share a loud, funny poster with their own name on it as নায়ক (hero)
-and their friend's as ভিলেন (villain), with a link under it that says "beat me".
+Changed 25 December 2026. The first idea was a rickshaw-art cinema poster. It is built, but nothing we found shows that
+young people here share pictures like that. A first version is **built, but not yet tried on a real phone or on real players**.
 
 ## What the research says
 
 | Finding | What it means for us |
 |---|---|
-| **Baper Rasta**, a 3D Dhaka browser game built by one engineer, reports 1.1M players and 15.2M runs from its late-October launch to 15 December 2026 [1]. Press coverage credits familiar Dhaka life, Bangla humour, no install and a result card people share [2][3]. | A browser game set in Dhaka can spread here without an ad budget. Copy the reasons, not the game. |
+| **Baper Rasta**, a 3D Dhaka browser game built by one engineer, reports 1.1M players and 15.2M runs from its late-October launch to 15 December 2026 [1]. Press coverage credits familiar Dhaka annoyances and Bangla jokes, and reports people livestreaming it [2][3]. Neither article mentions people sharing pictures from it. | A browser game set in Dhaka can spread here without an ad budget. Copy the reasons, not the game. |
+| "রাগ করলা?", two words from a street video, began spreading on 17 May 2026. It filled captions, comments and chats, and by 21 May was on a FIFA World Cup post [13]. | A short, cheeky line that people can repeat travels faster than a picture. |
+| Cheap, chaotic games played with friends sold in the millions. One analysis credits voice chat, funny failure and clips, and says Content Warning, a game about filming your friends, "spread through viral clips" [14]. Worldwide, not Bangladesh. | Make losing funny, and make the clip for the player. |
+| The same analysis puts players still there after 30 days at about 3% for these games [14]. | Clips bring people in. They do not keep them. |
 | TikTok reaches 68.3M adults, Facebook 64.1M, YouTube 54.3M. Median age is 26.3 [4]. | The game must make things worth posting, and links will mostly be opened from social apps. |
 | About 41% of web page views were on mobile in November 2026, and around 51% in June [5]. The popular shooters here, Free Fire and PUBG Mobile, are phone games. | Breachline turned phones away until the duel got touch controls. Full 3v3 still needs a computer. |
 | Universities already run Valorant and esports events [6][7][8]. | There is a ready PC audience that needs no teaching. |
@@ -33,12 +36,21 @@ of poor people, a religion, a district or a political side. We also don't copy i
 - After a duel, one button opens a live party with the same friend.
 - Limit: a score inside a link can be faked. Fine between friends, not for prizes.
 
-### 2. The poster: built, except the painted frames, the wide size and the whole-party cast
-- Made in the browser from the match: hero picture, names, map, a film title and a role. Examples: "মিরপুরের বাঘ" for the top
-  player, "ক্যাম্পার নাম্বার ওয়ান" for hiding, "ইকো রাউন্ডের রাজা" for winning with a cheap gun.
-- In a party, the whole lobby is the cast. Everyone is on it, so everyone has a reason to share it.
-- One portrait size for stories and one wide size for Facebook. The phone or browser share menu does the rest.
-- Have a real rickshaw artist paint the frames and credit them. It looks better, and it is a story the press can write about.
+### 2. The খোঁচা video: first version built, replaces the poster
+- **What it is:** about 10 seconds, upright, for TikTok, Reels and Messenger. Your best kill, big Bangla words, a taunt,
+  then "শোধ নিবি?" (want revenge?) with your score.
+- **It is about a friend:** type a friend's name before the duel and one bot wears it. In a live party it is the real friend.
+- **The taunt:** six short written lines so far, with a sad trombone. Still missing: a real person's voice saying them. For example:
+  "মামা, নেট স্লো ছিল?" (was your net slow?), "ভাই, এটা ট্রেনিং ছিল" (that was just training).
+- **The loser gets a turn:** their revenge video answers yours. That back-and-forth is what should spread *(guess)*.
+- **The poster** stays as the picture under a link and as the fallback where video cannot be made.
+- **Measured on a Mac:** filming made no difference to the frame rate, even with the processor slowed six times (54 fps both
+  ways). The file is MP4, 1.5–3.5 MB. A Mac does not show what a cheap phone's graphics or memory will do.
+- **Try it on a phone:** open `/duel?test=1` on an https address, play, and read the TEST line on the result screen. Do it in
+  Chrome, then from inside Facebook and TikTok, whose browsers may block saving or sharing.
+- **Rules:** no viral lines or voices from real people without permission. No insults about religion, district, looks or money.
+- **Later, if clips work:** hear nearby players' voices in friend matches. It needs microphone permission, a mute button and
+  the relay in step 5.
 
 ### 3. Phones: touch controls built for the duel, not yet tried on real phones
 - Touch controls: left thumb moves, right thumb aims, big fire button, light aim help. Landscape only.
@@ -64,7 +76,7 @@ of poor people, a religion, a district or a political side. We also don't copy i
 
 | When | What | Go on only if |
 |---|---|---|
-| Now to 31 Jan | Duel link, poster, first phone version | The duel is playable on a budget phone |
+| Now to 31 Jan | Duel link, first phone version, খোঁচা video | The duel is playable on a budget phone |
 | Early Feb, before Ramadan (about 8–9 Feb) | 30–50 real people: friends plus one university club | People share without being asked |
 | Ramadan | Fix what they hit, Bangla voice, relay. Evening matches after iftar and Tarabi | Friends can join on mobile data |
 | Eid, about 9–11 Mar | Public launch: "ঈদে বন্ধুকে হারাও" | |
@@ -85,7 +97,7 @@ Count these without collecting personal data. The target numbers are *(guesses)*
 | Measure | Healthy | Stop and rethink |
 |---|---|---|
 | Visitors who finish one duel | 50% | under 25% |
-| Players who share a link or poster | 15% | under 5% |
+| Players who share a link or video | 15% | under 5% |
 | New players each sharer brings | 1 or more | under 0.3 |
 | Players back the next day | 20% | under 8% |
 
@@ -105,7 +117,7 @@ styles and two unused functions.
 ## Biggest risks
 
 - **Phones may be too slow or too awkward** for a shooter in a browser. Step 3 is where we find out, before spending on launch.
-- **The joke wears out.** The poster brings people in; only good matches with friends keep them.
+- **The joke wears out.** The video brings people in; only good matches with friends keep them.
 - **The host leaving ends the match.** Acceptable for friends, not for a cup. A cup needs a steady host computer.
 
 ## Sources
@@ -122,5 +134,7 @@ styles and two unused functions.
 10. https://ich.unesco.org/en/RL/rickshaws-and-rickshaw-painting-in-dhaka-01589
 11. https://www.arabnews.com/node/2472746
 12. https://www.forasoft.com (a vendor's estimate, not measured on Bangladeshi networks)
+13. https://www.sottonews.com/article/15817
+14. https://appmagic.rocks/blog/friendslop-steam-games-2025
 
 Ramadan and Eid dates depend on the moon: https://en.prothomalo.com/bangladesh/134qyzz16q

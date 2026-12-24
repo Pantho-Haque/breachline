@@ -1,9 +1,9 @@
 // The duel's cinema poster in the style of Dhaka's rickshaw painting: 1080 × 1350, drawn in the browser from the
 // match. All shapes are drawn here (no photos, no real film or brand); the people are the game's own hero pictures.
-import { DUEL_SECONDS, PLACE, filmTitle, type Duel, type DuelStats } from "@/lib/duel";
+import { DUEL_SECONDS, PLACE, filmTitle, type Duel, type DuelStats } from "../lib/duel";
 
 export const POSTER = { w: 1080, h: 1350 };
-const FONT = 'Poster, "Bangla MN", "Bangla Sangam MN", "Nirmala UI", "Noto Sans Bengali", "Hind Siliguri", Vrinda, sans-serif';
+export const FONT = 'Poster, "Bangla MN", "Bangla Sangam MN", "Nirmala UI", "Noto Sans Bengali", "Hind Siliguri", Vrinda, sans-serif';
 const C = { red: "#d5112b", deep: "#5b0a2e", yellow: "#ffd21f", orange: "#ff8a00", pink: "#ff3f8e", teal: "#00a6a0", green: "#0b7a3b", blue: "#17307f", cream: "#fff4cf", ink: "#1b0716" };
 export const bn = (n: number) => n.toLocaleString("bn-BD", { useGrouping: true });
 
@@ -11,7 +11,7 @@ export interface PosterData { duel: Duel; stats: DuelStats; name: string; hero: 
 
 /** The lettering (Baloo Da 2 ExtraBold, public/fonts), fetched once, for the poster only. If it can't be, the device's own Bangla font does. */
 let lettering: Promise<unknown> | undefined;
-const letters = () => (lettering ??= Promise.all([["bengali", "U+0951-0952, U+0964-0965, U+0980-09FE, U+200C-200D, U+25CC"], ["latin", "U+0000-00FF, U+2000-200B, U+200E-206F, U+2212"]].map(async ([part, unicodeRange]) =>
+export const posterFont = () => (lettering ??= Promise.all([["bengali", "U+0951-0952, U+0964-0965, U+0980-09FE, U+200C-200D, U+25CC"], ["latin", "U+0000-00FF, U+2000-200B, U+200E-206F, U+2212"]].map(async ([part, unicodeRange]) =>
   document.fonts.add(await new FontFace("Poster", `url(/fonts/baloo-da-2-${part}.woff2)`, { weight: "800 900", unicodeRange }).load())))
   .catch(() => { lettering = undefined; }));
 
@@ -91,7 +91,7 @@ function ribbon(g: CanvasRenderingContext2D, x: number, y: number, w: number, pa
 
 export async function drawPoster(canvas: HTMLCanvasElement, d: PosterData): Promise<void> {
   const { w, h } = POSTER, { duel, stats } = d, rival = duel.rival, won = !rival || stats.score > rival.score;
-  const [me, foe] = await Promise.all([picture(`/portraits/${d.hero}-card.webp`), picture(`/portraits/${rival?.hero ?? (d.hero === "ember" ? "anvil" : "ember")}-card.webp`), letters()]);
+  const [me, foe] = await Promise.all([picture(`/portraits/${d.hero}-card.webp`), picture(`/portraits/${rival?.hero ?? (d.hero === "ember" ? "anvil" : "ember")}-card.webp`), posterFont()]);
   canvas.width = w; canvas.height = h;
   const g = canvas.getContext("2d")!;
   // sunburst

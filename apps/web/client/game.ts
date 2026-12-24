@@ -7,6 +7,7 @@ import { CALLS, MODES, ORB_TIME, TAG_SLOW, eyeOf, foes, freeMode, los, practiceH
 import { CommWheel, MapPing } from "./comms";
 import { nowS, type OnlineLink } from "./online";
 import { SLOW, drift, onTarget } from "./aim";
+import { Film } from "./clip";
 import { DUEL_SECONDS, duelScore, type Duel } from "../lib/duel"; // relative: the unit tests load this file without the @ alias
 import { callsign, load, recordMatch, save, type Settings } from "@/lib/storage";
 import { Tutorial, senseOf, type TutorialView } from "./tutorial";
@@ -59,7 +60,9 @@ export interface HudState {
     /** XP this match earned, and the account's XP before and after (lib/progress.ts) */
     xp?: ReturnType<typeof recordMatch>;
     /** A duel's final score. */
-    duel?: number };
+    duel?: number;
+    /** A duel's film: its best kill becomes the video (client/clip.ts). */
+    film?: Film };
   /** A duel: your score so far and the one to beat. */
   duel?: { score: number; rival?: { name: string; score: number } };
   /** Every finished round, oldest first. atk = your side in that round. */
@@ -163,6 +166,7 @@ export class LocalGame {
   private paused = false;
   private begun = true; // a duel's clock waits for the first click
   private spectate = 0;
+  private film: Film | null = null; // duels only
   private beepAt = 0;
   private recorded = false;
   private over: HudState["over"] = null;
@@ -190,6 +194,8 @@ export class LocalGame {
     this.begun = !opts.duel;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const [ours, theirs] = pickHeroes(opts.hero, rnd, opts.allies, opts.enemies), bots = botNames(opts.name ?? "");
+    const foe = opts.duel?.rival?.name ?? opts.duel?.foe; // the friend you play against: one enemy bot wears the name
+    if (foe) bots[2] = foe;
     seed = opts.duel?.seed ?? seed; // a duel link plays the same whichever hero you bring
     if (opts.online) this.local = opts.online.core.self;
     this.announcer = new Announcer(this.local, (c) => this.sound.cue(c));
@@ -210,6 +216,7 @@ export class LocalGame {
     if (opts.tutorial && !opts.online && this.m.mode === "practice") this.tutorial = new Tutorial(this.me.hero);
     this.sound = new Sound(opts.settings.volume, opts.settings.voice);
     this.renderer = new Renderer(canvas, this.m.map, assets, this.local, opts.settings);
+    if (opts.duel) this.film = new Film(canvas);
     this.controls = new Controls(canvas, opts.settings, {
       onBuy: () => this.toggleBuy(),
       onScoreboard: (open) => { this.boardOpen = open && !this.paused; this.pushHud(); }, // Tab on the pause menu moves focus only
@@ -269,7 +276,7 @@ export class LocalGame {
     this.raf = requestAnimationFrame((t) => { this.last = t; loop(t); });
   }
 
-  stop() { this.opts.online?.close(); this.lifecycle(false); this.sound.dispose(); this.wheel?.dispose(); this.tac?.dispose(); cancelAnimationFrame(this.raf); this.controls.dispose(); this.renderer.dispose(); }
+  stop() { this.opts.online?.close(); this.lifecycle(false); this.film?.close(); this.sound.dispose(); this.wheel?.dispose(); this.tac?.dispose(); cancelAnimationFrame(this.raf); this.controls.dispose(); this.renderer.dispose(); }
 
   resize() {
     const r = this.canvas.getBoundingClientRect();
@@ -320,6 +327,16 @@ export class LocalGame {
   buy(item: string) { if (this.opts.online) return this.opts.online.send({ t: "buy", item }); buy(this.m, this.local, item); this.controls.slot = this.me.slot; this.pushHud(); }
   sell(item: string) { if (this.opts.online) return this.opts.online.send({ t: "sell", item }); sell(this.m, this.local, item); this.controls.slot = this.me.slot; this.pushHud(); }
   request(item: string) { if (this.opts.online) return this.opts.online.send({ t: "request", item }); requestGun(this.m, this.local, item); this.pushHud(); }
+
+  /** Films this frame. Test mode films five seconds in ten and compares the two halves' frame rates. */
+  private filming(t: number, dt: number) {
+    const film = this.film!;
+    film.frame(t);
+    if (!this.opts.duel!.test || this.m.over) return;
+    const s = film.stats[film.on ? "on" : "off"];
+    s.frames++; s.secs += dt;
+    film.on = this.m.clock % 10 > 5 || this.m.clock < 5;
+  }
 
   private say(text: string, tone: "good" | "bad" | "info", seconds = 2.5) { this.banner = { text, tone, until: performance.now() + seconds * 1000 }; }
 
@@ -378,6 +395,7 @@ export class LocalGame {
     const ctl = this.controls; // death (sync), a lost mouse (Esc) and a phase change (handle) drop the aim
     this.renderer.preview(ctl.aiming && own ? placementOf(m, { ...me, yaw: ctl.yaw, pitch: ctl.pitch }, ctl.aiming, undefined, ctl.turn) : null);
     this.renderer.render(m, view, dt, this.poseOf);
+    if (this.film && !this.paused && this.begun) this.filming(t, dt);
     // the scope overlay has its own reticle; show it the frame the scope goes up, not on the next HUD tick
     const hideCross = aim.scoped || orbiting ? "hidden" : "";
     if (this.dom.crosshair.style.visibility !== hideCross) { this.dom.crosshair.style.visibility = hideCross; this.pushHud(); }
@@ -576,6 +594,7 @@ export class LocalGame {
           const foes = m.players.filter((p) => p.team !== me.team && !p.dummy);
           f.kill = { id: this.feedId++, n: f.streak, head: e.head, ace: !freeMode(m) && foes.length > 1 && f.streak >= foes.length && !foes.some((p) => p.alive), at: m.time };
         }
+        if (e.killer === this.local && victim && e.victim !== this.local) this.film?.kill(victim.name, (victim.id === "b3" ? 10 : 0) + f.streak + (e.head ? 0.5 : 0)); // b3 wears the friend's name
         if (e.killer === this.local) this.sound.kill(f.streak, e.head);
         if (e.victim === this.local) {
           const mates = m.players.some((p) => p.alive && p.team === me.team && p.id !== this.local);
@@ -731,6 +750,7 @@ export class LocalGame {
       const score = p.kills * 150 + p.damage + 100 * (this.objectives.get(p.id) ?? 0);
       if (score > best) { best = score; this.over.mvp = this.mvpOf(p, p.damage, p.kills); }
     }
+    if (this.film) { this.over.film = this.film; void this.film.finish(); }
     if (this.opts.duel) this.over.duel = duelScore(me); // too short for XP or the match history
     else this.over.xp = recordMatch({ // online too: there's no server, this browser's history is the record
       at: Date.now(), result, score: [this.over.us, this.over.them], hero: me.hero, map: m.map.id, difficulty: this.opts.difficulty,

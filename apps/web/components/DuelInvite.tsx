@@ -14,11 +14,12 @@ export function DuelInvite({ duel }: { duel: Duel | null }) {
   const router = useRouter(), r = duel?.rival;
   const [me, setMe] = useState<{ name: string; hero: string } | null>(null); // this browser's profile: after mount
   const [touch, setTouch] = useState(false);
+  const [foe, setFoe] = useState("");
   useEffect(() => { const p = load("profile"); setMe({ name: p.name, hero: p.hero }); setTouch(isTouch()); }, []);
   const play = () => {
     const profile = load("profile");
     save("profile", { ...profile, name: me!.name });
-    router.push(`/play?duel=1&hero=${profile.hero}&${duelQuery(duel ?? newDuel(profile.difficulty))}`);
+    router.push(`/play?duel=1&hero=${profile.hero}&${duelQuery({ ...(duel ?? newDuel(profile.difficulty)), foe: r ? undefined : foe.trim(), test: new URLSearchParams(location.search).has("test") })}`);
   };
   return (
     <main className="duel">
@@ -26,11 +27,14 @@ export function DuelInvite({ duel }: { duel: Duel | null }) {
         {r && <img src={`/portraits/${r.hero}-card.webp`} alt="" />}
         <h1 lang="bn">{r ? "পারলে হারাও!" : "পাড়ার লড়াই"}</h1>
         {r ? <p><b>{r.name}</b> scored <span className="big">{r.score.toLocaleString("en")}</span> in {MAPS[duel.map].name} (<span lang="bn">{PLACE[duel.map][0]}</span>).</p>
-          : <p>Fight for {duel ? `${MAPS[duel.map].name}` : "a corner of Dhaka"}, get your own cinema poster, and dare a friend to beat your score.</p>}
+          : <p>Fight for {duel ? `${MAPS[duel.map].name}` : "a corner of Dhaka"}, get a video of your best kill, and dare a friend to take revenge.</p>}
         <p className="pn-sub">75 seconds, everyone against everyone. Kills and headshots score, dying costs you.{r && " You get the same map and the same bots."}</p>
-        <label className="field">Your name on the poster
+        <label className="field">Your name
           <input value={me?.name ?? ""} maxLength={16} disabled={!me} onChange={(e) => setMe({ ...me!, name: e.target.value })} />
         </label>
+        {!r && <label className="field">Friend to beat <span lang="bn">(বন্ধুর নাম)</span>
+          <input value={foe} maxLength={16} placeholder="One enemy gets this name" onChange={(e) => setFoe(e.target.value)} />
+        </label>}
         <button type="button" className="pn-btn primary" disabled={!me} onClick={play}>{r ? `Beat ${r.name}` : "Start"}</button>
         {touch && <p className="pn-sub">Hold your phone sideways. The first time downloads about 16 MB.</p>}
         <Link className="pn-sub" href="/">Breachline menu</Link>

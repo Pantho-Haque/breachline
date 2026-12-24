@@ -5,6 +5,7 @@
 //                                            or a build with NEXT_PUBLIC_PERF=1)
 //   DUEL_ONLY="phone,links" node e2e/duel.mjs   E2E_CHROME=<path>   DUEL_SW=1 (software graphics, much slower)
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
 import { chromium, devices } from "playwright-core";
 
 const BASE = (process.env.DUEL_URL ?? "http://localhost:3200").replace(/\/$/, "");
@@ -63,7 +64,7 @@ const scenarios = {
     await rafi.goto(BASE);
     await rafi.getByRole("link", { name: /Beat me/ }).click();
     await rafi.waitForURL(/\/duel/);
-    await rafi.getByLabel("Your name on the poster").fill("Rafi");
+    await rafi.getByLabel("Your name").fill("Rafi");
     await rafi.getByRole("button", { name: "Start" }).click();
     const first = await waitMatch(rafi);
     assert.equal(first.clock, 75);
@@ -101,8 +102,8 @@ const scenarios = {
     await rafi.getByRole("button", { name: "Challenge a friend" }).click();
     await rafi.waitForFunction(() => window.__shared.length);
     const sent = (await rafi.evaluate(() => window.__shared))[0], link = urlIn(sent.text);
-    assert.equal(sent.file.type, "image/jpeg");
-    assert.ok(sent.file.size > 60_000 && sent.file.size < 2_000_000, `a poster worth sending (${sent.file.size} bytes)`);
+    assert.match(sent.file.type, /^video\//, "his best kill goes with the link");
+    assert.ok(sent.file.size > 200_000 && sent.file.size < 9_000_000, `small enough to send (${sent.file.size} bytes)`);
 
     const nadia = await person("Nadia", { profile: { name: "নাদিয়া", hero: "mend", difficulty: "hard" } });
     await nadia.goto(link);
@@ -182,6 +183,58 @@ const scenarios = {
     }));
   },
 
+  async "video: a real kill becomes an upright clip with sound, sent with the link"(note) {
+    const p = await person("video", { share: "ok", profile: { name: "রাফি", hero: "ember", difficulty: "easy" } });
+    await p.goto(`${BASE}/duel?test=1`);
+    await p.getByLabel(/Friend to beat/).fill("Nadia");
+    await p.getByRole("button", { name: "Start" }).click();
+    await waitMatch(p);
+    assert.equal(await p.evaluate(() => window.__bl.m.players.find((x) => x.id === "b3").name), "Nadia", "an enemy bot wears the friend's name");
+    await begin(p);
+    await p.evaluate(() => { // the enemies stand in the open in front of you; the shots are real
+      const g = window.__bl;
+      window.__aim = setInterval(() => {
+        const me = g.me, to = g.m.players.filter((q) => q !== me && q.alive).map((q) => ({ q, d: Math.hypot(q.pos.x - me.pos.x, q.pos.z - me.pos.z) })).sort((a, b) => a.d - b.d)[0];
+        if (!to) return;
+        me.hp = 100; g.controls.yaw = Math.atan2(me.pos.x - to.q.pos.x, me.pos.z - to.q.pos.z); g.controls.pitch = Math.atan2(to.q.pos.y + 1.2 - (me.pos.y + 1.62), to.d);
+      }, 16);
+    });
+    const end = Date.now() + 60_000;
+    await p.keyboard.down("KeyW");
+    for (let i = 0; !(await p.evaluate(() => window.__bl.film.best)); i++) {
+      await p.mouse.down(); await p.waitForTimeout(260); await p.mouse.up();
+      await p.keyboard.press(["KeyA", "KeyD", "Space"][i % 3], { delay: 180 });
+      if (i % 12 === 11) await p.keyboard.press("KeyR");
+      assert.ok(Date.now() < end, "a kill within a minute");
+    }
+    await p.keyboard.up("KeyW");
+    await p.waitForTimeout(Number(process.env.DUEL_PLAY ?? 0) * 1000);
+    await p.evaluate(() => { clearInterval(window.__aim); window.__bl.m.clock = 0.05; });
+    const v = p.locator(".duel-over video");
+    await v.waitFor({ timeout: 60_000 });
+    const got = await v.evaluate(async (el) => {
+      const buf = await (await fetch(el.src)).arrayBuffer(), ctx = new OfflineAudioContext(1, 48000, 48000);
+      const pcm = (await ctx.decodeAudioData(buf.slice(0))).getChannelData(0);
+      let peak = 0; for (const x of pcm) peak = Math.max(peak, Math.abs(x));
+      const bytes = new Uint8Array(buf); let bin = ""; for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode(...bytes.subarray(i, i + 32768));
+      return { w: el.videoWidth, h: el.videoHeight, secs: pcm.length / 48000, peak, size: buf.byteLength, b64: btoa(bin) };
+    });
+    if (process.env.DUEL_KEEP) writeFileSync(process.env.DUEL_KEEP, Buffer.from(got.b64, "base64"));
+    assert.deepEqual([got.w, got.h], [720, 1280], "upright");
+    assert.ok(got.secs > 6 && got.secs < 14, `about ten seconds (${got.secs.toFixed(1)})`);
+    assert.ok(got.peak > 0.1, `it has sound (${got.peak.toFixed(2)})`);
+    assert.ok(got.size > 200_000 && got.size < 9_000_000, `small enough to send (${got.size})`);
+    await p.getByRole("button", { name: "Challenge a friend" }).click();
+    await p.waitForFunction(() => window.__shared.length);
+    const sent = (await p.evaluate(() => window.__shared))[0], q = new URL(urlIn(sent.text)).searchParams;
+    assert.match(sent.file.type, /^video\//);
+    assert.deepEqual([q.get("f"), q.get("test"), q.get("n")], [null, null, "রাফি"], "the friend's link carries only the challenge");
+    await p.getByRole("button", { name: "Another taunt" }).click();
+    await text(p, ".duel-side", /Making your video/);
+    await v.waitFor({ timeout: 60_000 });
+    note(await text(p, ".duel-facts", /made in/));
+  },
+
   async "phone: Nadia opens the link, turns the phone, and plays it all with her thumbs"(note) {
     const upright = devices["Pixel 7"].viewport, sideways = { width: 839, height: 360 };
     const p = await person("phone", { share: "ok" }, { ...devices["Pixel 7"], viewport: upright });
@@ -194,7 +247,7 @@ const scenarios = {
     await p.goto(`${BASE}/duel?m=uttara&s=9&n=Rafi&h=mend&p=875`);
     await text(p, ".duel-card", /Rafi scored 875/);
     await fits("the invite");
-    await p.getByLabel("Your name on the poster").fill("Nadia");
+    await p.getByLabel("Your name").fill("Nadia");
     await p.getByRole("button", { name: "Beat Rafi" }).tap();
     await text(p, ".tc-turn", /Turn your phone sideways/);
     await p.setViewportSize(sideways);

@@ -9,7 +9,9 @@ export const DUEL_MAPS = ["mirpur", "gulshan2", "uttara"] as const;
 export type DuelMap = (typeof DUEL_MAPS)[number];
 /** The friend to beat. */
 export interface Rival { name: string; hero: string; score: number }
-export interface Duel { map: DuelMap; seed: number; difficulty: Difficulty; rival?: Rival }
+export interface Duel { map: DuelMap; seed: number; difficulty: Difficulty; rival?: Rival;
+  /** Only for your own match, never sent on: the friend one bot is named after, and test mode (measures the filming). */
+  foe?: string; test?: boolean }
 
 const HERO_IDS = ["kestrel", "ember", "murk", "lumen", "anvil", "mend"];
 const MAX_SCORE = 9999;
@@ -26,6 +28,8 @@ export function newDuel(difficulty: Difficulty, rnd = Math.random): Duel {
 export function duelQuery(d: Duel): string {
   const q = new URLSearchParams({ m: d.map, s: String(d.seed), d: d.difficulty });
   if (d.rival) { q.set("n", d.rival.name); q.set("h", d.rival.hero); q.set("p", String(d.rival.score)); }
+  if (d.foe) q.set("f", d.foe);
+  if (d.test) q.set("test", "1");
   return q.toString();
 }
 
@@ -35,6 +39,8 @@ export function parseDuel(q: { get(k: string): string | null }): Duel | null {
   if (!(DUEL_MAPS as readonly string[]).includes(map) || !Object.hasOwn(MAPS, map) || !/^[1-9]\d{0,4}$/.test(seed)) return null;
   const duel: Duel = { map: map as DuelMap, seed: Number(seed), difficulty: (["easy", "normal", "hard"].includes(d) ? d : "easy") as Difficulty };
   if (/^\d{1,4}$/.test(score)) duel.rival = { name: callsign(q.get("n")), hero: HERO_IDS.includes(hero) ? hero : "ember", score: Number(score) };
+  if (q.get("f")?.trim()) duel.foe = callsign(q.get("f"));
+  if (q.get("test") === "1") duel.test = true;
   return duel;
 }
 
