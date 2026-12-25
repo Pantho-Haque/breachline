@@ -164,7 +164,7 @@ export function wayMarks(map: GameMap): Mark[] {
   return out;
 }
 
-export interface SiteSigns { update(carrying: boolean, dt: number): void }
+export interface SiteSigns { update(carrying: boolean, dt: number): void; hide(): void }
 
 export function siteSigns(scene: THREE.Scene, map: GameMap): SiteSigns {
   const signs: THREE.BufferGeometry[] = [], placed: { site: string; x: number; z: number }[] = [];
@@ -232,6 +232,7 @@ export function siteSigns(scene: THREE.Scene, map: GameMap): SiteSigns {
 
   let t = 0, level = 0.4;
   return {
+    hide() { signMesh.visible = lines.visible = false; }, // deathmatch: nothing to plant
     update(carrying, dt) {
       t += dt;
       const want = carrying ? 0.8 + 0.2 * Math.sin(t * 4) : 0.4;

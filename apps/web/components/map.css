@@ -1,7 +1,7 @@
 /* Minimap, location label, tactical map and compass colours. Gold means objective, never red: red is the enemy. */
 .hud .map-loc { left: 12px; text-align: center; font: 800 0.72rem/1 system-ui; letter-spacing: 0.2em; text-transform: uppercase; color: #e6ebf2; text-shadow: 0 1px 3px #000; }
 .hud .tacmap { left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; padding: 10px; background: rgba(8, 11, 16, 0.85); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 8px; max-width: calc(100vw - 32px); }
-.hud .tacmap canvas { display: block; max-width: 100%; height: auto !important; max-height: calc(100vh - 110px); object-fit: contain; }
+.hud .tacmap canvas { display: block; max-width: 100%; height: auto !important; max-height: calc(100dvh - 110px); object-fit: contain; }
 .hud .tac-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; justify-content: center; margin-top: 8px; font: 700 0.72rem system-ui; letter-spacing: 0.08em; text-transform: uppercase; color: #cfd6e0; }
 .hud .tac-legend i { font-style: normal; font-weight: 900; margin-right: 6px; }
 .hud .tac-legend .tl-arrow { font-size: 0.8rem; }

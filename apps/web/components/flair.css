@@ -80,7 +80,7 @@
 .status-pills { position: absolute; left: 18px; bottom: 132px; display: flex; flex-direction: column-reverse; align-items: flex-start; gap: 4px; pointer-events: none; }
 .spill {
   display: flex; align-items: baseline; gap: 8px; padding: 3px 10px 4px 8px;
-  font: 800 0.66rem / 1 var(--display); letter-spacing: 0.18em; text-transform: uppercase; color: #fff; text-shadow: 0 1px 2px #000;
+  font: 800 0.72rem / 1 var(--display); letter-spacing: 0.18em; text-transform: uppercase; color: #fff; text-shadow: 0 1px 2px #000;
   border-left: 3px solid; animation: clutch-in 0.25s ease-out both;
 }
 .spill b { font-size: 0.75rem; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; opacity: 0.85; }

@@ -95,7 +95,6 @@ export default function Menu() {
               <span>{[..."BREACH"].map((c, i) => <span key={i} style={{ animationDelay: `${60 + i * 45}ms` }}>{c}</span>)}</span>
               <span className="accent">{[..."LINE"].map((c, i) => <span key={i} style={{ animationDelay: `${330 + i * 45}ms` }}>{c}</span>)}</span>
             </h1>
-            {touch && <p className="notice">On a phone you can play the 75-second duel. Full 3v3 matches need a laptop or desktop.</p>}
 
             <div className="home-starts">
               {/* the guided training: offered first until you've finished it, then a small replay link */}
@@ -104,11 +103,14 @@ export default function Menu() {
                 <b>{profile.trained ? "Training" : "New here? Start the training"}</b>
                 <small>{profile.trained ? "Replay the basics on the range" : `${STEPS.length} short steps on the range: move, shoot, aim, abilities · about 3 minutes`}</small>
               </button>
-              <Link className="home-train duel" href="/duel">
-                <b>Beat me <span lang="bn">· পাড়ার লড়াই</span></b>
-                <small>75 seconds in Dhaka, your own cinema poster, and a link that dares a friend</small>
+              {/* the duel: the one thing a phone plays, so there it is the big button */}
+              <Link className={touch ? "home-play" : "home-train"} href="/duel">
+                {touch ? <span>Play</span> : <b>Beat me <span lang="bn">· পাড়ার লড়াই</span></b>}
+                <small>{touch ? <><span lang="bn">পাড়ার লড়াই</span> · 75-second duel in Dhaka</> : "75 seconds in Dhaka, a funny video of your best kill, and a link that dares a friend"}</small>
               </Link>
             </div>
+
+            {touch && <p className="home-note">Get a funny video of your best kill and dare a friend. Full 3v3 matches need a laptop or desktop.</p>}
 
             {/* vs bots: pick a mode tile, then Play (hero select, loading, the match) */}
             <section className="home-modes home-in" style={{ animationDelay: "380ms" }} aria-label="Play against bots">

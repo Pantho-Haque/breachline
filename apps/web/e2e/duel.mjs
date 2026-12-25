@@ -58,7 +58,76 @@ const cut = async (page, stats) => { await page.evaluate((s) => { Object.assign(
 const quick = async (page, q) => { await page.goto(`${BASE}/play?duel=1&hero=ember&${q}`); await waitMatch(page); await begin(page); };
 const urlIn = (s) => s.match(/https?:\S+/)[0];
 
+/** What is wrong with the layout on screen now: words too small to read, buttons too small to press, things cut off or lying over each other. */
+const flaws = (page, { min, tap, apart = [] }) => page.evaluate(({ min, tap, apart }) => {
+  const out = [], W = innerWidth, H = innerHeight, seen = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getBoundingClientRect().width > 1;
+  if (document.documentElement.scrollWidth > W) out.push(`the page is ${document.documentElement.scrollWidth} wide on a ${W} screen`);
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walk.nextNode());) {
+    const e = n.parentElement, t = n.data.trim();
+    if (!t || !seen(e) || e.closest("script,style,[aria-hidden=true]")) continue;
+    const size = parseFloat(getComputedStyle(e).fontSize) * (e.currentCSSZoom ?? 1);
+    if (size < min - 0.01) out.push(`"${t.slice(0, 24)}" is ${size.toFixed(1)} px`);
+  }
+  for (const e of document.querySelectorAll("button, a, input:not([type=range],[type=checkbox])")) {
+    if (!seen(e) || (e.closest(".duel-side, .pn-body, .home-main") && !e.matches(".primary, .home-play"))) continue; // (secondary rows may be a little lower)
+    const r = e.getBoundingClientRect();
+    if (Math.min(r.width, r.height) < tap - 0.5) out.push(`${e.ariaLabel ?? e.textContent.slice(0, 24)} is ${Math.round(r.width)}×${Math.round(r.height)}`);
+    if (r.left < -1 || r.right > W + 1) out.push(`${e.ariaLabel ?? e.textContent.slice(0, 24)} runs off the side`);
+  }
+  const boxes = apart.flatMap((q) => [...document.querySelectorAll(q)].filter(seen).map((e) => [q, e.getBoundingClientRect()]));
+  for (const [q, r] of boxes) if (r.left < -1 || r.top < -1 || r.right > W + 1 || r.bottom > H + 1) out.push(`${q} is cut off`);
+  boxes.forEach(([a, r], i) => boxes.slice(i + 1).forEach(([b, k]) => { if (r.left < k.right - 1 && k.left < r.right - 1 && r.top < k.bottom - 1 && k.top < r.bottom - 1) out.push(`${a} lies over ${b}`); }));
+  return [...new Set(out)];
+}, { min, tap, apart });
+
 const scenarios = {
+  async "looks: every screen reads and presses well on a computer and three phones, sharp, bright and smooth"(note) {
+    const screens = [["computer", 1440, 900], ["small phone", 375, 667], ["phone", 412, 915], ["big phone", 430, 932]];
+    const bad = []; // all of them, not only the first
+    for (const [what, w, h] of screens) { // one at a time: it times the frames
+      const phone = w < 700, p = await person(`looks (${what})`, {}, phone ? { ...devices["Pixel 7"], viewport: { width: w, height: h } } : { viewport: { width: w, height: h } });
+      if (phone) await p.addInitScript(() => { delete Element.prototype.requestFullscreen; });
+      const up = () => p.setViewportSize({ width: w, height: h }), side = () => phone && p.setViewportSize({ width: h, height: w - 20 });
+      const good = async (where, more = {}) => { await p.waitForTimeout(phone ? 900 : 1100); bad.push(...(await flaws(p, { min: phone ? 11 : 10, tap: phone ? 40 : 24, ...more })).map((f) => `${what}, ${where}: ${f}`)); };
+      await p.goto(BASE);
+      const play = p.getByRole("link", { name: phone ? /Play/ : /Beat me/ });
+      await play.waitFor();
+      await good("Home");
+      const b = await play.boundingBox();
+      assert.ok(b.height < 130 && b.y + b.height <= h, `${what}: the play button is a button, not a page (${Math.round(b.width)}×${Math.round(b.height)})`);
+      if (phone) { await side(); await good("Home held sideways"); assert.ok(await play.evaluate((e) => e.getBoundingClientRect().bottom <= innerHeight)); await up(); }
+      await play.click();
+      await p.waitForURL(/\/duel/);
+      await good("the invite");
+      if (phone) { await side(); await good("the invite held sideways"); }
+      await p.getByRole("button", { name: "Start" }).click();
+      await p.getByText(/(Tap|Click) to play/).waitFor({ timeout: LOAD });
+      if (phone) await p.touchscreen.tap(h / 2, 60); else await p.mouse.click(w / 2, 300);
+      await p.waitForFunction(() => window.__bl.m.clock < 75);
+      await good("playing", { apart: phone ? [".minimap", ".top", ".vitals", ".ammo", ".tc-key", ".tc-stick"] : [".minimap", ".top", ".vitals", ".ammo"] });
+      const look = await p.evaluate(async () => {
+        const g = window.__bl, gl = g.renderer.renderer, c = document.createElement("canvas"), x = c.getContext("2d"), ratio = gl.getPixelRatio();
+        c.width = 160; c.height = 90;
+        let n = 0, sum = 0, black = 0; const t0 = performance.now(), gaps = []; let last = t0;
+        await new Promise((r) => { const f = (t) => { gaps.push(t - last); last = t; if (++n % 30 === 0) { g.renderer.renderer.render(g.renderer.scene, g.renderer.camera); x.drawImage(gl.domElement, 0, 0, 160, 90); const d = x.getImageData(0, 0, 160, 90).data; for (let i = 0; i < d.length; i += 4) { const l = 0.21 * d[i] + 0.72 * d[i + 1] + 0.07 * d[i + 2]; sum += l; if (l < 20) black++; } } if (t - t0 < 4000) requestAnimationFrame(f); else r(); }; requestAnimationFrame(f); });
+        const shots = Math.floor(n / 30) * 14400;
+        return { fps: (n / (performance.now() - t0)) * 1000, slow: gaps.sort((a, b) => a - b)[Math.floor(gaps.length * 0.95)], ratio, light: sum / shots, black: black / shots };
+      });
+      assert.ok(look.ratio >= (phone ? 1.25 : 0.6), `${what}: sharp enough (${look.ratio})`);
+      assert.ok(look.light > 55 && look.black < 0.25, `${what}: bright enough to see (${look.light.toFixed(0)}, ${(look.black * 100).toFixed(0)}% black)`);
+      if (!process.env.DUEL_SW) assert.ok(look.fps > 50, `${what}: smooth (${look.fps.toFixed(0)} fps)`);
+      note(`${what}: ${look.fps.toFixed(0)} fps, 95% of frames within ${look.slow.toFixed(0)} ms, picture ${look.ratio.toFixed(2)}×, brightness ${look.light.toFixed(0)}`);
+      if (phone) { await p.getByRole("button", { name: "Pause" }).tap(); await good("the pause menu"); await p.getByRole("button", { name: /Settings/ }).tap(); await good("Settings in a match"); await p.getByRole("button", { name: "Resume" }).tap(); await p.locator(".tc").waitFor(); }
+      await p.evaluate(() => { window.__bl.m.clock = 0.05; });
+      await over(p);
+      await good("the result");
+      if (phone) { await up(); await good("the result upright"); }
+      await p.context().close();
+    }
+    assert.equal(bad.length, 0, bad.join("\n"));
+  },
+
   async "story: Rafi plays it all and shares, Nadia loses, tries again, wins, and dares Rafi back"(note) {
     const rafi = await person("Rafi", { share: "ok", profile: { name: "Player", hero: "ember", difficulty: "easy" } });
     await rafi.goto(BASE);
@@ -212,26 +281,40 @@ const scenarios = {
     await p.evaluate(() => { clearInterval(window.__aim); window.__bl.m.clock = 0.05; });
     const v = p.locator(".duel-over video");
     await v.waitFor({ timeout: 60_000 });
-    const got = await v.evaluate(async (el) => {
-      const buf = await (await fetch(el.src)).arrayBuffer(), ctx = new OfflineAudioContext(1, 48000, 48000);
-      const pcm = (await ctx.decodeAudioData(buf.slice(0))).getChannelData(0);
-      let peak = 0; for (const x of pcm) peak = Math.max(peak, Math.abs(x));
-      const bytes = new Uint8Array(buf); let bin = ""; for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode(...bytes.subarray(i, i + 32768));
-      return { w: el.videoWidth, h: el.videoHeight, secs: pcm.length / 48000, peak, size: buf.byteLength, b64: btoa(bin) };
-    });
-    if (process.env.DUEL_KEEP) writeFileSync(process.env.DUEL_KEEP, Buffer.from(got.b64, "base64"));
-    assert.deepEqual([got.w, got.h], [720, 1280], "upright");
-    assert.ok(got.secs > 6 && got.secs < 14, `about ten seconds (${got.secs.toFixed(1)})`);
-    assert.ok(got.peak > 0.1, `it has sound (${got.peak.toFixed(2)})`);
-    assert.ok(got.size > 200_000 && got.size < 9_000_000, `small enough to send (${got.size})`);
+    const check = async () => {
+      const got = await v.evaluate(async (el) => {
+        const buf = await (await fetch(el.src)).arrayBuffer(), ctx = new OfflineAudioContext(1, 48000, 48000);
+        const pcm = (await ctx.decodeAudioData(buf.slice(0))).getChannelData(0), loud = []; // a loudness per half second
+        let peak = 0; for (let i = 0; i < pcm.length; i += 24000) { let sum = 0; for (let j = i; j < Math.min(pcm.length, i + 24000); j++) { peak = Math.max(peak, Math.abs(pcm[j])); sum += pcm[j] ** 2; } loud.push(Math.sqrt(sum / 24000)); }
+        const bytes = new Uint8Array(buf); let bin = ""; for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode(...bytes.subarray(i, i + 32768));
+        return { w: el.videoWidth, h: el.videoHeight, secs: pcm.length / 48000, peak, loud, size: buf.byteLength, b64: btoa(bin) };
+      });
+      const who = await p.getByRole("radiogroup", { name: "Who does the talking" }).locator("[aria-checked=true] span").textContent();
+      if (process.env.DUEL_KEEP) writeFileSync(`${process.env.DUEL_KEEP}/${who.replaceAll(" ", "-")}.mp4`, Buffer.from(got.b64, "base64"));
+      assert.deepEqual([got.w, got.h], [720, 1280], "upright");
+      assert.ok(got.secs > 7 && got.secs < 15, `${who}: about ten seconds (${got.secs.toFixed(1)})`);
+      assert.ok(got.peak > 0.3 && got.loud.slice(0, -1).every((x) => x > 0.004), `${who}: sound all the way through (${got.peak.toFixed(2)}, ${got.loud.map((x) => x.toFixed(3))})`);
+      assert.ok(got.size > 200_000 && got.size < 9_000_000, `small enough to send (${got.size})`);
+      assert.equal(await v.evaluate((el) => el.muted), false, "it plays with its sound on");
+      return { who, ...got };
+    };
+    const first = await check();
     await p.getByRole("button", { name: "Challenge a friend" }).click();
     await p.waitForFunction(() => window.__shared.length);
     const sent = (await p.evaluate(() => window.__shared))[0], q = new URL(urlIn(sent.text)).searchParams;
     assert.match(sent.file.type, /^video\//);
     assert.deepEqual([q.get("f"), q.get("test"), q.get("n")], [null, null, "রাফি"], "the friend's link carries only the challenge");
-    await p.getByRole("button", { name: "Another taunt" }).click();
-    await text(p, ".duel-side", /Making your video/);
-    await v.waitFor({ timeout: 60_000 });
+    const cast = p.getByRole("radiogroup", { name: "Who does the talking" }).getByRole("radio");
+    assert.equal(await cast.count(), 6);
+    for (let i = 0, made = 0; i < 6 && made < (process.env.DUEL_KEEP ? 5 : 1); i++) { // another character: another voice, not only other words
+      if (await cast.nth(i).locator("span").textContent() === first.who) continue;
+      await cast.nth(i).click(); made++;
+      await text(p, ".duel-side", /Making your video/);
+      await v.waitFor({ timeout: 60_000 });
+      const other = await check(), n = Math.min(first.loud.length, other.loud.length);
+      const apart = first.loud.slice(0, n).reduce((a, x, k) => a + Math.abs(x - other.loud[k]), 0) / n;
+      assert.ok(other.who !== first.who && apart > 0.01, `${other.who} sounds different from ${first.who} (${apart.toFixed(3)})`);
+    }
     note(await text(p, ".duel-facts", /made in/));
   },
 
@@ -241,7 +324,7 @@ const scenarios = {
     await p.addInitScript(() => { delete Element.prototype.requestFullscreen; }); // like an iPhone (and full screen can't be resized here)
     const fits = async (what) => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${what}: no sideways scroll`);
     await p.goto(BASE);
-    await p.getByRole("link", { name: /Beat me/ }).waitFor();
+    await p.getByRole("link", { name: /Play/ }).waitFor();
     assert.equal(await p.getByRole("button", { name: /Create a party/i }).isVisible(), false, "no 3v3 on a phone");
     await fits("Home");
     await p.goto(`${BASE}/duel?m=uttara&s=9&n=Rafi&h=mend&p=875`);
@@ -275,6 +358,7 @@ const scenarios = {
       for (const b of boxes) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= a.r + b.r, `${a.n} and ${b.n} don't overlap`);
     }
 
+    await p.evaluate(() => { window.__bl.me.safeUntil = 1e9; }); // nobody shoots her down while the buttons are tried
     // both thumbs at once: walk and turn; then lifting them stops both
     const t0 = await me();
     await touch("touchStart", 1, 130, 230); await touch("touchMove", 1, 130, 170);
@@ -311,6 +395,7 @@ const scenarios = {
     await p.getByRole("button", { name: "Resume" }).tap();
     await p.locator(".tc").waitFor();
 
+    await p.evaluate(() => { window.__bl.me.safeUntil = 0; });
     // the rest of the duel, thumbs only: look towards the nearest enemy by dragging, short bursts while one is in sight
     // (`grip` drops then), and another way with the stick when a wall stops her
     const [fx, fy] = await middle("Shoot"), home = [600, 150];
@@ -372,12 +457,15 @@ const scenarios = {
 };
 
 let failed = 0;
-await Promise.all(Object.entries(scenarios).filter(([n]) => !ONLY.length || ONLY.some((o) => n.includes(o))).map(async ([name, run]) => {
+const go = async ([name, run]) => {
   const notes = [], t = Date.now();
   let why = "";
   try { await run((s) => notes.push(s)); } catch (e) { why = e.message; failed++; }
-  console.log(`${why ? "FAIL" : "PASS"}  ${name}  (${((Date.now() - t) / 1000).toFixed(1)} s)${notes.map((n) => `\n      · ${n}`).join("")}${why && `\n      ✗ ${why.split("\n").slice(0, 8).join("\n        ")}`}`);
-}));
+  console.log(`${why ? "FAIL" : "PASS"}  ${name}  (${((Date.now() - t) / 1000).toFixed(1)} s)${notes.map((n) => `\n      · ${n}`).join("")}${why && `\n      ✗ ${why.split("\n").slice(0, 60).join("\n        ")}`}`);
+};
+const chosen = Object.entries(scenarios).filter(([n]) => !ONLY.length || ONLY.some((o) => n.startsWith(o)));
+for (const one of chosen.filter(([n]) => n.startsWith("looks"))) await go(one); // alone: it times the frames
+await Promise.all(chosen.filter(([n]) => !n.startsWith("looks")).map(go));
 if (errors.length) { failed++; console.log(`FAIL  page errors\n      ✗ ${[...new Set(errors)].slice(0, 8).join("\n        ")}`); }
 await browser.close();
 process.exit(failed ? 1 : 0);

@@ -182,7 +182,7 @@ export class Renderer {
   private sway = { x: 0, y: 0, yaw: NaN, pitch: 0, side: 0 }; // the gun trailing a turn; `side`: trailing a strafe (eased m/s)
   private flash: THREE.PointLight;
   private charge = new ChargeModel();
-  private sites: SiteSigns;
+  sites: SiteSigns;
   private barrier: THREE.Group;
   private worldReady: Promise<void>;
   private clock = 0;
@@ -190,8 +190,9 @@ export class Renderer {
   private blast: ChargeBlast;
 
   constructor(canvas: HTMLCanvasElement, map: GameMap, private assets: Assets, private localId: string, private settings: Settings) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: settings.preset !== "low", powerPreference: "high-performance" });
-    this.baseRatio = settings.preset === "high" ? Math.min(2, devicePixelRatio) : isTouch() ? Math.min(1.5, devicePixelRatio) : 1; // a phone's pixels are tiny: 1 looks blurred; adaptResolution lowers it if it's slow
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: settings.preset !== "low" || isTouch(), powerPreference: "high-performance" });
+    this.baseRatio = Math.min(settings.preset === "high" || isTouch() ? 2 : settings.preset === "medium" ? 1.5 : 1, devicePixelRatio); // 1 looks blurred on a phone or a sharp laptop screen; adaptResolution lowers it if it's slow
+    if (isTouch()) { this.minRatio = Math.min(1.25, devicePixelRatio); this.fastest = 1000 / 60; }
     this.renderer.setPixelRatio(this.baseRatio);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     // Khronos PBR Neutral: keeps hero and site colours true (ACES skewed reds and clipped fire/flash highlights)
@@ -200,7 +201,7 @@ export class Renderer {
     this.renderer.shadowMap.enabled = settings.preset !== "low";
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false; // static map shadows, baked once below; players get blob shadows
-    this.camera = new THREE.PerspectiveCamera(settings.fov, 1, 0.05, 400);
+    this.camera = new THREE.PerspectiveCamera(verticalFov(settings.fov), 1, 0.05, 400);
     this.camera.rotation.order = "YXZ";
     this.scene.add(this.camera);
     // The first-person gun has its own narrow camera, drawn last on layer 1: at the game FOV a gun this close
@@ -241,6 +242,12 @@ export class Renderer {
   /** Off = fixed pixel ratio (screenshots). */
   adaptive = true;
   private baseRatio: number;
+  /** Never blurrier than this: enemies have to stay readable, even at a lower frame rate. */
+  private minRatio = 0.6;
+  /** The shortest frame worth chasing (ms). A phone aims for a steady 60: on its 120 Hz screen a 60 fps game used to
+   *  count as "too slow", and gave up half its sharpness for frames it could never reach. */
+  private fastest = 1000 / 120;
+  private before = 0; // frame time when the ratio started going down; 0: not going down
   private frameMs = 16;
   private adaptT = 0;
   private upWait = 8; // seconds of smooth frames before trying a sharper step
@@ -259,13 +266,21 @@ export class Renderer {
   private adaptResolution(dt: number) {
     if (!this.adaptive) return;
     const ms = dt * 1000;
-    this.vsyncMs = Math.min(1000 / 60, Math.max(1000 / 120, ms < this.vsyncMs ? ms : this.vsyncMs + (ms - this.vsyncMs) * 0.002)); // creeps back up: one short frame doesn't stick
+    this.vsyncMs = Math.min(1000 / 60, Math.max(this.fastest, ms < this.vsyncMs ? ms : this.vsyncMs + (ms - this.vsyncMs) * 0.002)); // creeps back up: one short frame doesn't stick
     this.frameMs += (ms - this.frameMs) * 0.05;
     this.adaptT += dt;
     const pr = this.renderer.getPixelRatio();
+    if (this.before && this.adaptT > 1.5) {
+      if (this.frameMs < this.vsyncMs * 1.2) this.before = 0; // a lower step did it
+      else if (pr <= this.minRatio && this.frameMs > this.before * 0.9) { // as low as it goes and no faster: the processor is the slow part, so take the sharpness back
+        this.before = 0; this.renderer.setPixelRatio(this.baseRatio); this.adaptT = -60;
+        return;
+      }
+    }
     let next = pr;
-    if (this.frameMs > this.vsyncMs * 1.2 && this.adaptT > 1) {
-      next = Math.max(0.6, pr - 0.1);
+    if (this.frameMs > this.vsyncMs * 1.2 && this.adaptT > 1.5) {
+      next = Math.max(this.minRatio, pr - 0.1);
+      if (next !== pr) this.before ||= this.frameMs; // judged at the bottom, not per step: a screen shows 60 or 30 fps and nothing between
       if (this.steppedUp && this.adaptT < this.upWait) this.upWait = Math.min(120, this.upWait * 2); // the last step up didn't hold
       this.steppedUp = false;
     } else if (this.frameMs < this.vsyncMs * 1.05 && this.adaptT > this.upWait) { next = Math.min(this.baseRatio, pr + 0.1); this.steppedUp = next !== pr; }
@@ -313,10 +328,13 @@ export class Renderer {
 
   resize(w: number, h: number) {
     this.renderer.setSize(w, h, false);
+    this.outlinePx.value.set(1 / w, 1 / h).multiplyScalar(outlineWidth(h));
     this.camera.aspect = this.vmCamera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.vmCamera.updateProjectionMatrix();
   }
+
+  private outlinePx = { value: new THREE.Vector2() }; // the enemy outline's width as a share of the screen
 
   private avatar(p: Player): Avatar | null {
     let a = this.avatars.get(p.id);
@@ -334,6 +352,7 @@ export class Renderer {
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map(tint) : tint(mesh.material);
       mesh.castShadow = false; // shadow map is static; blobShadow() stands in
     });
+    if (enemy) outline(model, team.enemy, this.outlinePx);
     const root = new THREE.Group();
     root.add(model);
     // The gun rides the right hand; its holder undoes the skeleton's scale (one hero's bones are 10x the others).
@@ -1029,8 +1048,8 @@ export class Renderer {
     // aim-down-sights zoom: divide the view's tangent, ease in quickly (a sniper scope snaps)
     const zoom = view.zoom ?? (view.scoped ? 2.5 : 1), deg = THREE.MathUtils.degToRad;
     // Stoke widens the view a touch while it burns: the run feels faster, not just reads faster
-    const base = this.settings.fov * (viewer && viewer.buffs.haste > m.time && zoom === 1 ? 1.07 : 1);
-    const fov = zoom === 1 ? base : THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(deg(this.settings.fov / 2)) / zoom));
+    const hip = verticalFov(this.settings.fov), base = hip * (viewer && viewer.buffs.haste > m.time && zoom === 1 ? 1.07 : 1);
+    const fov = zoom === 1 ? base : THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(deg(hip / 2)) / zoom));
     if (this.camera.fov !== fov) {
       const d = fov - this.camera.fov;
       this.camera.fov = view.scoped || Math.abs(d) < 0.05 ? fov : this.camera.fov + d * Math.min(1, dt * (zoom === 1 && Math.abs(d) < 8 ? 6 : 25));
@@ -1359,6 +1378,37 @@ function tagTexture(name: string, color: string, carrier: boolean) {
   return t;
 }
 
+/** The settings' field of view is across a 16:9 screen, as in other shooters; three.js wants it top to bottom. A wider
+ *  screen sees more at the sides, and an enemy is the same size on all of them. */
+export const verticalFov = (across: number) => THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(across / 2)) * 9 / 16));
+
+/** The line's width in CSS pixels, at every distance: thinner on a small screen. */
+export const outlineWidth = (h: number) => Math.min(2.2, Math.max(1.3, h / 420));
+/**
+ * A solid line around an enemy: the body again in one flat colour, back faces only, pushed outwards by a fixed width on
+ * the screen. Dhaka's walls and signs have every colour, so a tint alone got lost in them. Walls still hide it.
+ */
+function outline(model: THREE.Object3D, color: string, px: { value: THREE.Vector2 }) {
+  const m = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide, fog: false, toneMapped: false });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uPx = px;
+    s.vertexShader = "uniform vec2 uPx;\n" + s.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
+      #ifdef USE_SKINNING
+        vec2 edge = (projectionMatrix * vec4(transformedNormal, 0.0)).xy;
+        gl_Position.xy += normalize(edge / uPx + 1e-6) * uPx * 2.0 * gl_Position.w; // the same width all round, whatever the screen's shape
+      #endif`);
+  };
+  const bodies: THREE.SkinnedMesh[] = [];
+  model.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) bodies.push(o as THREE.SkinnedMesh); });
+  for (const b of bodies) {
+    const line = new THREE.SkinnedMesh(b.geometry, m);
+    line.bind(b.skeleton, b.bindMatrix);
+    line.position.copy(b.position); line.quaternion.copy(b.quaternion); line.scale.copy(b.scale);
+    line.frustumCulled = b.frustumCulled; line.boundingSphere = b.boundingSphere;
+    b.parent!.add(line);
+  }
+}
+
 /**
  * An avatar's material in its team's look (a copy). Team rim (Fresnel): a thin edge of the team colour, drawn with
  * the body so walls still hide it. Enemies: a faint glow plus the rim, so they read red at 50 m; allies: a thin
@@ -1369,9 +1419,9 @@ function tagTexture(name: string, color: string, carrier: boolean) {
  */
 export function teamMaterial(m: THREE.Material, enemy: boolean, team: { enemy: string; ally: string }) {
   const s = (m as THREE.MeshStandardMaterial).clone();
-  s.emissive = new THREE.Color(enemy ? team.enemy : team.ally); s.emissiveIntensity = enemy ? 0.14 : 0;
+  s.emissive = new THREE.Color(enemy ? team.enemy : team.ally); s.emissiveIntensity = enemy ? 0.05 : 0;
   if (enemy) s.emissiveMap = null;
-  rimLight(s, enemy ? team.enemy : team.ally, enemy ? 1 : 0.45);
+  rimLight(s, enemy ? team.enemy : team.ally, enemy ? 0.8 : 0.45, enemy ? 0.5 : 0);
   singleSided(s);
   return s;
 }

@@ -1,4 +1,5 @@
 "use client";
+import { isTouch } from "../lib/touch";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CELL, DHAKA_CALLOUTS, MAPS, type GameMap, type Side } from "@breachline/game";
 import type { HudState } from "@/client/game";
@@ -7,7 +8,7 @@ import { teamColors } from "@/lib/team";
 import { TacMap } from "./TacMap";
 import "./map.css";
 
-const W = 260; // CSS px wide; height follows the map's aspect
+const W = isTouch() ? 150 : 260; // CSS px wide; height follows the map's aspect
 const TAC = 3; // the tactical map draws the same map at this scale
 /** Objective gold: sites, the Charge and its pulse. Never red: red means enemy. */
 const GOLD = "#ffcf5a";
@@ -54,9 +55,9 @@ const YOU_TAC: Label = { ...YOU, font: "900 16px system-ui" };
 const NORTH: Label = { t: "N", c: 0, r: 0, font: "900 10px system-ui", color: "#fff" };
 
 /** Where the watched player stands, in words: a site, a spawn, the nearest callout within 6 cells, or nothing. */
-function placeOf(map: GameMap, side: Side, wx: number, wz: number) {
-  for (const site of ["A", "B"] as const) if (inside(map.sites[site], wx, wz)) return `${site} SITE`;
-  for (const z of ["atk", "def"] as const) if (inside(map.spawnZone[z], wx, wz)) return z === side ? "YOUR SPAWN" : "ENEMY SPAWN";
+function placeOf(map: GameMap, side: Side | null, wx: number, wz: number) {
+  if (side) for (const site of ["A", "B"] as const) if (inside(map.sites[site], wx, wz)) return `${site} SITE`;
+  if (side) for (const z of ["atk", "def"] as const) if (inside(map.spawnZone[z], wx, wz)) return z === side ? "YOUR SPAWN" : "ENEMY SPAWN";
   const c = wx / CELL, r = wz / CELL;
   let best = "", d2 = 36;
   for (const [t, lc, lr] of CALLOUTS[map.id] ?? []) { const d = (lc - c) ** 2 + (lr - r) ** 2; if (d <= d2) { d2 = d; best = t; } }
@@ -64,7 +65,7 @@ function placeOf(map: GameMap, side: Side, wx: number, wz: number) {
 }
 
 /** The static layers (floor, walls, cover, sites, spawns and, north-up, the labels), drawn once per side. */
-function bake(map: GameMap, k: number, dpr: number, labels: Label[] | null, fs = 1) {
+function bake(map: GameMap, k: number, dpr: number, labels: Label[] | null, fs = 1, sites = true) {
   const c = document.createElement("canvas");
   c.width = Math.round(map.w * k * dpr); c.height = Math.round(map.h * k * dpr);
   const x = c.getContext("2d")!;
@@ -74,12 +75,14 @@ function bake(map: GameMap, k: number, dpr: number, labels: Label[] | null, fs =
   x.fillStyle = "rgba(190,200,215,0.2)"; x.beginPath(); // one path, one fill: no seams where cells meet
   map.rows.forEach((row, r) => { for (let col = 0; col < row.length; col++) if (!solid(r, col)) x.rect(col * k, r * k, k, k); });
   x.fill();
-  x.fillStyle = "rgba(255,207,90,0.24)";
-  for (const s of ["A", "B"] as const) x.fillRect(...rect(map.sites[s]));
-  x.strokeStyle = "rgba(255,207,90,0.8)"; x.lineWidth = 1.5;
-  for (const s of ["A", "B"] as const) x.strokeRect(...rect(map.sites[s]));
-  // spawn floors in neutral grey: the labels carry the ally/enemy colour
-  x.fillStyle = "rgba(220,226,236,0.12)"; x.fillRect(...rect(map.spawnZone.atk)); x.fillRect(...rect(map.spawnZone.def));
+  if (sites) {
+    x.fillStyle = "rgba(255,207,90,0.24)";
+    for (const s of ["A", "B"] as const) x.fillRect(...rect(map.sites[s]));
+    x.strokeStyle = "rgba(255,207,90,0.8)"; x.lineWidth = 1.5;
+    for (const s of ["A", "B"] as const) x.strokeRect(...rect(map.sites[s]));
+    // spawn floors in neutral grey: the labels carry the ally/enemy colour
+    x.fillStyle = "rgba(220,226,236,0.12)"; x.fillRect(...rect(map.spawnZone.atk)); x.fillRect(...rect(map.spawnZone.def));
+  }
   // cover: low boxes dimmer than high ones
   map.rows.forEach((row, r) => { for (let col = 0; col < row.length; col++) {
     const ch = row[col];
@@ -196,9 +199,10 @@ export function Minimap({ s }: { s: HudState }) {
   const [team] = useState(() => teamColors(load("settings")));
   const map = MAPS[s.map as keyof typeof MAPS] ?? MAPS.kiln;
   const k = W / map.w, H = Math.round(map.h * k), side = s.side;
-  const labels = useMemo(() => labelsOf(map, side, team), [map, side, team]);
-  const brief = useMemo(() => labelsOf(map, side, team, true), [map, side, team]);
-  const layer = useMemo(() => (typeof document === "undefined" ? null : bake(map, k, Math.min(2, window.devicePixelRatio || 1), rotate ? null : brief)), [map, k, rotate, brief]);
+  const free = s.mode === "deathmatch"; // no sites and no sides: the map shows streets and people only
+  const labels = useMemo(() => (free ? [] : labelsOf(map, side, team)), [map, side, team, free]);
+  const brief = useMemo(() => (free ? [] : labelsOf(map, side, team, true)), [map, side, team, free]);
+  const layer = useMemo(() => (typeof document === "undefined" ? null : bake(map, k, Math.min(2, window.devicePixelRatio || 1), rotate ? null : brief, 1, !free)), [map, k, rotate, brief, free]);
   // "YOU" for the first 10 s of round 1, however long that buy phase is (pistol rounds run longer)
   const buyLen = useRef(0);
   if (s.round === 1 && s.phase === "buy") buyLen.current = Math.max(buyLen.current, s.phaseT);
@@ -206,7 +210,7 @@ export function Minimap({ s }: { s: HudState }) {
   // the tactical map's own 3× layer: baked on its first open, again only when the side changes
   const tac = useRef<{ labels: Label[]; layer: HTMLCanvasElement } | null>(null);
   const paintTac = useCallback((c: HTMLCanvasElement, hs: HudState) => {
-    if (tac.current?.labels !== labels) tac.current = { labels, layer: bake(map, k * TAC, Math.min(2, window.devicePixelRatio || 1), labels, 2) };
+    if (tac.current?.labels !== labels) tac.current = { labels, layer: bake(map, k * TAC, Math.min(2, window.devicePixelRatio || 1), labels, 2, !free) };
     draw(c, hs, { layer: tac.current.layer, labels, map, k: k * TAC, W: W * TAC, H: H * TAC, rotate: false, team, u: 2, you: false });
     // the ping cursor (draw left the transform at dpr, north-up)
     if (hs.me.alive) {
@@ -214,7 +218,7 @@ export function Minimap({ s }: { s: HudState }) {
       x.lineWidth = 4; x.strokeStyle = "rgba(6,9,14,0.9)"; cross(x, px, py);
       x.lineWidth = 2; x.strokeStyle = team.ally; cross(x, px, py);
     }
-  }, [labels, map, k, H, team]);
+  }, [labels, map, k, H, team, free]);
 
   useEffect(() => {
     if (ref.current && layer) draw(ref.current, s, { layer, labels: brief, map, k, W, H, rotate, team, u: 1, you });
@@ -222,7 +226,7 @@ export function Minimap({ s }: { s: HudState }) {
   return (
     <>
       <div className="minimap panel" style={{ width: W + 8, height: H + 8 }}><canvas ref={ref} style={{ width: W, height: H }} /></div>
-      <div className="map-loc" style={{ top: 12 + H + 8 + 6, width: W + 8 }}>{placeOf(map, side, s.view.x, s.view.z)}</div>
+      <div className="map-loc" style={{ top: 12 + H + 8 + 6, width: W + 8 }}>{placeOf(map, free ? null : side, s.view.x, s.view.z)}</div>
       <TacMap s={s} w={W * TAC} h={H * TAC} paint={paintTac} />
     </>
   );

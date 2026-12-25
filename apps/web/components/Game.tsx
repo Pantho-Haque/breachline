@@ -262,7 +262,7 @@ function PauseMenu({ s, ask, onAsked, onResume, onSettings }: { s: HudState; ask
           </header>
           <div className="pn-menu">
             <button type="button" className="pn-btn primary" autoFocus onClick={onResume}>Resume</button>
-            <button type="button" className="pn-btn" onClick={() => setView("settings")}>Settings<small>Mouse, audio, crosshair, keys</small></button>
+            <button type="button" className="pn-btn" onClick={() => setView("settings")}>Settings<small>{isTouch() ? "Look speed, sound, crosshair" : "Mouse, audio, crosshair, keys"}</small></button>
             <button type="button" className="pn-btn" onClick={() => setView("help")}>How to Play<small>Rules and controls</small></button>
             <button type="button" className="pn-btn danger" onClick={() => setView("leave")}>Leave match</button>
           </div>

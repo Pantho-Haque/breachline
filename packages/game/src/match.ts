@@ -84,6 +84,7 @@ export interface Player {
   orbT: number; prevUse: boolean; prevPing: boolean; prevDrop: boolean; pingAt: number;
   request: { weapon: string; at: number } | null; // asked the team for this gun (buy phase)
   diedAt: number; prevReset: boolean; prevDropCharge: boolean;
+  safeUntil: number; // just (re)spawned in deathmatch: nobody can hurt you until then, or until you attack
   burstLeft: number; // shots still to come in the current burst (burst guns)
   dummy?: { anchor: Vec; strafe: boolean; label: string }; // practice-range target
 }
@@ -233,7 +234,7 @@ function newPlayer(s: PlayerSetup): Player {
     buffs: noBuffs(), cast: null, special: null, dashKills: 0, reviveUsed: false, thornM: 0,
     plant: 0, defuse: 0, acting: false, bought: {}, kept: {}, damagers: [],
     kills: 0, deaths: 0, assists: 0, headshots: 0, shots: 0, hits: 0, damage: 0,
-    report: {}, killedBy: null, spotted: 0, orbT: 0, prevUse: false, prevPing: false, prevDrop: false, pingAt: -9, request: null, diedAt: 0, prevReset: false, prevDropCharge: false, burstLeft: 0,
+    report: {}, killedBy: null, spotted: 0, orbT: 0, prevUse: false, prevPing: false, prevDrop: false, pingAt: -9, safeUntil: 0, request: null, diedAt: 0, prevReset: false, prevDropCharge: false, burstLeft: 0,
   };
 }
 
@@ -632,7 +633,7 @@ function fire(m: Match, p: Player, w: Weapon | null, boxes: Box[]) {
   const o = eyeOf(p);
   const practice = m.phase === "buy"; // test shots: same recoil and spread, but free and harmless
   if (!w) { // knife
-    p.nextFire = now + 1 / KNIFE.rate;
+    p.nextFire = now + 1 / KNIFE.rate; p.safeUntil = 0;
     const d = dirFrom(p.yaw, p.pitch);
     const hit = practice ? null : hitPlayers(m, p, o, d, KNIFE.range);
     if (hit) damage(m, hit.target, KNIFE.damage[hit.part]!, p, "knife", hit.part === 0);
@@ -647,6 +648,7 @@ function fire(m: Match, p: Player, w: Weapon | null, boxes: Box[]) {
   else if (!w.auto && p.prevFire) return;
   if (now - p.lastShot > 0.35) p.spray = 0;
   if (!practice) { a.mag--; p.shots++; }
+  p.safeUntil = 0;
   p.nextFire = now + 1 / (w.rate * (p.buffs.furnace > now ? 1.15 : 1));
   if (w.burst && --p.burstLeft <= 0) { p.burstLeft = 0; p.nextFire = now + 0.25; }
   p.lastShot = now;
@@ -736,7 +738,7 @@ function rayAabb(o: Vec, d: Vec, x0: number, y0: number, z0: number, x1: number,
 }
 
 export function damage(m: Match, target: Player, amount: number, by: Player | null, weapon: string, head: boolean) {
-  if (!target.alive || m.predict) return;
+  if (!target.alive || m.predict || target.safeUntil > m.time) return;
   if (target.buffs.exposed > m.time) amount *= EXPOSED; // Moth: +25 % damage taken
   let d = amount;
   if (target.buffs.overshield > 0) { const s = Math.min(target.buffs.overshield, d); target.buffs.overshield -= s; d -= s; }
@@ -1748,12 +1750,27 @@ function stepFree(m: Match) {
 /** Back in, full health, own guns refilled: at the dummy's post, or a deathmatch spawn nobody is watching. */
 function respawn(m: Match, p: Player) {
   p.pos = copy(p.dummy ? p.dummy.anchor : safeSpawn(m, p)); p.vel = { x: 0, y: 0, z: 0 };
+  if (!p.dummy) { p.yaw = openYaw(m, p.pos); p.pitch = 0; }
+  if (m.mode === "deathmatch" && !p.bot) p.safeUntil = m.time + (m.time ? 2 : 3); // people only: a bot's would look like missed shots
   p.hp = 100; p.armor = m.mode === "deathmatch" ? ARMOR.heavy.value : 0; p.alive = true; p.crouching = false;
   for (const id of [p.primary, p.sidearm]) if (id) refill(p, id);
   p.slot = p.primary ? "primary" : "sidearm";
   p.reloadUntil = 0; p.nextFire = 0; p.spray = 0; p.recoilP = 0; p.recoilY = 0; p.burstLeft = 0; p.acting = false; p.damagers = []; p.killedBy = null;
   p.buffs = noBuffs(); p.cast = null; p.special = null; p.dashKills = 0; p.thornM = 0;
   m.events.push({ t: "respawn", id: p.id });
+}
+
+/** The way with the longest clear view: nobody comes back facing a wall. */
+function openYaw(m: Match, at: Vec): number {
+  const eye = { ...at, y: 1.5 }, boxes = solids(m);
+  let best = 0, far = -1;
+  for (let i = 0; i < 16; i++) {
+    const yaw = (i / 16) * Math.PI * 2, d = dirFrom(yaw, 0);
+    let near = Infinity;
+    for (const b of boxes) near = Math.min(near, rayBox(eye, d, b));
+    if (near > far) { far = near; best = yaw; }
+  }
+  return best;
 }
 
 /** A random open floor cell at least 12 m from every living enemy and out of their sight (else the farthest one tried). */

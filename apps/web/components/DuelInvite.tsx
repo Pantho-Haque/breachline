@@ -22,7 +22,7 @@ export function DuelInvite({ duel }: { duel: Duel | null }) {
     router.push(`/play?duel=1&hero=${profile.hero}&${duelQuery({ ...(duel ?? newDuel(profile.difficulty)), foe: r ? undefined : foe.trim(), test: new URLSearchParams(location.search).has("test") })}`);
   };
   return (
-    <main className="duel">
+    <main className="duel-page">
       <div className="duel-card">
         {r && <img src={`/portraits/${r.hero}-card.webp`} alt="" />}
         <h1 lang="bn">{r ? "পারলে হারাও!" : "পাড়ার লড়াই"}</h1>
@@ -32,8 +32,8 @@ export function DuelInvite({ duel }: { duel: Duel | null }) {
         <label className="field">Your name
           <input value={me?.name ?? ""} maxLength={16} disabled={!me} onChange={(e) => setMe({ ...me!, name: e.target.value })} />
         </label>
-        {!r && <label className="field">Friend to beat <span lang="bn">(বন্ধুর নাম)</span>
-          <input value={foe} maxLength={16} placeholder="One enemy gets this name" onChange={(e) => setFoe(e.target.value)} />
+        {!r && <label className="field"><span>Friend to beat <span lang="bn">(বন্ধুর নাম)</span></span>
+          <input value={foe} maxLength={16} placeholder="An enemy gets this name" onChange={(e) => setFoe(e.target.value)} />
         </label>}
         <button type="button" className="pn-btn primary" disabled={!me} onClick={play}>{r ? `Beat ${r.name}` : "Start"}</button>
         {touch && <p className="pn-sub">Hold your phone sideways. The first time downloads about 16 MB.</p>}

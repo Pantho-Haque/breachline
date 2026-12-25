@@ -37,15 +37,15 @@ of poor people, a religion, a district or a political side. We also don't copy i
 - Limit: a score inside a link can be faked. Fine between friends, not for prizes.
 
 ### 2. The খোঁচা video: first version built, replaces the poster
-- **What it is:** about 10 seconds, upright, for TikTok, Reels and Messenger. Your best kill, big Bangla words, a taunt,
+- **What it is:** 9 to 14 seconds, upright, for TikTok, Reels and Messenger. Your best kill, big Bangla words, a taunt,
   then "শোধ নিবি?" (want revenge?) with your score.
 - **It is about a friend:** type a friend's name before the duel and one bot wears it. In a live party it is the real friend.
-- **The taunt:** six short written lines so far, with a sad trombone. Still missing: a real person's voice saying them. For example:
-  "মামা, নেট স্লো ছিল?" (was your net slow?), "ভাই, এটা ট্রেনিং ছিল" (that was just training).
+- **The taunt:** six characters, each with a voice, look and sounds of their own: a cricket commentator, a bus helper, Ammu, the tea-stall mama, a news reader and a delivery rider. They talk before the kill, at it, over the slow replay, and end on the dare. The voices are synthetic; no real person or viral clip is copied. For example:
+  "পরের বার হেলমেট পরে আসবেন, ভাই" (wear a helmet next time), "নেট স্লো ছিল, না?" (net was slow, right?).
 - **The loser gets a turn:** their revenge video answers yours. That back-and-forth is what should spread *(guess)*.
 - **The poster** stays as the picture under a link and as the fallback where video cannot be made.
 - **Measured on a Mac:** filming made no difference to the frame rate, even with the processor slowed six times (54 fps both
-  ways). The file is MP4, 1.5–3.5 MB. A Mac does not show what a cheap phone's graphics or memory will do.
+  ways). The file is MP4, 4–6 MB. A Mac does not show what a cheap phone's graphics or memory will do.
 - **Try it on a phone:** open `/duel?test=1` on an https address, play, and read the TEST line on the result screen. Do it in
   Chrome, then from inside Facebook and TikTok, whose browsers may block saving or sharing.
 - **Rules:** no viral lines or voices from real people without permission. No insults about religion, district, looks or money.

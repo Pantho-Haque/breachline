@@ -9,6 +9,7 @@ vi.mock("@/lib/storage", () => import("../lib/storage"));
 vi.mock("./render", () => ({
   Renderer: class {
     camera = new THREE.PerspectiveCamera();
+    sites = { hide() {} };
     resize() {} warm() { return Promise.resolve(); } dispose() {} onEvents() {} render() {} forgetAvatar() {} preview() {}
   },
 }));

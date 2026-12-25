@@ -84,6 +84,11 @@ meshopt-compressed copies (deploy); `apps/web/client/guns.ts` maps them to weapo
 `am_michael`, then trimmed and loudness-normalised with ffmpeg. The game plays `af_heart`; change `ANNOUNCER` in
 `apps/web/client/audio.ts` to switch. Lines are in our own words.
 
+## Taunt video voices (Gemini TTS)
+
+`apps/web/public/taunts/*.mp3`: our own lines, spoken by Google Gemini text-to-speech (six synthetic voices, no real person),
+made in the OpenMontage project and joined by `tools/taunts.py`. Every other sound in the video is made in code (`client/khocha.ts`).
+
 ## Fonts
 
 | What | From |

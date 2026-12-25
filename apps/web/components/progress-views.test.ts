@@ -18,7 +18,7 @@ vi.mock("@/client/music", () => import("../client/music"));
 vi.mock("@/client/objective", () => import("../client/objective"));
 vi.mock("@/client/tutorial", () => import("../client/tutorial"));
 vi.mock("../client/render", () => ({
-  Renderer: class { camera = new THREE.PerspectiveCamera(); resize() {} warm() { return Promise.resolve(); } dispose() {} onEvents() {} render() {} forgetAvatar() {} preview() {} },
+  Renderer: class { camera = new THREE.PerspectiveCamera(); resize() {} warm() { return Promise.resolve(); } dispose() {} onEvents() {} render() {} forgetAvatar() {} sites = { hide() {} }; preview() {} },
 }));
 
 const doc = { pointerLockElement: null, fullscreenElement: null, documentElement: {}, exitPointerLock() {}, addEventListener() {}, removeEventListener() {} };

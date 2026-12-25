@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { ENEMY, teamVars } from "@/lib/team";
 
@@ -9,6 +9,9 @@ export const metadata: Metadata = {
   title: "Breachline",
   description: "A 3v3 tactical hero shooter in the browser. Codename.",
 };
+
+/** cover: the game runs under the notch and the home bar; what you read or press keeps clear with env(safe-area-inset-*). */
+export const viewport: Viewport = { viewportFit: "cover", themeColor: "#080b10" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

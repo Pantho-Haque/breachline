@@ -18,6 +18,7 @@ export function statusOf(p: Player, now: number): Status[] {
   add("revealed", "Revealed", b.revealed, false);
   if (b.mired > now) out.push({ id: "mired", label: "Slowed · no jump", left: null, good: false });
   if (b.pulled > now) out.push({ id: "pulled", label: "Dragged", left: null, good: false });
+  add("safe", "Protected · until you shoot", p.safeUntil, true);
   add("furnace", "Furnace", b.furnace, true);
   add("haste", "Stoke", b.haste, true);
   add("healing", "Healing", b.healUntil, true);

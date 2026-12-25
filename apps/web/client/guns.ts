@@ -604,7 +604,7 @@ export const holdClip = (kind: Kind) => (kind === "knife" ? "pistol-idle" : HOLD
  * handguard and the right forearm runs in line with the grip.
  */
 export const VIEW_BODY: Record<Kind, { neck: V3; turn: number }> = {
-  long: { neck: [0, -0.16, -0.06], turn: 0.7 },
+  long: { neck: [0, -0.3, 0.02], turn: 0.55 },
   pistol: { neck: [0.03, -0.2, -0.02], turn: 0.4 }, // a little bladed: the right arm comes in from the lower right
   knife: { neck: [0, -0.2, -0.1], turn: 0.3 },
 };

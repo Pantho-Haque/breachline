@@ -1293,12 +1293,14 @@ function wallMaterial(time: { value: number }) {
 }
 
 /** A rim light on a hero material (view-space fresnel, a few ALU): enemies read against any background. */
-export function rimLight(m: THREE.Material, color: string, strength: number) {
+/** `lift`: adds that share of the surface's own colour as light, so a dark suit reads in the shade too. */
+export function rimLight(m: THREE.Material, color: string, strength: number, lift = 0) {
   const rim = { value: new THREE.Color(color).multiplyScalar(strength) };
+  if (lift) m.customProgramCacheKey = () => `lift${lift}`;
   m.onBeforeCompile = (s) => {
     s.uniforms.uRim = rim;
     s.fragmentShader = "uniform vec3 uRim;\n" + s.fragmentShader.replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
-      totalEmissiveRadiance += uRim * pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);`);
+      totalEmissiveRadiance += uRim * pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0)${lift ? ` + diffuseColor.rgb * ${lift.toFixed(2)}` : ""};`);
   };
 }
 

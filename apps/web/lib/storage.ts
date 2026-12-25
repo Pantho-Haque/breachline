@@ -11,7 +11,7 @@ export type Action =
 export interface Profile { name: string; hero: string; difficulty: Difficulty; mode: Mode; trained: boolean; map: string }
 export interface Settings {
   sensitivity: number; // 1 = 0.0022 rad per pixel
-  fov: number;
+  fov: number; // degrees across a 16:9 screen
   volume: number; // 0..1
   musicVolume: number; // 0..1, menu and hero-select music
   menuSound: boolean; // the menu's sound on/off toggle (music and UI blips)
@@ -42,7 +42,7 @@ export const DEFAULT_KEYS: Record<Action, string> = {
 };
 export const DEFAULTS = {
   profile: { name: "Player", hero: "kestrel", difficulty: "easy", mode: "standard", trained: false, map: "random" } as Profile,
-  settings: { sensitivity: 1, fov: 90, volume: 0.6, musicVolume: 0.5, menuSound: true, voice: true, preset: "medium", highlight: "#ff3b6b", reducedFlash: false, aimToggle: false, minimapRotate: false, keys: DEFAULT_KEYS, crosshair: DEFAULT_CROSSHAIR } as Settings,
+  settings: { sensitivity: 1, fov: 103, volume: 0.6, musicVolume: 0.5, menuSound: true, voice: true, preset: "medium", highlight: "#ff3b6b", reducedFlash: false, aimToggle: false, minimapRotate: false, keys: DEFAULT_KEYS, crosshair: DEFAULT_CROSSHAIR } as Settings,
   history: [] as MatchRecord[],
   stats: { matches: 0, wins: 0, losses: 0, draws: 0, kills: 0, deaths: 0, headshots: 0, shots: 0, hits: 0, xp: 0, winDay: "" } as Stats,
   /** hero id → mastery XP (lib/progress.ts masteryOf) */

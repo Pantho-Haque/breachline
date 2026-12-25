@@ -1,10 +1,12 @@
 "use client";
 // The end of a "beat me" duel: the score, the video of its best kill (or a poster when there is none), and the link that sends it to a friend.
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { HudState } from "@/client/game";
-import { TAUNTS, makeVideo, videoType } from "@/client/clip";
+import { makeVideo, videoType } from "@/client/clip";
+import { CAST } from "@/client/khocha";
 import { drawPoster } from "@/client/poster";
+import { load } from "@/lib/storage";
 import { isTouch } from "@/lib/touch";
 import { PLACE, duelQuery, filmTitle, type Duel } from "@/lib/duel";
 import "./panels.css";
@@ -26,8 +28,9 @@ export function DuelResult({ s, duel, name, hero, onAgain }: { s: HudState; duel
     return () => { live = false; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- the match is over: nothing here changes any more
 
-  // The video: made again for each taunt you pick, in real time. No kill, or a browser that can't: the poster stays.
-  const [taunt, setTaunt] = useState(() => Math.floor(Math.random() * TAUNTS.length));
+  // The video: made again for each character you pick, in real time. No kill, or a browser that can't: the poster stays.
+  const [who, setWho] = useState(() => CAST[Math.floor(Math.random() * CAST.length)]!);
+  const [filmed, setFilmed] = useState(false); // there is a kill to show
   const [part, setPart] = useState<number | null>(null); // how much of it is made; null: not making one
   const [video, setVideo] = useState<{ file: File; url: string; secs: number } | null>(null);
   const [facts, setFacts] = useState("");
@@ -37,22 +40,29 @@ export function DuelResult({ s, duel, name, hero, onAgain }: { s: HudState; duel
     void (async () => {
       const clip = await o.film?.finish();
       if (stop || !clip || !videoType()) return;
+      setFilmed(true);
       setPart(0);
-      const b = await makeVideo(clip, { name, score, taunt: TAUNTS[taunt]!, site: location.host }, (p) => { if (!stop) setPart(p); }, () => stop).catch(() => null);
+      const b = await makeVideo(clip, { name, score, who, site: location.host }, (p) => { if (!stop) setPart(p); }, () => stop).catch(() => null);
       if (stop) return;
       setPart(null);
       if (!b) return;
       url = URL.createObjectURL(b);
-      setVideo({ file: new File([b], `breachline.${b.type.includes("mp4") ? "mp4" : "webm"}`, { type: b.type }), url, secs: (performance.now() - t0) / 1000 });
+      setVideo({ file: new File([b], `breachline-${who.id}.${b.type.includes("mp4") ? "mp4" : "webm"}`, { type: b.type }), url, secs: (performance.now() - t0) / 1000 });
     })();
     return () => { stop = true; setVideo(null); if (url) URL.revokeObjectURL(url); };
-  }, [taunt]); // eslint-disable-line react-hooks/exhaustive-deps -- as above
+  }, [who]); // eslint-disable-line react-hooks/exhaustive-deps -- as above
   useEffect(() => { // test mode: what this phone can do
     if (!duel.test) return;
     const { on, off } = o.film!.stats, fps = (x: typeof on) => (x.secs ? (x.frames / x.secs).toFixed(0) : "?");
     setFacts(`TEST · filming ${fps(on)} fps, not filming ${fps(off)} fps · ${video ? `${video.file.type}, ${(video.file.size / 1e6).toFixed(1)} MB, made in ${video.secs.toFixed(0)} s · share sheet takes it: ${navigator.canShare?.({ files: [video.file] }) ? "yes" : "no"}` : `no video (type: ${videoType() ?? "none"}, encoder: ${"VideoEncoder" in window ? "yes" : "no"})`} · ${navigator.userAgent}`);
   }, [video]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Plays once with its sound (you have been tapping, so browsers allow it); a browser that still says no gets it muted.
+  const show = useCallback((v: HTMLVideoElement | null) => {
+    if (!v) return;
+    v.muted = !load("settings").menuSound;
+    v.play().catch(() => { v.muted = true; v.play().catch(() => { /* the play button is there */ }); });
+  }, []);
   const file = async () => video?.file ?? poster();
   const poster = () => new Promise<File | null>((r) => canvas.current!.toBlob((b) => r(b && new File([b], "breachline-poster.jpg", { type: "image/jpeg" })), "image/jpeg", 0.9));
   const copy = async () => {
@@ -74,7 +84,7 @@ export function DuelResult({ s, duel, name, hero, onAgain }: { s: HudState; duel
     <div className="pn-ms-layer" onClick={(e) => e.stopPropagation()}>
       <div className="pn duel-over pn-fadein">
         <div className="duel-show">
-        {video && <video src={video.url} autoPlay muted loop playsInline controls />}
+        {video && <video ref={show} src={video.url} playsInline controls />}
         <canvas ref={canvas} className={drawn ? "on" : ""} hidden={!!video} width={1080} height={1350} role="img" aria-label={`Cinema poster: ${film}`} />
         </div>
         <div className="duel-side">
@@ -82,13 +92,15 @@ export function DuelResult({ s, duel, name, hero, onAgain }: { s: HudState; duel
           <h2 lang={rival ? "en" : "bn"}>{!rival ? film : score > rival.score ? `You beat ${rival.name}` : score === rival.score ? `Level with ${rival.name}` : `${rival.name} is still ahead`}</h2>
           <div className="duel-score"><b>{n(score)}</b><span>{rival ? `${rival.name}: ${n(rival.score)}` : "points"}</span></div>
           <p className="pn-sub">{o.kills} kills × 100 · {o.headshots} headshots × 25 · {o.deaths} deaths × −25</p>
-          {part !== null && <p className="pn-sub" role="status">Making your video… {Math.floor(part * 100)}%</p>}
+          {filmed && <div className="duel-cast" role="radiogroup" aria-label="Who does the talking">
+            {CAST.map((c) => <button key={c.id} type="button" role="radio" aria-checked={c === who} onClick={() => setWho(c)}><i>{c.emoji}</i><span lang="bn">{c.name}</span></button>)}
+          </div>}
+          {filmed && <p className="pn-sub duel-making" role="status">{part !== null ? `Making your video… ${Math.floor(part * 100)}%` : "Pick who teases your friend. They each have their own voice."}</p>}
           <button type="button" className="pn-btn primary" autoFocus onClick={share} disabled={!drawn || part !== null}>Challenge a friend</button>
           <div className="pn-row2">
             <button type="button" className="pn-btn" onClick={copy}>Copy link</button>
             <button type="button" className="pn-btn" onClick={saveIt} disabled={!drawn || part !== null}>{video || part !== null ? "Save video" : "Save poster"}</button>
           </div>
-          {video && <button type="button" className="pn-btn" onClick={() => setTaunt((taunt + 1) % TAUNTS.length)}>Another taunt</button>}
           {facts && <p className="duel-facts">{facts}</p>}
           <p className="duel-note" role="status">{note}</p>
           <div className="pn-row2">

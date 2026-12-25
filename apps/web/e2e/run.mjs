@@ -1110,8 +1110,9 @@ async function main() {
       let pick = "rifle-aim-idle"; R.pickClip = () => pick;
       const bad = [], me = m.players.find((p) => p.id === g.me.id);
       for (const p of m.players) if (p.team !== me.team) R.avatars.get(p.id).root.traverse((o) => {
-        for (const x of o.isSkinnedMesh ? [o.material].flat() : []) if (x.emissiveMap || !(x.emissiveIntensity > 0)) bad.push(`enemy ${p.hero} ${o.name}: emissiveMap ${!!x.emissiveMap}, intensity ${x.emissiveIntensity}`);
+        for (const x of o.isSkinnedMesh ? [o.material].flat().filter((x) => !x.isMeshBasicMaterial) : []) /* the flat ones are the outline */ if (x.emissiveMap || !(x.emissiveIntensity > 0)) bad.push(`enemy ${p.hero} ${o.name}: emissiveMap ${!!x.emissiveMap}, intensity ${x.emissiveIntensity}`);
       });
+      for (const p of m.players) { let line = 0; R.avatars.get(p.id).root.traverse((o) => { if (o.isSkinnedMesh && o.material.isMeshBasicMaterial) line++; }); if ((p.team !== me.team) !== line > 0) bad.push(`${p.hero}: ${line} outlines`); } // enemies only
       // lowest point and horizontal reach of the body and of a cloak, relative to the player's position
       const measure = (a) => {
         const r = a.root.position, v = new V(), o = { body: [9, 0], cloak: [9, 0] };

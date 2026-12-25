@@ -134,7 +134,7 @@ describe("clip preparation (assets.ts)", () => {
 describe("adaptive resolution", () => {
   it("a GPU that can't hold the sharper step: retries back off instead of resizing every ~10 s", () => {
     const gl = { pr: 1, sets: 0, getPixelRatio() { return this.pr; }, setPixelRatio(v: number) { this.pr = v; this.sets++; } };
-    const r = { adaptive: true, frameMs: 16, adaptT: 0, upWait: 8, steppedUp: false, baseRatio: 1, vsyncMs: 1000 / 60, renderer: gl };
+    const r = { adaptive: true, frameMs: 16, adaptT: 0, upWait: 8, steppedUp: false, baseRatio: 1, minRatio: 0.6, fastest: 1000 / 120, before: 0, vsyncMs: 1000 / 60, renderer: gl };
     const adapt = (Renderer.prototype as unknown as { adaptResolution(this: typeof r, dt: number): void }).adaptResolution;
     // holds 60 fps up to a pixel ratio of 0.85; anything sharper runs at 40 fps
     for (let t = 0; t < 300; t += 1 / 60) adapt.call(r, gl.pr > 0.85 ? 0.025 : 1 / 60);
@@ -144,7 +144,7 @@ describe("adaptive resolution", () => {
 
   it("on a 120 Hz screen, frames that miss every other refresh (12 ms work → 16.7 ms frames) drop the resolution", () => {
     const gl = { pr: 2, sets: 0, getPixelRatio() { return this.pr; }, setPixelRatio(v: number) { this.pr = v; this.sets++; } };
-    const r = { adaptive: true, frameMs: 8, adaptT: 0, upWait: 8, steppedUp: false, baseRatio: 2, vsyncMs: 1000 / 60, renderer: gl };
+    const r = { adaptive: true, frameMs: 8, adaptT: 0, upWait: 8, steppedUp: false, baseRatio: 2, minRatio: 0.6, fastest: 1000 / 120, before: 0, vsyncMs: 1000 / 60, renderer: gl };
     const adapt = (Renderer.prototype as unknown as { adaptResolution(this: typeof r, dt: number): void }).adaptResolution;
     // a 120 Hz display; the GPU fits a frame in 8.3 ms only at a pixel ratio of 1.5 or less, else every other refresh
     for (let t = 0; t < 30; t += 1 / 120) adapt.call(r, gl.pr > 1.5 ? (t * 120) % 2 < 1 ? 1 / 120 : 2 / 120 : 1 / 120);
@@ -155,5 +155,20 @@ describe("adaptive resolution", () => {
     const r60 = { ...r, frameMs: 16, adaptT: 0, vsyncMs: 1000 / 60, renderer: gl60 };
     for (let t = 0; t < 30; t += 1 / 60) adapt.call(r60, 1 / 60);
     expect(gl60.sets).toBe(0);
+  });
+
+  const phone = (cost: (pr: number) => number, secs = 60) => {
+    const gl = { pr: 2, sets: 0, getPixelRatio() { return this.pr; }, setPixelRatio(v: number) { this.pr = v; this.sets++; } };
+    const r = { adaptive: true, frameMs: 16, adaptT: 0, upWait: 8, steppedUp: false, baseRatio: 2, minRatio: 1.25, fastest: 1000 / 60, before: 0, vsyncMs: 1000 / 60, renderer: gl };
+    let low = 2;
+    for (let t = 0; t < secs;) { const dt = cost(gl.pr); (Renderer.prototype as unknown as { adaptResolution(this: typeof r, dt: number): void }).adaptResolution.call(r, dt); t += dt; low = Math.min(low, gl.pr); }
+    return { pr: gl.pr, low };
+  };
+  it("a phone that shows 60 or 30 fps and nothing between still finds the size that gives 60", () => {
+    expect(phone((pr) => (pr > 1.65 ? 1 / 30 : 1 / 60), 20).pr).toBeCloseTo(1.6, 1);
+  });
+  it("a phone whose processor is the slow part gets its sharp picture back, and never goes blurrier than 1.25", () => {
+    const { pr, low } = phone(() => 1 / 40);
+    expect(low).toBeGreaterThanOrEqual(1.25); expect(pr).toBe(2);
   });
 });

@@ -10,6 +10,7 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { CELL, walkable, type Box, type GameMap, type Rect } from "@breachline/game";
 import type { Settings } from "@/lib/storage";
+import { isTouch } from "../lib/touch";
 import { siteSigns, type SiteSigns } from "./sites";
 import { fileUrl } from "./store";
 
@@ -53,7 +54,7 @@ function material(s: Surface, preset: Settings["preset"], manager: THREE.Loading
     const t = loader.load(fileUrl(`/textures/${dir}/${name}.webp`), s === "planks" && srgb ? crateFrame : undefined);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.setScalar(1 / size);
-    t.anisotropy = preset === "high" ? 8 : preset === "medium" ? 4 : 1;
+    t.anisotropy = preset === "high" ? 8 : preset === "medium" || isTouch() ? 4 : 1; // 1 smears the road on a phone
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     return t;
   };
@@ -499,7 +500,7 @@ function barrier(map: GameMap) {
 interface Theme {
   sky: string; horizon: string; fog: [number, number]; skyIntensity: number;
   hemi: [string, string]; sun: { color: string; intensity: number; from: [number, number, number] };
-  /** hemisphere light with / without the HDRI (low preset), image-light intensity, tone-mapping exposure */
+  /** hemisphere light with / without the HDRI (low preset and phones; set so the picture is as bright as with it), image-light intensity, tone-mapping exposure */
   fill: [number, number]; env: number; exposure: number;
   /** gradeSky: rgb multipliers at the horizon, the zenith and below the horizon (floor bounce); sun halo strength */
   grade: { horizon: [number, number, number]; zenith: [number, number, number]; ground: [number, number, number]; glow: number };
@@ -515,7 +516,7 @@ const THEMES: Record<string, Theme> = {
   kiln: {
     sky: "#5d97c9", horizon: "#c9dbe4", fog: [45, 170], skyIntensity: 0.75,
     hemi: ["#dfe9f2", "#7a6553"], sun: { color: "#ffe7c4", intensity: 3, from: [-32, 58, -24] },
-    fill: [0.4, 1.6], env: 1, exposure: 1.05,
+    fill: [0.4, 3.4], env: 1, exposure: 1.05,
     grade: { horizon: [1.04, 1, 0.94], zenith: [0.9, 1, 1.15], ground: [1.5, 1.15, 0.8], glow: 1.5 },
     floor: "concrete", site: "tiles", floorTint: WHITE, spawnTint: WHITE, siteTint: WHITE, sitePaint: "#f6f2e6",
     wall: brickWall, low: (b, i, o) => crate(b, i, o), high: shed, landmarks: chimneys,
@@ -524,7 +525,7 @@ const THEMES: Record<string, Theme> = {
   driftyard: {
     sky: "#5f7fa3", horizon: "#e2c7a6", fog: [40, 160], skyIntensity: 0.62, // dome, fog and low preset: the warm evening haze
     hemi: ["#d4dfe8", "#5d6470"], sun: { color: "#ffd2a0", intensity: 2.6, from: [-58, 34, -14] },
-    fill: [0.5, 2.6], env: 1.15, exposure: 1.1, // more fill than the others: the low sun leaves most of the yard in shade, and allies there must still pop
+    fill: [0.5, 3.8], env: 1.15, exposure: 1.1, // more fill than the others: the low sun leaves most of the yard in shade, and allies there must still pop
     grade: { horizon: [1.35, 1, 0.72], zenith: [0.8, 0.86, 1], ground: [1.1, 0.95, 0.85], glow: 4 },
     floor: "asphalt", site: "plate", floorTint: new THREE.Color(0.93, 0.93, 0.95), spawnTint: new THREE.Color(0.8, 0.82, 0.86),
     siteTint: new THREE.Color(0.92, 0.98, 1.12), sitePaint: "#eceee8", // white deck paint: yellow read as an enemy highlight
@@ -535,7 +536,7 @@ const THEMES: Record<string, Theme> = {
     sky: "#6aa6d6", horizon: "#dfe6ee", fog: [40, 170], skyIntensity: 0.9, // a cool blue haze in the distance
     // warm key, cool fill: the shaded faces go blue-grey, so walls and cover get depth on the white crust
     hemi: ["#cfdcea", "#8f8676"], sun: { color: "#ffe6c2", intensity: 3.3, from: [-34, 54, -16] }, // high but not overhead: walls keep a lit and a shaded face
-    fill: [0.3, 1.35], env: 0.8, exposure: 0.88,
+    fill: [0.3, 2.8], env: 0.8, exposure: 0.88,
     grade: { horizon: [1.04, 1.04, 1.04], zenith: [0.9, 1, 1.1], ground: [1.25, 1.2, 1.1], glow: 1.5 },
     floor: "salt", site: "concrete", floorTint: new THREE.Color(0.68, 0.67, 0.66), spawnTint: new THREE.Color(0.68, 0.62, 0.55), // the crust well off white: it read as a white sheet
     siteTint: new THREE.Color(1.05, 1.06, 1.1), sitePaint: "#3a3f46",
@@ -548,7 +549,7 @@ const dhaka = (model: string, over: Partial<Theme> = {}): Theme => ({
   sky: "#a9bccb", horizon: "#dcd6c8", fog: [45, 230], skyIntensity: 0.95,
   // high sun from the south-west corner, far enough out that the towers on that side are in front of it (shadow camera)
   hemi: ["#e6e8e6", "#8a7c68"], sun: { color: "#ffe6c0", intensity: 3.3, from: [-76, 150, -50] },
-  fill: [0.4, 1.8], env: 1.05, exposure: 1,
+  fill: [0.4, 4.2], env: 1.05, exposure: 1,
   grade: { horizon: [1.45, 1.32, 1.12], zenith: [1.35, 1.28, 1.15], ground: [1.4, 1.18, 0.9], glow: 2.5 },
   floor: "asphalt", site: "concrete", floorTint: new THREE.Color(0.95, 0.94, 0.92), spawnTint: new THREE.Color(0.85, 0.85, 0.85), siteTint: WHITE, sitePaint: "#f6f2e6",
   wall: brickWall, low: (b, i, o) => crate(b, i, o), high: shed, landmarks: () => {}, model, ...over,

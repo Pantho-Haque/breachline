@@ -3,7 +3,7 @@
 // whole matches with an idle human always end cleanly. Headless and seeded: every number here is deterministic.
 import { describe, expect, it } from "vitest";
 import {
-  BotController, CELL, ECONOMY, MAPS, MODES, TIMINGS, WEAPONS, chestOf, createMatch, eyeOf, foes,
+  BotController, CELL, ECONOMY, dirFrom, rayBox, MAPS, MODES, TIMINGS, WEAPONS, chestOf, createMatch, damage, eyeOf, foes,
   idleInput, los, playerById, sideOf, siteAt, step,
   type Difficulty, type InputCommand, type MapId, type Match, type Mode, type Player, type PlayerSetup, type Vec,
 } from "./index";
@@ -454,4 +454,26 @@ describe("rules a human relies on", () => {
     for (let i = 0; i < 120; i++) step(m, DT, {});
     expect(mate.hp).toBe(100);
   });
+});
+
+it("nobody comes back facing a wall: the first look is down an open street", () => {
+  for (const map of ["mirpur", "gulshan2", "uttara"] as const) for (let seed = 1; seed <= 8; seed++) {
+    const m = createMatch({ seed, mode: "deathmatch", map, players: roster() });
+    for (const p of m.players) {
+      const eye = { ...p.pos, y: 1.5 }, d = dirFrom(p.yaw, 0);
+      expect(Math.min(...m.map.boxes.map((b) => rayBox(eye, d, b))), `${map} ${seed} ${p.id}`).toBeGreaterThan(5);
+    }
+  }
+});
+
+it("deathmatch: a person who just came in can't be hurt for a moment, until they shoot; bots can", () => {
+  const m = createMatch({ mode: "deathmatch", map: "mirpur", players: roster(0) }), me = m.players[0]!, bot = m.players[1]!;
+  damage(m, me, 60, bot, "lancer", false);
+  expect(me.hp).toBe(100);
+  damage(m, bot, 20, me, "lancer", false);
+  expect(bot.hp).toBeLessThan(100);
+  for (let i = 0; i < 40; i++) step(m, 1 / 60, { [me.id]: { ...idleInput(me.yaw, me.pitch, me.slot), fire: i > 5 } });
+  expect(me.shots).toBeGreaterThan(0);
+  me.hp = 100; me.armor = 0; damage(m, me, 60, bot, "lancer", false);
+  expect(me.hp).toBe(40);
 });

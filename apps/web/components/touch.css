@@ -2,11 +2,11 @@
    sideways (about 740-930 × 340-430 px). */
 .stage.touch, .stage.touch * { touch-action: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 .stage.touch :is(.pn-ms-layer, .pn-layer), .stage.touch :is(.pn-ms-layer, .pn-layer) * { touch-action: pan-y; } /* results and menus scroll */
-.tc { position: absolute; inset: 0; }
-.tc-half { position: absolute; top: 0; bottom: 0; }
+.tc { position: absolute; inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); } /* clear of the notch and the home bar */
+.tc-half { position: fixed; top: 0; bottom: 0; }
 .tc-move { left: 0; width: 42%; }
 .tc-look { right: 0; width: 58%; }
-.tc-stick { position: absolute; left: 104px; top: calc(100% - 104px); width: 124px; height: 124px; margin: -62px 0 0 -62px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.28); background: rgba(8, 11, 16, 0.22); pointer-events: none; }
+.tc-stick { position: fixed; left: calc(104px + env(safe-area-inset-left)); top: calc(100% - 104px - env(safe-area-inset-bottom)); width: 124px; height: 124px; margin: -62px 0 0 -62px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.28); background: rgba(8, 11, 16, 0.22); pointer-events: none; }
 .tc-stick.on { border-color: rgba(255, 255, 255, 0.55); }
 .tc-stick i { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; background: rgba(255, 255, 255, 0.42); transform: translate(var(--nub, 0, 0)); }
 .tc-key { all: unset; position: absolute; box-sizing: border-box; width: 56px; height: 56px; display: grid; place-items: center; border-radius: 50%; color: #fff; background: rgba(8, 11, 16, 0.46); border: 2px solid rgba(255, 255, 255, 0.34); }
@@ -23,14 +23,31 @@
 .tc-swap { right: 84px; bottom: 12px; width: 50px; height: 50px; }
 .tc-pause { right: 12px; top: 10px; width: 42px; height: 42px; }
 
-/* the HUD: smaller, out from under the thumbs */
-.stage.touch .hud { zoom: 0.68; }
-.stage.touch .hud :is(.compass, .hint, .stack) { display: none; }
-.stage.touch .hud .vitals { left: 50%; bottom: 10px; transform: translateX(-115%); }
-.stage.touch .hud .ammo { right: auto; left: 50%; bottom: 10px; transform: translateX(35%); text-align: left; }
-.stage.touch .hud .feed { right: 84px; }
-.stage.touch .crosshair { scale: 0.85; }
-.stage.touch .go { width: min(420px, 88vw); }
+/* the HUD: rebuilt for a small screen, nothing under 11 px. Health and ammo sit in the middle, between the thumbs. */
+.stage.touch .hud { inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); font-size: 14px; }
+.stage.touch .hud :is(.compass, .hint, .stack, .map-loc), .stage.touch .hud::before, .stage.touch .hud::after { display: none; }
+.stage.touch .hud .lowhp { inset: -60px; }
+.stage.touch .hud .minimap { top: 8px; left: 8px; padding: 3px; }
+.stage.touch .hud .top { top: 8px; gap: 6px; }
+.stage.touch .hud .timer { font-size: 1.3rem; padding: 1px 10px 2px; }
+.stage.touch .hud .score { font-size: 1.35rem; text-shadow: 0 1px 3px #000; }
+.stage.touch .hud .clock { font-size: 0.8rem; letter-spacing: 0.02em; }
+.stage.touch .hud .feed { top: 8px; right: 62px; gap: 3px; }
+.stage.touch .hud .kf { padding: 2px 8px; gap: 6px; font-size: 0.78rem; }
+.stage.touch .hud .kf:nth-last-child(n + 4) { display: none; }
+.stage.touch .hud .vitals, .stage.touch .hud .ammo { bottom: 10px; height: 46px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; background: rgba(8, 11, 16, 0.62); }
+.stage.touch .hud .vitals { left: auto; right: calc(50% + 4px); }
+.stage.touch .hud .vitals > :first-child { display: grid; grid-template-columns: auto 74px; column-gap: 10px; align-items: center; }
+.stage.touch .hud .vitals .big { font-size: 1.7rem; grid-row: span 3; min-width: 1.8em; text-align: right; }
+.stage.touch .hud .vitals .vbar { width: 100%; margin: 0; } .stage.touch .hud .vitals .vbar.hp { height: 9px; align-self: end; margin-bottom: 4px; } .stage.touch .hud .vitals .vbar.ar { align-self: start; height: 5px; }
+.stage.touch .hud .vitals > :last-child, .stage.touch .hud .big small { display: none; }
+.stage.touch .hud .ammo { right: auto; left: calc(50% + 4px); }
+.stage.touch .hud .ammo .big { font-size: 1.7rem; white-space: nowrap; }
+.stage.touch .hud .status-pills { left: 50%; bottom: 62px; transform: translateX(-50%); align-items: center; }
+.stage.touch .hud .spill { font-size: 0.75rem; }
+.stage.touch .hud .kb { top: 60%; }
+.stage.touch .crosshair { scale: 1.1; } /* fine marks vanish on a small bright screen */
+.stage.touch .go { width: min(460px, 88vw); padding: 18px 22px; }
 
 .stage.touch .vs-team, .stage.touch .versus .vs-x { display: none; } /* loading: just the map and the progress */
 .stage.touch .versus { grid-template-columns: minmax(260px, 340px); justify-content: center; align-content: center; }
@@ -38,3 +55,9 @@
 .tc-turn { position: absolute; inset: 0; z-index: 60; display: none; place-content: center; justify-items: center; gap: 8px; text-align: center; background: #12060f; }
 .tc-turn b { font-size: 1.8rem; color: #ffd21f; }
 @media (orientation: portrait) { .stage.touch .tc-turn { display: grid; } }
+.stage.touch .pn-back { min-height: 44px; padding: 10px 16px 10px 0; }
+@media (max-width: 720px) { /* the smallest phones: health and ammo squeeze between the thumbs */
+  .stage.touch .hud .vitals, .stage.touch .hud .ammo { padding: 0 8px; }
+  .stage.touch .hud .vitals > :first-child { grid-template-columns: auto 52px; column-gap: 7px; }
+  .stage.touch .hud .top { left: calc(50% - 20px); }
+}

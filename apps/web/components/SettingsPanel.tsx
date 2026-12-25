@@ -2,6 +2,7 @@
 // Settings, grouped in tabs (menu and pause menu). `live`: in a match, where a few settings only take effect next match.
 import { useEffect, useState, type ReactNode } from "react";
 import { DEFAULT_CROSSHAIR, DEFAULT_KEYS, rebind, type Action, type Crosshair, type Settings } from "@/lib/storage";
+import { isTouch } from "../lib/touch";
 import { ALLY, HIGHLIGHTS } from "@/lib/team";
 import { CrosshairMarks } from "./CrosshairMarks";
 import "./panels.css";
@@ -44,6 +45,8 @@ const Switch = ({ on, label, onChange }: { on: boolean; label: string; onChange:
 
 export function SettingsPanel({ value, onChange, live = false }: { value: Settings; onChange: (s: Settings) => void; live?: boolean }) {
   const [tab, setTab] = useState<Tab>("controls");
+  const [touch, setTouch] = useState(false); // after mount: the menu page is made on the server
+  useEffect(() => setTouch(isTouch()), []);
   const [waiting, setWaiting] = useState<Action | null>(null);
   useEffect(() => {
     if (!waiting) return;
@@ -60,15 +63,15 @@ export function SettingsPanel({ value, onChange, live = false }: { value: Settin
   return (
     <div className="pn-set">
       <div className="pn-tabs" role="tablist">
-        {TABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => { setTab(id); setWaiting(null); }}>{label}</button>)}
+        {TABS.filter(([id]) => !touch || id !== "keys").map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => { setTab(id); setWaiting(null); }}>{label}</button>)}
       </div>
       {tab === "controls" && (
         <div className="pn-group" role="tabpanel">
-          <Row label="Mouse sensitivity" hint="Turn speed per pixel of mouse"><Slider label="Mouse sensitivity" value={value.sensitivity} min={0.2} max={3} step={0.05} show={value.sensitivity.toFixed(2)} onChange={(v) => set("sensitivity", v)} /></Row>
+          <Row label={touch ? "Look speed" : "Mouse sensitivity"} hint={touch ? "How fast your thumb turns the view" : "Turn speed per pixel of mouse"}><Slider label={touch ? "Look speed" : "Mouse sensitivity"} value={value.sensitivity} min={0.2} max={3} step={0.05} show={value.sensitivity.toFixed(2)} onChange={(v) => set("sensitivity", v)} /></Row>
           <Row label="Field of view" hint="Wider sees more, aims smaller"><Slider label="Field of view" value={value.fov} min={70} max={110} step={1} show={`${value.fov}°`} onChange={(v) => set("fov", v)} /></Row>
-          <Row label="Aim down sights" hint="Right mouse button">
+          {!touch && <Row label="Aim down sights" hint="Right mouse button">
             <Seg label="Aim mode" value={value.aimToggle ? "toggle" : "hold"} options={[{ value: "hold", label: "Hold" }, { value: "toggle", label: "Toggle" }]} onChange={(v) => set("aimToggle", v === "toggle")} />
-          </Row>
+          </Row>}
         </div>
       )}
       {tab === "audio" && (
@@ -80,9 +83,9 @@ export function SettingsPanel({ value, onChange, live = false }: { value: Settin
       )}
       {tab === "video" && (
         <div className="pn-group" role="tabpanel">
-          <Row label="Graphics" hint={value.preset === "low" ? "No shadows, no antialiasing" : value.preset === "high" ? "Sharp on high-DPI screens" : "Shadows and antialiasing"} next={live}>
+          {!touch && <Row label="Graphics" hint={value.preset === "low" ? "No shadows, no antialiasing" : value.preset === "high" ? "Sharp on high-DPI screens" : "Shadows and antialiasing"} next={live}>
             <Seg label="Graphics" value={value.preset} options={[{ value: "low", label: "Low" }, { value: "medium", label: "Medium" }, { value: "high", label: "High" }]} onChange={(v) => set("preset", v)} />
-          </Row>
+          </Row>}
           <Row label="Reduced flash" hint="Softer blinds from flashes"><Switch label="Reduced flash" on={value.reducedFlash} onChange={(v) => set("reducedFlash", v)} /></Row>
           <Row label="Enemy highlight" hint="Allies are always azure" next={live}>
             <Seg label="Enemy highlight" value={value.highlight} options={HIGHLIGHTS.map((h) => ({ value: h.value as string, label: h.label.replace(" (colour-blind safe)", ""), color: h.value }))} onChange={(v) => set("highlight", v)} />

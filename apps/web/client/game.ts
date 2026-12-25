@@ -216,6 +216,7 @@ export class LocalGame {
     if (opts.tutorial && !opts.online && this.m.mode === "practice") this.tutorial = new Tutorial(this.me.hero);
     this.sound = new Sound(opts.settings.volume, opts.settings.voice);
     this.renderer = new Renderer(canvas, this.m.map, assets, this.local, opts.settings);
+    if (opts.mode === "deathmatch") this.renderer.sites.hide();
     if (opts.duel) this.film = new Film(canvas);
     this.controls = new Controls(canvas, opts.settings, {
       onBuy: () => this.toggleBuy(),
