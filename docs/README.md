@@ -1,0 +1,18 @@
+# Tokkor knowledge base
+
+Start here. Every decision and system has one home; when something changes, update that page in the same change.
+
+| Question | Page |
+|---|---|
+| What did we decide, when, and why? | [decisions.md](decisions.md) |
+| Who are the characters, what do they say, how is one made? | [characters.md](characters.md) |
+| What is the game, its rules and its architecture? | [../PLAN.md](../PLAN.md) |
+| How do I run, test and deploy it? | [../README.md](../README.md) |
+| Which features exist, compared with the genre? | [requirements.md](requirements.md) |
+| What do the 24 abilities do? | [abilities.md](abilities.md), and in code: [abilities-impl.md](abilities-impl.md) |
+| How does online play work? | [netcode.md](netcode.md) |
+| How does it stay fast? | [perf-plan.md](perf-plan.md) |
+| How were the Dhaka maps designed, and how are they rebuilt? | [dhaka-maps.md](dhaka-maps.md) |
+| How do we reach players in Bangladesh? | [bangladesh-plan.md](bangladesh-plan.md) |
+| What did the first screens' design look like? | [design.html](design.html) |
+| Where does each asset come from, and under which licence? | [../CREDITS.md](../CREDITS.md) |

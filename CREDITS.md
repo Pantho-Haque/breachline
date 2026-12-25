@@ -1,7 +1,7 @@
 # Credits
 
-## Characters (Mixamo, Adobe)
-Used in-game under the Mixamo licence (royalty-free in games; raw files are not redistributed, `assets-src/` stays out of git).
+## First characters (Mixamo, Adobe): no longer in the game
+The game's characters are ours since 2026-12-25 (see "Character voices and models"). These were used under the Mixamo licence (royalty-free in games; raw files are not redistributed, `assets-src/` stays out of git).
 
 | Hero | Source character (Mixamo) |
 | --- | --- |
@@ -77,12 +77,19 @@ meshopt-compressed copies (deploy); `apps/web/client/guns.ts` maps them to weapo
 | Mauler (Heavy) | AssaultRifle_2 + Bipod |
 | Knife | Bayonet |
 
-## Announcer voice (Kokoro TTS, Apache-2.0)
+## First announcer voice (Kokoro TTS, Apache-2.0): no longer in the game
 
-`apps/web/public/voice/{af_heart,am_michael}/*.mp3`: the 10 announcer lines, recorded once with
+`archive/voice-{af_heart,am_michael}/*.mp3`: the 10 announcer lines, recorded once with
 [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache-2.0) through `kokoro-js`, voices `af_heart` and
-`am_michael`, then trimmed and loudness-normalised with ffmpeg. The game plays `af_heart`; change `ANNOUNCER` in
-`apps/web/client/audio.ts` to switch. Lines are in our own words.
+`am_michael`, then trimmed and loudness-normalised with ffmpeg. Lines are in our own words.
+
+## Character voices (Gemini TTS) and models
+
+`apps/web/public/voice/heroes/*/*.mp3`: our own lines (`tools/cast/cast.json`), spoken by Google Gemini text-to-speech. Six
+synthetic voices, no real person; the round announcer uses the news reader's. The character bodies start from the MPFB extension for Blender; clothes and gear are ours.
+Skin, eyebrows, eyelashes and eyes: [MakeHuman system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html), CC0.
+
+The tea seller's and bus helper's faces: pictures of invented people, generated with Google's image model through Antigravity from written descriptions (`tools/cast/faces.py`). No real person's photo was used as input.
 
 ## Taunt video voices (Gemini TTS)
 

@@ -1,0 +1,208 @@
+# Characters
+
+Six original Bangladeshi characters replace the Mixamo heroes. Each takes over one hero's abilities, so the rules do not change.
+The source of truth for looks, voices and lines is [`tools/cast/cast.json`](../tools/cast/cast.json). Names and blurbs shown in the game are in
+`packages/game/src/data.ts`. **The ids stay the old ones** (`kestrel`, `ember`, …): saves, duel links and the net code know them.
+
+| Character | Replaces | Voice | In the game since 2026-12-25 |
+|---|---|---|---|
+| **ডেলিভারি ভাই** (Delivery Bhai, `rider`) | kestrel | Puck | Drawn skin; photo-real face in January |
+| **চায়ের মামা** (Cha-er Mama, `mama`) | ember | Charon | Photo-real invented face |
+| **বাসের হেল্পার** (Bus Helper, `helper`) | murk | Fenrir | Photo-real invented face; side picture in January |
+| **সংবাদ পাঠক** (News Reader, `news`) | lumen | Kore | Drawn skin; photo-real face in January |
+| **দারোয়ান চাচা** (Darwan Chacha, `guard`) | anvil | Algenib | Drawn skin; photo-real face in January |
+| **আম্মু** (Ammu, `ammu`) | mend | Sulafat | Drawn skin; photo-real face in January |
+
+![All six in the game: rider, tea seller, helper, news reader, guard, Ammu](cast-in-game.png)
+
+![Rider and Ammu in a match: standing, running, crouching, falling](cast-in-match.png)
+
+![All six in Blender: guard, helper, rider, tea seller, Ammu, news reader](cast-line-up.png)
+
+![All six in one frame of the game's run animation](cast-run.png)
+
+![Cha-er Mama with his photo-real invented face](mama-face.png)
+
+![Bus Helper with his photo-real invented face](helper-face.png)
+
+![The rider: one frame of the game's run animation from three sides, and a skin close-up](rider-first-look.png)
+
+## Rules
+
+- **Faces come from photo-real pictures of people who do not exist**, made from words only. Faces built from MakeHuman shapes and stock skins looked like dolls. A face from a newspaper is not free to use: that person must agree in writing.
+- Everyone is invented: no real person's face, voice, name or viral line.
+- Jokes are about the game, never about religion, district, looks or money.
+- What we took from 2026's viral clips is the rhythm: a short, everyday question at the perfect moment.
+- Realistic, not toy-like: ordinary builds, worn cloth, real street gear. Look at news photos of the job before modelling.
+- Check every side, not only the front: the first helmet, strap and collar were wrong only from the side.
+- Skin is built in layers: photo, tint, blotches, darker under-eyes, oily nose and forehead, spots, pores, single beard hairs. One flat tint looks like plastic. Judge it with the `skin` and `skin_side` close-ups in `photo.py`.
+- Faces are mixed from general features plus an expression. Never model one from a photo of a known person.
+- In the game: at most 24,000 triangles, one mesh and one material each (`tools/cast/pack.py`), under 1 MB per character.
+- Test the game's run pose, front and back. Standing still hides cloth that pokes through.
+
+## Looks and lines
+
+### ডেলিভারি ভাই (Delivery Bhai)
+
+Man, mid 20s, ordinary build, stubble, one raised eyebrow and half a smile. Faded purple half-sleeve polo worn outside, washed jeans, half-face helmet with a mustard stripe, soft delivery bag with wide straps, ID card, watch, worn shoes.
+
+| When | Line |
+|---|---|
+| Chosen (`pick`) | ঠিকানা বলেন ভাই, পাঁচ মিনিটে আসতেছি! |
+| Match starts (`start`) | অর্ডার কনফার্ম! চলেন, বের হই। |
+| Kill (`kill`) | পার্সেল বুঝায়া দিছি, ভাই! |
+| Several kills (`multi`) | আজকে তো ডেলিভারির উপর ডেলিভারি! |
+| Ultimate (`ult`) | এক্সপ্রেস ডেলিভারি! সামনে থেকে সরেন! |
+| Low health (`low`) | ভাই, বাইকের তেল শেষ, একটু কভার দেন! |
+| Match won (`win`) | পাঁচটা স্টার কিন্তু পাওনা রইল! |
+| Match lost (`loss`) | ঠিকানা ভুল ছিল ভাই, আবার যাই। |
+
+### চায়ের মামা (Cha-er Mama)
+
+Man, about 50, round belly, thick moustache. Checked lungi, white vest, red gamcha on the shoulder, belt of clay cups, sandals.
+
+| When | Line |
+|---|---|
+| Chosen (`pick`) | বসেন মামা, চুলা গরম আছে। |
+| Match starts (`start`) | পানি ফুটতেছে মামা, রেডি হন। |
+| Kill (`kill`) | চা কি বেশি গরম হয়া গেল, মামা? |
+| Several kills (`multi`) | এক কেটলিতে সবাইর চা হয়া গেল! |
+| Ultimate (`ult`) | এইবার কড়া লিকার! চুলা ফুল! |
+| Low health (`low`) | মামা, আমার আগুন নিভা যাইতেছে! |
+| Match won (`win`) | আজকের চা আমার তরফ থেইকা! |
+| Match lost (`loss`) | চিনি কম হইছিল মামা, আরেক কাপ বানাই। |
+
+### বাসের হেল্পার (Bus Helper)
+
+Man, about 30, wiry. Faded orange shirt with rolled sleeves, folded notes between the fingers, towel round the neck, worn trousers.
+
+| When | Line |
+|---|---|
+| Chosen (`pick`) | আসেন আসেন, ডাইরেক্ট গাড়ি! |
+| Match starts (`start`) | ওস্তাদ, বামে চাপায়া টান দেন! |
+| Kill (`kill`) | আপনের স্টপেজ আয়া পড়ছে, নামেন! |
+| Several kills (`multi`) | নামেন নামেন, গাড়ি খালি করেন! |
+| Ultimate (`ult`) | শর্টকাট মারতেছি ওস্তাদ, ধইরা বসেন! |
+| Low health (`low`) | ওস্তাদ, ব্রেক করেন! চাপা খাইছি! |
+| Match won (`win`) | লাস্ট স্টপেজ! ভাড়া সবাই দিয়া যান! |
+| Match lost (`loss`) | জ্যামে পড়ছিলাম ওস্তাদ, পরের ট্রিপে দেখেন। |
+
+### সংবাদ পাঠক (News Reader)
+
+Woman, mid 30s. Navy blazer over a red and white saree, neat tied hair, earpiece, clip-on microphone, press card.
+
+| When | Line |
+|---|---|
+| Chosen (`pick`) | শিরোনামে থাকছি আমি নিজেই। |
+| Match starts (`start`) | সরাসরি যাচ্ছি ঘটনাস্থলে। |
+| Kill (`kill`) | এইমাত্র একজনের খেলা শেষ হলো। |
+| Several kills (`multi`) | একের পর এক দুঃসংবাদ, তবে আমাদের নয়। |
+| Ultimate (`ult`) | বিশেষ বুলেটিন! দেয়ালের আড়ালেও খবর আছে। |
+| Low health (`low`) | দর্শক, আমার সংযোগ বিচ্ছিন্ন হতে পারে। |
+| Match won (`win`) | আজকের প্রধান খবর, আমরা জিতেছি। |
+| Match lost (`loss`) | কারিগরি ত্রুটির জন্য আমরা আন্তরিকভাবে দুঃখিত। |
+
+### দারোয়ান চাচা (Darwan Chacha)
+
+Man, about 60, tall and heavy, grey beard. Light blue guard shirt with shoulder flaps, navy trousers, cap, big key ring, torch, whistle.
+
+| When | Line |
+|---|---|
+| Chosen (`pick`) | আমি থাকতে গেট দিয়া মশাও ঢুকবো না। |
+| Match starts (`start`) | গেট বন্ধ। এইবার দেখি কে আসে। |
+| Kill (`kill`) | খাতায় নাম না লেইখা ঢুকলেন ক্যান? |
+| Several kills (`multi`) | আজকে মেহমান একটু বেশি মনে হয়। |
+| Ultimate (`ult`) | তালা মাইরা দিছি! কেউ নড়বেন না! |
+| Low health (`low`) | বাবা, চাচারে একটু দেইখো! |
+| Match won (`win`) | বিল্ডিং ঠিক আছে। এইবার একটু ঘুমাই। |
+| Match lost (`loss`) | একটু চোখ লাইগা গেছিল, বাবা। |
+
+### আম্মু (Ammu)
+
+Woman, about 50, sturdy. Green cotton saree with a maroon border, end tucked at the waist, glasses, medicine pouch, flat sandals.
+
+| When | Line |
+|---|---|
+| Chosen (`pick`) | আগে ভাত খাও, তারপর খেলা। |
+| Match starts (`start`) | সাবধানে যাবা, আর ফোন ধরবা! |
+| Kill (`kill`) | কতবার বলছি, সামনে আসবা না! |
+| Several kills (`multi`) | সবগুলারে একসাথে বকা দিতে হয়! |
+| Ultimate (`ult`) | ওঠো বাবা, এত তাড়াতাড়ি ঘুমায় না! |
+| Low health (`low`) | আমার প্রেশারটা কমে গেল মনে হয়! |
+| Match won (`win`) | দেখছো? আম্মুর কথা শুনলে এমনই হয়। |
+| Match lost (`loss`) | সব ওই ফোনটার দোষ! |
+
+### ঘোষক (Announcer)
+
+The news reader's voice calls the rounds for everyone (`announcer` in `cast.json`): attack, defend, planted, defused, 30 seconds,
+sides swapped, match point, last one standing, round won, round lost.
+
+## When they speak
+
+`Sound.say` in `apps/web/client/audio.ts` plays a line; `heroTalk` in `apps/web/client/game.ts` decides when.
+
+- You: chosen, match start, low health (under 35, once a round), match won or lost.
+- Everyone, heard from where they stand, up to about 45 m: ultimates and kills. Your third kill in a row and later ones use `multi`.
+- Heroes and the announcer share one turn, so nobody talks over anybody. A line that would come too late is not said, but a round call is never lost because a hero is talking: it waits. Also, kill lines are at least 8 seconds apart.
+- Settings has one switch, **Voices**.
+
+## Making the voices
+
+```bash
+~/Desktop/OpenMontage/.venv/bin/python tools/cast/voices.py ammu
+~/Desktop/OpenMontage/.venv/bin/python tools/cast/check_voices.py ammu
+```
+
+The first speaks the lines, the second has them transcribed and compares them with the script. The API key stays in OpenMontage.
+Raw WAVs: `assets-src/voices/` (not committed). Game files: `apps/web/public/voice/heroes/<character>/<cue>.mp3`.
+The free tier allows 10 requests a day per model. The rider, and the first line of the guard and the news reader, used
+`gemini-3.8-flash-tts`; the rest used `gemini-3.8-flash-lite-tts` (set `TTS_MODEL`).
+
+## Making a model
+
+Needs Blender 5.3 with the MPFB extension, and the MakeHuman system assets pack unpacked in
+`assets-src/downloads/makehuman-system/data/` (link in [CREDITS.md](../CREDITS.md); not committed). It has skins, eyebrows, lashes, eyes, hair, clothes and shoes.
+
+1. `python3 tools/blender/live.py open` starts Blender with the live link.
+2. In that Blender, import `assets-src/characters/kestrel/model.fbx`. Its skeleton must be named `Armature`: bone directions are copied from it.
+3. Run one script per character, body included: `tools/cast/rider.py`, `mama.py`, `helper.py`, `guard.py`, `ammu.py` or `news.py`. They share `tools/cast/kit.py`: `piece` cuts clothes from the body, `cover` keeps one layer outside another, `strip` makes straps and scarves, `saree` drapes one. `tools/cast/lineup.py` takes the pictures.
+4. `python3 tools/blender/live.py run tools/cast/save.py` saves all six in `assets-src/cast/cast.blend` (not committed). The rider only: run `tools/cast/bake.py` before it.
+
+## Putting a model in the game
+
+After any change in `cast.blend`, for example new faces in January:
+
+```bash
+tools/cast/pack.sh rider guard
+pnpm assets
+pnpm assets:glb heroes
+node tools/portraits.mjs http://localhost:3200
+```
+
+`pack.sh` takes about a minute per character and works on a copy, so an open Blender is not touched. It removes what cannot be seen,
+reduces triangles, bakes skin, cloth patterns and soft shadows into one set of pictures (colour 2048, normal and roughness 1024), and adds
+the fingertip bones the game needs to close a hand round a gun. It leaves out the news reader's papers and the helper's folded notes: those hands hold guns.
+`cast.json`'s `replaces` says which hero each one becomes. Restart the dev server afterwards, or players keep the old file.
+If the hand test says a palm is "off the grip sideways", move it closer in `GRIP_SHIFT` (`apps/web/client/guns.ts`): the news reader, guard and Ammu use 3 mm.
+Then run `pnpm test` and the browser tests ([README](../README.md#checks)).
+
+`python3 tools/blender/live.py shot out.png` takes a picture of the 3D view.
+
+### A photo-real face
+
+Done for the tea seller and the bus helper. The other four wait for pictures.
+
+1. Describe the person in `WHO` in `tools/cast/faces.py` and run `python3 tools/cast/faces.py <name>`, one person at a time. It saves `front.png` and `side.png` in `assets-src/faces/<name>/` (not committed). Images have their own weekly limit on the Google plan: on 2026-12-25 it ran out after about four pictures and comes back about 2027-01-01. The same prompts for pasting into the Gemini app are in `assets-src/faces/PROMPTS.md`.
+2. Read 33 points in the front picture and 22 in the side picture (pixels, in the picture scaled to 864 x 1152) into `tools/cast/faces.json`, in the same order as the tea seller's. `null` skips a point. `anchors.json` holds where the same points sit on the head mesh, which all bodies share. `mm` (size of a pixel) is worked out unless you set it. Without `side`, the ears and the back of the jaw get painted skin.
+3. In the character's script: no face or mood shapes, `bend(name)` after `make_body` moves the head to those points, `wear()` after `head` lays the pictures on the skin, and `hairline(hair)` fades ready-made hair into the picture's own. The code is `tools/cast/likeness.py`.
+
+Brows, moustache and stubble are in the picture, so add none. The rider's script already uses the shared kit, but running it before he has pictures gives him a plain face: his present one is only in `assets-src/cast/cast.blend`.
+
+## Still to do
+
+1. From about 2027-01-01: photo-real faces for the rider, guard, Ammu and news reader, and the helper's side picture. Then pack them again.
+2. Ability names and props are still the first cast's (Talon Fan, Forge Wall). The rules do not depend on them.
+3. Small flaws: pointed cloth at the shoulders (vest, blazer collar), the tea seller's cup rope gapping at the back when he runs, the news reader's missing earpiece, the guard's thick beard strands.
+4. Try it on a real phone.
+
+The first cast (Mixamo) is not in the game: models stay in `assets-src/characters/`, the English announcer in `archive/`.

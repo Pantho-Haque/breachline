@@ -1,0 +1,30 @@
+# Decisions
+
+Newest first. Dates are the day the work was committed, or decided. Add a row for every choice someone may question later.
+
+| Date | Decision | Why | More |
+|---|---|---|---|
+| 2026-12-25 | The six Bangladeshi characters are in the game. The hero ids (`kestrel`, `ember`, …) stay | Saves, duel links and online play use the ids; only names, models, portraits and voices changed | [characters.md](characters.md) |
+| 2026-12-25 | One voice at a time: heroes and the announcer share a turn, and kill lines are at least 8 seconds apart | Six talkers at once is noise, and round calls must stay clear | `apps/web/client/audio.ts` |
+| 2026-12-25 | The round announcer speaks Bangla, in the news reader's voice. The English recordings moved to `archive/` | Old voices stay in the repository but out of the build | [characters.md](characters.md) |
+| 2026-12-25 | Four characters go in with drawn faces; their photo-real ones follow in January | The picture limit resets about 2027-01-01, and swapping a face is one command | [characters.md](characters.md) |
+| 2026-12-25 | Faces come from generated photos of people who do not exist. Real people's faces from newspapers are not used | The hand-shaped faces looked like cartoons. Being in a newspaper is not permission to be a game character | [characters.md](characters.md) |
+| 2026-12-25 | The other five characters are built from one shared kit of functions, one script each. The news reader has a bun | Same cloth, skin and skeleton rules for everyone, so a fix reaches all five. The ready-made bob covered half her face | `tools/cast/kit.py`, [characters.md](characters.md) |
+| 2026-12-25 | The game is called **টক্কর** (Tokkor in Latin letters), no longer Breachline. The web address, the GitHub repository and this folder keep the old name for now | A Bangla word for a clash, a head-to-head; "Breach" is also a Valorant character. Changing the address breaks links already shared | [design.html](design.html) |
+| 2026-12-25 | Starting a match fills the screen; Esc always opens the pause menu, where quitting is one press (online it asks first). Every other match screen has a Quit button | In full screen Chrome gave the Esc key to the game and the game ignored it, so players were stuck | `apps/web/lib/fullscreen.ts`, `apps/web/e2e/leave.mjs` |
+| 2026-12-25 | Skin, eyebrows, lashes and eyes come from the MakeHuman system assets pack | Photo-based and CC0, so free to use in a game; hand-made ones looked like plastic | [characters.md](characters.md) |
+| 2026-12-25 | Characters look realistic, not toy-like; faces get a sarcastic expression but copy no known person | The first rider looked like a cartoon. A recognisable face needs that person's permission | [characters.md](characters.md) |
+| 2026-12-25 | The six Mixamo heroes and the English announcer will be **switched off, not deleted**: kept for reference, left out of the build. **Not done yet**: it waits until all six new models are in the game | A game cannot run without heroes; the old ones are the reference for body and animation | [characters.md](characters.md) |
+| 2026-12-25 | New heroes are **original Bangladeshi characters**. No real person's face, voice or viral line | They have not agreed to it, and words they never said would be put in their mouths; it also risks takedowns. Follows the rule already in the Bangladesh plan | [bangladesh-plan.md](bangladesh-plan.md) |
+| 2026-12-25 | New heroes keep the old heroes' abilities and the Mixamo skeleton | Balance, bots and all animations keep working | [characters.md](characters.md) |
+| 2026-12-25 | Character voices come from Google Gemini TTS, one request per character | The key is on the free tier: 10 requests a day per model | [characters.md](characters.md) |
+| 2026-12-25 | Characters are built by scripts in an open Blender | You can watch and correct each part, and rebuild it any time | [characters.md](characters.md) |
+| 2026-12-25 | Logo opening, and a home screen built around one Play button | — | commit `75ed9b0` |
+| 2026-12-25 | The duel ends in a short taunt video with six voiced characters | A clip that friends send each other brings new players | [bangladesh-plan.md](bangladesh-plan.md) |
+| 2026-12-24 | The "beat me" duel link comes first in the Bangladesh plan | — | [bangladesh-plan.md](bangladesh-plan.md) |
+| 2026-12-24 | Dhaka maps rebuilt as hand-designed arenas with a generated Dhaka look; no real brands or photos | The first version had weak positions and did not look like Dhaka | [dhaka-maps.md](dhaka-maps.md) |
+| 2026-11-14 | Online play is peer to peer; Vercel only serves files | Free to run | [netcode.md](netcode.md) |
+| 2026-11-14 | Game files are kept on the player's device | No second download | commit `a3be575` |
+| Start | 3v3, first to 5 rounds, 15-minute hard cap, a draw is possible | Short matches with friends | [../PLAN.md](../PLAN.md) |
+| Start | Original names, maps, guns and abilities only | We copy kinds of mechanics, never another game's content | [requirements.md](requirements.md) |
+| Start | Next.js and Three.js, not Unity | Unity was too much setup | [../PLAN.md](../PLAN.md) |
