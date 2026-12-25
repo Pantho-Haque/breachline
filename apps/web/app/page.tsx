@@ -1,4 +1,5 @@
 "use client";
+import { pub } from "@/lib/pub";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -7,7 +8,6 @@ import { HEROES, MAPS, MODES, heroById, type Difficulty, type Mode } from "@tokk
 import { Portrait } from "@/components/Portrait";
 import { SettingsPanel } from "@/components/SettingsPanel";
 import { MapTiles, mapLabel } from "@/components/MapTiles";
-import { Intro } from "@/components/Intro";
 import { Logo } from "@/components/Logo";
 import { DEFAULTS, load, pickMap, save, type MatchRecord, type Profile, type Settings, type Stats } from "@/lib/storage";
 import { music, uiHandlers, uiSound } from "@/client/music";
@@ -26,7 +26,7 @@ const TABS: [Tab, string][] = [["play", "Play"], ["career", "Career"], ["setting
 const mapName = (id: string) => (MAPS as Record<string, { name: string }>)[id]?.name ?? id;
 
 /** The heroes standing at the edge of a card. */
-const Art = ({ heroes }: { heroes: string[] }) => <span className="home-art" aria-hidden="true">{heroes.map((h) => <img key={h} src={`/portraits/${h}-card.webp`} alt="" />)}</span>;
+const Art = ({ heroes }: { heroes: string[] }) => <span className="home-art" aria-hidden="true">{heroes.map((h) => <img key={h} src={pub(`/portraits/${h}-card.webp`)} alt="" />)}</span>;
 
 export default function Menu() {
   const router = useRouter();
@@ -75,7 +75,7 @@ export default function Menu() {
 
   return (
     <main className="home" data-tab={tab} style={{ ["--hero" as string]: hero.color }} {...uiHandlers}>
-      <div className="home-scene" key={scene} style={{ backgroundImage: `url(/ui/scenes/${scene}.webp)` }} aria-hidden="true" />
+      <div className="home-scene" key={scene} style={{ backgroundImage: `url(${pub(`/ui/scenes/${scene}.webp`)})` }} aria-hidden="true" />
       <HeroStage hero={hero.id} className="home-hero" />
       <div className="home-tag" key={hero.id} aria-hidden="true"><b>{hero.name}</b><span>{hero.role}</span></div>
 
@@ -188,7 +188,7 @@ export default function Menu() {
             <div className="eyebrow" style={{ margin: "18px 0 6px" }}>Hero mastery</div>
             <MasteryList mastery={mastery} />
             <div className="eyebrow" style={{ margin: "18px 0 4px" }}>Recent matches</div>
-            {history.length === 0 ? <p className="muted">None yet. They are saved in this browser.</p> : (
+            {history.length === 0 ? <p className="muted">None yet. 3v3 matches show here, saved in this browser; duels are not counted.</p> : (
               <table className="list">
                 <thead><tr><th>Result</th><th>Score</th><th>Map</th><th>Hero</th><th>K/D/A</th></tr></thead>
                 <tbody>
@@ -208,7 +208,6 @@ export default function Menu() {
           </div>
         )}
       </section>
-      <Intro />
     </main>
   );
 }

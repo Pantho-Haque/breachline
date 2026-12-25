@@ -1,6 +1,7 @@
 // The duel's posters: 1080 × 1350, drawn in the browser from the match. Five looks people here already share: a match
 // result, breaking news, a lost-person notice, an exam marksheet and a player card. Everything is drawn or rendered from
 // the game (no photos, no real channel, board or brand); jokes are on how you played, never on who you are.
+import { pub } from "../lib/pub";
 import { DUEL_SECONDS, PLACE, type Duel, type DuelStats } from "../lib/duel";
 
 export const POSTER = { w: 1080, h: 1350 };
@@ -207,7 +208,7 @@ const DRAW: Record<PosterId, (s: Scene) => void> = {
 
 export async function drawPoster(canvas: HTMLCanvasElement, id: PosterId, d: PosterData): Promise<void> {
   const rival = d.duel.rival, pts = d.stats.score, theirs = rival?.score ?? 0;
-  const [me, foe, place] = await Promise.all([picture(`/portraits/${d.hero}-card.webp`), picture(`/portraits/${rival?.hero ?? (d.hero === "lumen" ? "anvil" : "lumen")}-card.webp`), picture(`/ui/scenes/${d.duel.map}-day.webp`), posterFont()]);
+  const [me, foe, place] = await Promise.all([picture(pub(`/portraits/${d.hero}-card.webp`)), picture(pub(`/portraits/${rival?.hero ?? (d.hero === "lumen" ? "anvil" : "lumen")}-card.webp`)), picture(pub(`/ui/scenes/${d.duel.map}-day.webp`)), posterFont()]);
   canvas.width = POSTER.w; canvas.height = POSTER.h;
   DRAW[id]({ ...d, g: canvas.getContext("2d")!, me, foe, place, ...POSTER, pts, theirs, tie: !!rival && pts === theirs, won: !rival || pts >= theirs });
 }

@@ -18,7 +18,10 @@ const browser = await chromium.launch({
 
 /** Headless Chrome refuses pointer lock with GPU graphics on: a stand-in with the same events. `share`: what the share sheet does. */
 const INIT = ({ share, profile, intro }) => {
-  if (!intro) try { sessionStorage.blIntro = 1; } catch { /* a blank page */ } // straight to the menu
+  if (!intro) { // straight to the page: past the logo, and a phone's "Tap to start"
+    try { sessionStorage.blIntro = 1; } catch { /* a blank page */ }
+    addEventListener("DOMContentLoaded", () => { document.documentElement.dataset.intro = "off"; });
+  }
   let locked = null;
   const change = () => queueMicrotask(() => document.dispatchEvent(new Event("pointerlockchange")));
   Object.defineProperty(Document.prototype, "pointerLockElement", { configurable: true, get: () => locked });
@@ -351,6 +354,8 @@ const scenarios = {
     await text(p, ".duel-card", /Rafi scored 875/);
     await fits("the invite");
     await p.getByLabel("Your name").fill("Nadia");
+    await p.getByRole("radio", { name: "Cha-er Mama" }).tap();
+    assert.equal(await p.getByRole("radio", { name: "Cha-er Mama" }).getAttribute("aria-checked"), "true", "you choose who you play as");
     await p.getByRole("button", { name: "Beat Rafi" }).tap();
     await text(p, ".tc-turn", /Turn your phone sideways/);
     await p.setViewportSize(sideways);
@@ -478,6 +483,25 @@ const scenarios = {
     const r = await person("opening, less motion", { intro: true }, { viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
     await r.goto(BASE);
     assert.equal(await r.locator(".intro").evaluate((e) => getComputedStyle(e).display), "none", "never for people who asked for less motion");
+    // a phone: every page waits for one tap, which fills the screen and turns it; the pages after it don't ask again
+    const t = await person("opening, phone", { intro: true }, { ...devices["Pixel 7"], viewport: { width: 839, height: 380 } });
+    await t.addInitScript(() => {
+      let on = null;
+      Object.defineProperty(Document.prototype, "fullscreenElement", { configurable: true, get: () => on });
+      Element.prototype.requestFullscreen = async function () { on = this; };
+      ScreenOrientation.prototype.lock = async (o) => { window.__turned = o; };
+    });
+    for (const path of ["/", "/duel", "/how-to-play"]) {
+      await t.goto(BASE + path);
+      await t.waitForTimeout(1500);
+      await t.getByRole("button", { name: /Tap to start/ }).tap();
+      await t.waitForFunction(() => document.documentElement.dataset.intro === "off", null, { timeout: 6000 });
+      assert.equal(await t.locator(".intro").evaluate((e) => getComputedStyle(e).display), "none", `${path}: the opening is gone`);
+      assert.deepEqual(await t.evaluate(() => [!!document.fullscreenElement, window.__turned]), [true, "landscape"], `${path}: full and sideways`);
+    }
+    await t.goto(`${BASE}/select`);
+    await t.getByRole("button", { name: /Tap to start/ }).tap();
+    await t.getByText(/needs a computer/).waitFor();
   },
 
   async "home: the duel and the party both fit without scrolling"() {

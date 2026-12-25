@@ -1,5 +1,6 @@
 // Small synthesized sounds (no audio files): shots, hits, the Charge, abilities. Panned and faded by distance.
 // Also the menu UI blips and the round announcer (tones + optional browser speech, in our own words).
+import { pub } from "../lib/pub";
 import { MODES, TIMINGS, freeMode, sideOf, type AbilityKind, type GameEvent, type Match, type Team, type Vec } from "@tokkor/game";
 import { load } from "../lib/storage";
 
@@ -410,7 +411,7 @@ export class Sound {
   private heroLines = new Map<string, Promise<AudioBuffer | undefined>>();
   private loadLines(ctx: AudioContext) {
     for (const c of Object.keys(CUES) as Cue[]) {
-      fetch(`/voice/${ANNOUNCER}/${c}.mp3`)
+      fetch(pub(`/voice/${ANNOUNCER}/${c}.mp3`))
         .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
         .then((b) => ctx.decodeAudioData(b))
         .then((buf) => { this.lines.set(c, buf); }, () => { /* missing file: browser speech below */ });
@@ -421,7 +422,7 @@ export class Sound {
     const key = `${HERO_VOICE[hero]}/${line}`;
     let got = this.heroLines.get(key);
     if (!got) {
-      got = fetch(`/voice/heroes/${key}.mp3`)
+      got = fetch(pub(`/voice/heroes/${key}.mp3`))
         .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
         .then((b) => ctx.decodeAudioData(b)).catch(() => undefined); // missing file: the hero stays quiet
       this.heroLines.set(key, got);

@@ -1,0 +1,45 @@
+/* The টক্কর wordmark and the opening (components/Intro.tsx), on whichever page you land on. */
+@font-face { font-family: "Baloo Bangla"; src: url(/fonts/baloo-da-2-bengali.woff2) format("woff2"); font-weight: 400 900; font-display: swap; unicode-range: U+0951-0952, U+0964-0965, U+0980-09FE, U+200C-200D, U+25CC; }
+.logo { display: block; overflow: visible; height: 100%; }
+.logo path { fill: #f3f6fa; }
+.logo .hit { fill: var(--accent); }
+
+/* ---------- the opening ---------- */
+:root:not([data-intro]) { --wait: 1.75s; } /* the menu comes in as the dark breaks open */
+:root[data-intro="off"] .intro { display: none; }
+.intro { position: fixed; inset: 0; z-index: 50; cursor: pointer; animation: intro-over 0s 2.5s both; }
+@keyframes intro-over { to { visibility: hidden; } }
+.intro > div { position: absolute; inset: 0; display: grid; place-items: center; background: radial-gradient(ellipse 60% 50% at 50% 50%, #14202c, #070a10 75%); }
+.intro > div:nth-child(1) { clip-path: polygon(0 0, 100% 0, 100% 43%, 0 57%); animation: break-up 0.75s cubic-bezier(0.7, 0, 0.2, 1) 1.65s both; }
+.intro > div:nth-child(2) { clip-path: polygon(0 57%, 100% 43%, 100% 100%, 0 100%); animation: break-down 0.75s cubic-bezier(0.7, 0, 0.2, 1) 1.65s both; }
+@keyframes break-up { to { transform: translate(-6%, -62%); } }
+@keyframes break-down { to { transform: translate(6%, 62%); } }
+.intro .logo { width: min(66vw, 640px, 120vh); height: auto; animation: slam 0.35s cubic-bezier(0.2, 0.9, 0.3, 1) 1.05s backwards; }
+@keyframes slam { from { transform: scale(1.14); } }
+/* a টক্কর is a clash: ট and র run in from the sides and hit ক্ক */
+.intro .logo path { animation: run-in 0.5s cubic-bezier(0.7, 0, 0.9, 0.6) 0.55s both; }
+.intro .logo .from-l { --from: -2600px; }
+.intro .logo .from-r { --from: 2600px; }
+.intro .logo .hit { transform-box: fill-box; transform-origin: center; animation: burst 0.3s cubic-bezier(0.2, 1.4, 0.4, 1) 1s both; }
+@keyframes run-in { from { transform: translateX(var(--from)); } }
+@keyframes burst { from { transform: scale(0.2); opacity: 0; } }
+.intro > svg { position: absolute; inset: 0; width: 100%; height: 100%; animation: draw 0.45s cubic-bezier(0.6, 0, 0.2, 1) both, flash 0.5s 1.6s forwards; }
+.intro > svg path { fill: none; stroke: var(--accent); stroke-width: 3; vector-effect: non-scaling-stroke; animation: thin 0.2s 0.55s both; }
+@keyframes draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes thin { to { opacity: 0.35; } }
+@keyframes flash { 25% { opacity: 1; filter: brightness(3); } to { opacity: 0; } }
+
+/* A phone: the letters crash together and wait. The tap turns the phone and fills the screen ("tap-ok"), then the dark breaks open ("go"). */
+.intro-tap { all: unset; position: absolute; inset: 0; display: grid; place-items: end center; box-sizing: border-box; padding-bottom: calc(11vh + env(safe-area-inset-bottom)); text-align: center; visibility: hidden; -webkit-tap-highlight-color: transparent; }
+.intro-tap span { display: grid; gap: 2px; font: 800 1.35rem/1.3 "Baloo Bangla", var(--display); color: #fff; animation: fade 0.4s 1.35s backwards, tap-me 1.6s ease-in-out 1.8s infinite; }
+.intro-tap small { font: 700 0.85rem var(--display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
+@keyframes tap-me { 50% { opacity: 0.45; } }
+:root[data-intro="tap"] .intro-tap { visibility: visible; }
+:root:is([data-intro^="tap"], [data-intro="go"]) .intro { animation: none; }
+:root[data-intro^="tap"] .intro > div { animation: none; }
+:root[data-intro^="tap"] .intro > svg { animation: draw 0.45s cubic-bezier(0.6, 0, 0.2, 1) both; }
+:root[data-intro="go"] .intro > div:nth-child(1) { animation: break-up 0.75s cubic-bezier(0.7, 0, 0.2, 1) 0.12s both; }
+:root[data-intro="go"] .intro > div:nth-child(2) { animation: break-down 0.75s cubic-bezier(0.7, 0, 0.2, 1) 0.12s both; }
+:root[data-intro="go"] .intro > svg { animation: draw 0.45s cubic-bezier(0.6, 0, 0.2, 1) both, flash 0.4s forwards; }
+:root[data-intro="go"] { --wait: 0.35s; }
+:root[data-intro^="tap"] .home-in { animation: none; opacity: 0; } /* the menu comes in after the tap */

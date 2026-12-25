@@ -21,10 +21,16 @@ for (const dir of [assetsUrl, "/textures", "/maps"]) {
   }
 }
 
+// The same for the pictures and voices that load by name: one hash of them all (lib/pub.ts).
+const art = createHash("sha1");
+for (const dir of ["portraits", "voice", "taunts", "ui"]) for (const rel of readdirSync(`public/${dir}`, { recursive: true, encoding: "utf8" }).sort()) {
+  if (statSync(`public/${dir}/${rel}`).isFile()) art.update(rel).update(readFileSync(`public/${dir}/${rel}`));
+}
+
 const config: NextConfig = {
   transpilePackages: ["@tokkor/game"],
   devIndicators: false,
-  env: { ...(glb ? { NEXT_PUBLIC_ASSET_FORMAT: "glb", NEXT_PUBLIC_ASSETS_URL: "/assets-glb" } : {}), NEXT_PUBLIC_ASSET_MANIFEST: JSON.stringify(manifest) },
+  env: { ...(glb ? { NEXT_PUBLIC_ASSET_FORMAT: "glb", NEXT_PUBLIC_ASSETS_URL: "/assets-glb" } : {}), NEXT_PUBLIC_ASSET_MANIFEST: JSON.stringify(manifest), NEXT_PUBLIC_ART: art.digest("hex").slice(0, 8) },
   // Files in public/ keep their names, so they can't be immutable: a week fresh, then served from cache while the CDN
   // checks for a new copy (a month). Without this they were revalidated on every visit. (/_next/static is hashed and
   // immutable already.)

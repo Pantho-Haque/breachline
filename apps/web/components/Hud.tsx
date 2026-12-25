@@ -110,12 +110,13 @@ export function Hud({ s }: { s: HudState }) {
           : `If you lose next round: +${s.roundEnd.nextLoss.toLocaleString("en-US")}`} />}
       <div className="feed">
         {s.feed.map((k) => {
-          const kt = k.killerTeam === myTeam ? "ally" : "enemy";
+          const ffa = s.mode === "deathmatch"; // everyone but you is an enemy
+          const kt = (ffa ? k.mine : k.killerTeam === myTeam) ? "ally" : "enemy", vt = (ffa ? k.died : k.victimTeam === myTeam) ? "ally" : "enemy";
           return (
             <div key={k.id} className={`kf panel ${kt} ${k.mine ? "mine" : ""} ${k.died ? "died" : ""}`} style={{ animationDelay: `${k.fade ?? 5.6}s` }}>
               {k.killerHero && <Portrait hero={k.killerHero} size={22} team={kt} />}<b className={kt}>{k.killer}</b>
               <span className="w">{k.weapon}{k.head && <HeadshotGlyph size={14} />}</span>
-              <b className={k.victimTeam === myTeam ? "ally" : "enemy"}>{k.victim}</b><Portrait hero={k.victimHero} size={22} team={k.victimTeam === myTeam ? "ally" : "enemy"} dead />
+              <b className={vt}>{k.victim}</b><Portrait hero={k.victimHero} size={22} team={vt} dead />
             </div>
           );
         })}

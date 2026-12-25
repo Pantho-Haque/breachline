@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ECONOMY, MAPS, MODES, ORB_TIME, TIMINGS, WEAPONS, type Mode } from "@tokkor/game";
 import { keyLabel } from "@/client/objective";
+import { isTouch } from "@/lib/touch";
 import { DEFAULT_KEYS, DEFAULTS, load, type Action } from "@/lib/storage";
 import { SideGlyph } from "./AbilityIcon";
 import { MapPreview } from "./MapPreview";
@@ -18,11 +19,49 @@ const ACTIONS: [Action, string][] = [
   ["comms", "Comm wheel (hold)"], ["tacmap", "Tactical map"], ["reset", "Reset targets (practice)"],
 ];
 
+/** A phone plays the duel with its thumbs: no keys, no rounds. */
+function Thumbs() {
+  return (
+    <div className="thumbs">
+      <section>
+        <h2>Your thumbs</h2>
+        <dl>
+          <dt>Left side</dt><dd>Walk: put your thumb down and slide</dd>
+          <dt>Right side</dt><dd>Look around</dd>
+          <dt>Red button</dt><dd>Hold to shoot, slide to aim</dd>
+        </dl>
+      </section>
+      <section>
+        <h2>The small buttons</h2>
+        <dl>
+          <dt>Circle and plus</dt><dd>Zoom in, tap again to zoom out</dd>
+          <dt>Arrows up, down</dt><dd>Jump, crouch</dd>
+          <dt>Round arrow</dt><dd>Reload</dd>
+          <dt>Gun</dt><dd>Change weapon</dd>
+        </dl>
+      </section>
+      <section>
+        <h2>The duel</h2>
+        <p>75 seconds, everyone against everyone. Everyone who glows is an enemy.</p>
+        <p><b>+100</b> a kill · <b>+25</b> a headshot · <b>−25</b> when you die</p>
+        <p>You can&apos;t be hurt for 3 seconds after you come back, until you shoot.</p>
+      </section>
+      <section>
+        <h2>Dare a friend</h2>
+        <p>Your best kill becomes a funny video. Send it with your link: your friend gets the same map and the same enemies, and tries to beat your score.</p>
+      </section>
+    </div>
+  );
+}
+
 export function HowToPlay() {
+  const [touch, setTouch] = useState(false);
+  useEffect(() => setTouch(isTouch()), []);
   const [keys, setKeys] = useState(DEFAULTS.settings.keys);
   useEffect(() => setKeys(load("settings").keys), []);
   const k = (a: Action) => keyLabel(keys[a]);
   const std = MODES.standard, ranger = WEAPONS.ranger;
+  if (touch) return <Thumbs />;
   return (
     <div className="htp-grid">
       <section className="htp-card htp-wide htp-first">

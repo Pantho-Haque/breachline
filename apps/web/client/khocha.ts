@@ -1,5 +1,6 @@
 // Who does the talking in the taunt video (clip.ts): six characters, each with a voice of their own (public/taunts, made
 // by tools/taunts.py), a look, and sounds. The voice sets the pace: the kill lands as the opening line ends.
+import { pub } from "../lib/pub";
 import { FONT } from "./poster";
 
 export interface Speaker {
@@ -67,7 +68,7 @@ const voices = new Map<string, Promise<AudioBuffer>>();
 export function voiceOf(id: string, ctx: AudioContext) {
   let v = voices.get(id);
   if (!v) {
-    v = fetch(`/taunts/${id}.mp3`).then((r) => { if (!r.ok) throw new Error(`voice ${r.status}`); return r.arrayBuffer(); }).then((b) => ctx.decodeAudioData(b));
+    v = fetch(pub(`/taunts/${id}.mp3`)).then((r) => { if (!r.ok) throw new Error(`voice ${r.status}`); return r.arrayBuffer(); }).then((b) => ctx.decodeAudioData(b));
     voices.set(id, v);
     v.catch(() => voices.delete(id)); // the next video tries again
   }

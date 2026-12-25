@@ -13,6 +13,7 @@ const browser = await chromium.launch({ ...(process.env.E2E_CHROME ? { executabl
  *  `full`: "real", "fake" (a phone's, noting how it is turned), "none" (an iPhone), "refused". */
 const INIT = ({ full, mode }) => {
   try { sessionStorage.blIntro = 1; if (mode) localStorage.setItem("tokkor:v1:profile", JSON.stringify({ name: "Rafi", hero: "ember", difficulty: "easy", mode, map: "mirpur", trained: false })); } catch { /* a blank page */ }
+  addEventListener("DOMContentLoaded", () => { document.documentElement.dataset.intro = "off"; }); // past a phone's "Tap to start"
   let locked = null;
   const change = () => queueMicrotask(() => document.dispatchEvent(new Event("pointerlockchange")));
   Object.defineProperty(Document.prototype, "pointerLockElement", { configurable: true, get: () => locked });
@@ -39,7 +40,7 @@ async function person(who, opts = {}, view = { viewport: { width: 1280, height: 
 const full = (p, want, why) => p.waitForFunction((w) => !!document.fullscreenElement === w, want, { timeout: 8000 }).catch(() => assert.fail(`${why}: full screen should be ${want}`));
 const locked = (p, want, why) => p.waitForFunction((w) => window.__bl?.controls.locked === w, want, { timeout: 10_000 }).catch(() => assert.fail(`${why}: playing should be ${want}`));
 const at = async (p, path) => { await p.waitForURL((u) => u.pathname === path, { timeout: 20_000 }); };
-const home = async (p, why) => { await at(p, "/"); await full(p, false, why); assert.equal(await p.locator(".stage").count(), 0, why); };
+const home = async (p, why, big = false) => { await at(p, "/"); await full(p, big, why); assert.equal(await p.locator(".stage").count(), 0, why); };
 const ready = (p) => p.getByText(/(Click|Tap) to play/).waitFor({ timeout: LOAD });
 const begin = async (p) => { await ready(p); await p.mouse.click(640, 560); await locked(p, true, "the first click"); };
 const paused = (p) => p.locator(".pn-pause .pn-title", { hasText: "Paused" }).waitFor({ timeout: 10_000 });
@@ -131,6 +132,7 @@ const scenarios = {
 
   async "phone: Android fills the screen and turns; out by thumb from everywhere"() {
     const view = { ...devices["Pixel 7"], viewport: { width: 412, height: 839 } };
+    // on Android the menus stay full screen, like an app
     for (const kind of ["fake", "none"]) {
       const p = await person(kind === "fake" ? "Android" : "iPhone", { full: kind }, view);
       const up = () => p.setViewportSize({ width: 412, height: 839 }), side = () => p.setViewportSize({ width: 839, height: 380 });
@@ -138,8 +140,8 @@ const scenarios = {
       const big = async (l) => { const b = await l.boundingBox(); assert.ok(b.width >= 44 && b.height >= 44, `${kind}: big enough for a thumb (${Math.round(b.width)}×${Math.round(b.height)})`); };
       await start();
       if (kind === "fake") { await full(p, true, "Start"); assert.equal(await p.evaluate(() => window.__turned), "landscape"); }
-      await p.locator(".tc-turn").waitFor(); await big(quit(p)); await quit(p).tap(); await home(p, "quit from the turn-your-phone card");
-      await start(); await side(); await big(quit(p)); await quit(p).tap(); await home(p, "quit while loading");
+      await p.locator(".tc-turn").waitFor(); await big(quit(p)); await quit(p).tap(); await home(p, "quit from the turn-your-phone card", kind === "fake");
+      await start(); await side(); await big(quit(p)); await quit(p).tap(); await home(p, "quit while loading", kind === "fake");
       await start(); await side(); await ready(p); await p.touchscreen.tap(400, 330); await locked(p, true, "a tap");
       const pause = p.getByRole("button", { name: "Pause" }); await big(pause); await pause.tap(); await paused(p);
       const q = quit(p).filter({ visible: true }); assert.equal(await q.count(), 1, "one Quit on the pause menu"); await big(q);
@@ -148,7 +150,7 @@ const scenarios = {
       await up(); await locked(p, false, "turned upright"); await big(quit(p).filter({ visible: true }).first()); await side();
       await p.goBack(); await at(p, "/duel"); // paused already: Back leaves
       await start(); await side(); await ready(p); await p.touchscreen.tap(400, 330); await locked(p, true, "a tap");
-      await pause.tap(); await q.tap(); await home(p, "Quit match");
+      await pause.tap(); await q.tap(); await home(p, "Quit match", kind === "fake");
       await p.context().close();
     }
   },

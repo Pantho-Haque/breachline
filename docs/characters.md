@@ -177,6 +177,7 @@ tools/cast/pack.sh rider guard
 pnpm assets
 pnpm assets:glb heroes
 node tools/portraits.mjs http://localhost:3200
+E2E_CHROME=<path to Chrome> node tools/duel-card.mjs   # the picture on shared duel links
 ```
 
 `pack.sh` takes about a minute per character and works on a copy, so an open Blender is not touched. It removes what cannot be seen,

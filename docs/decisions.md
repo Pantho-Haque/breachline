@@ -4,6 +4,11 @@ Newest first. Dates are the day the work was committed, or decided. Add a row fo
 
 | Date | Decision | Why | More |
 |---|---|---|---|
+| 2026-12-25 | On a phone, every page starts with "Tap to start", then stays full screen and sideways | Only a tap may fill the screen; it should feel like an installed game | [phone-test.md](phone-test.md) |
+| 2026-12-25 | Enemies glow on phones and in duels | They could not be seen past about 15 m on a small screen | [phone-test.md](phone-test.md) |
+| 2026-12-25 | No blur behind the boxes in a match on phones | It cost a third of the speed | [phone-test.md](phone-test.md) |
+| 2026-12-25 | Pictures and voices carry a version in their address | Returning players kept seeing the old heroes | [phone-test.md](phone-test.md) |
+| 2026-12-25 | You choose your hero on the duel page; 3v3 pages on a phone say they need a computer | A phone could not choose, and those pages did not fit | [phone-test.md](phone-test.md) |
 | 2026-12-25 | The six Bangladeshi characters are in the game. The hero ids (`kestrel`, `ember`, …) stay | Saves, duel links and online play use the ids; only names, models, portraits and voices changed | [characters.md](characters.md) |
 | 2026-12-25 | One voice at a time: heroes and the announcer share a turn, and kill lines are at least 8 seconds apart | Six talkers at once is noise, and round calls must stay clear | `apps/web/client/audio.ts` |
 | 2026-12-25 | The round announcer speaks Bangla, in the news reader's voice. The English recordings moved to `archive/` | Old voices stay in the repository but out of the build | [characters.md](characters.md) |

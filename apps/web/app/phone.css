@@ -1,0 +1,48 @@
+/* Fingers: one look for every button, targets of at least 44 px, no text under 12 px. (`:root` in front beats the
+   components' own rules, which load later.) The match's own controls are in components/touch.css. */
+@media (pointer: coarse) {
+  :root { --fs-xs: 0.8rem; --fs-sm: 0.88rem; }
+  * { -webkit-tap-highlight-color: transparent; }
+  :root ::-webkit-scrollbar { width: 4px; }
+
+  /* buttons: lit from above, a solid lower edge, and they go down when pressed */
+  :root :is(.btn, .pn-btn, .home-btn) { display: inline-flex; align-items: center; min-height: 46px; padding: 0 16px; border: 0; border-radius: 9px; color: #fff; background: linear-gradient(#2b3648, #1c2534); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 3px 0 #0b1019; font: 800 0.98rem/1.1 var(--display); letter-spacing: 0.05em; text-transform: uppercase; text-decoration: none; transition: transform 0.06s, box-shadow 0.06s; }
+  :root .pn-btn { display: flex; } :root .pn-btn small { font: 600 0.8rem/1.2 var(--display); color: #b4bfcc; }
+  :root :is(.btn, .pn-btn, .home-btn):active { transform: translateY(3px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 0 #0b1019; }
+  :root :is(.btn.primary, .pn-btn.primary, .home-play) { color: #04231a; background: linear-gradient(#74f5cb, #3be0aa 48%, #22bd8a); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 4px 0 #0d6b4d; }
+  :root :is(.btn.primary, .pn-btn.primary) { min-height: 50px; font-size: 1.12rem; }
+  :root .home-play { clip-path: none; border-radius: 11px; transition: transform 0.06s, box-shadow 0.06s; }
+  :root :is(.btn.primary, .pn-btn.primary, .home-play):active { transform: translateY(4px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 0 0 #0d6b4d; }
+  :root .pn-btn.danger { color: #ffb3ad; }
+  :root .pn-btn.danger.solid { color: #fff; background: linear-gradient(#ff7a70, #e23d32); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 3px 0 #7c1811; }
+
+  /* settings: tabs, sliders and choices a thumb can hit */
+  :root .pn-tabs button, :root .pn-seg button { min-height: 40px; box-sizing: border-box; display: grid; place-items: center; padding: 0 8px; font: 800 0.92rem/1 var(--display); letter-spacing: 0.06em; }
+  :root .pn-seg button { display: inline-flex; }
+  :root .duel-card a.pn-sub { min-height: 44px; font-size: 0.95rem; }
+  :root .pn-slider input { height: 44px; }
+  :root .pn-back { min-height: 44px; padding-right: 20px; font-size: 1rem; }
+  :root .pn-tag, :root .mastery { font-size: 0.8rem; letter-spacing: 0.06em; }
+  :root .mastery-list span b { white-space: nowrap; }
+  :root .eyebrow, :root .pn-eyebrow { font-size: 0.84rem; letter-spacing: 0.12em; }
+  :root .mastery-list span small, :root .pn-srow small { font-size: 0.82rem; }
+  :root :is(.pn-pause, .pn-wide) { max-height: calc(100dvh - 16px); overflow: auto; }
+
+  /* pages keep clear of the camera hole */
+  :root .htp { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+}
+@media (pointer: coarse) and (max-width: 760px) { :root .mastery-list li { grid-template-columns: 30px minmax(0, 1fr) auto; } :root .mastery-list li > i { display: none; } }
+@media (pointer: coarse) and (max-height: 500px) { /* the paused menu on one screen */
+  :root .pn-pause { padding: 12px 16px; } :root .pn-pause .pn-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } :root .pn-pause .pn-head { margin-bottom: 10px; } :root .pn-pause { width: min(560px, calc(100vw - 32px)); }
+  :root .duel-side .pn-btn { min-height: 42px; padding: 0 10px; } :root .duel-side .pn-btn.primary { min-height: 48px; }
+}
+
+/* How to Play on a phone (components/HowToPlay.tsx) and the pages that need a keyboard (components/NeedsComputer.tsx) */
+.thumbs { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 12px; }
+.thumbs section { padding: 14px 16px; border-radius: 10px; background: var(--surface-2); border-top: 3px solid var(--accent); }
+.thumbs h2 { margin: 0 0 8px; font: 800 1.2rem/1.2 var(--display); }
+.thumbs dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; } .thumbs dt { font-weight: 800; } .thumbs dd { margin: 0; color: #c6cfdb; }
+.thumbs p { margin: 6px 0 0; color: #c6cfdb; }
+.needs-pc { min-height: 100dvh; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 20px; text-align: center; }
+.needs-pc h1 { margin: 0; font: 900 2rem/1.1 var(--display); } .needs-pc p { margin: 0; max-width: 44ch; color: #c6cfdb; } .needs-pc div { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+@media (pointer: coarse) { .htp-train { display: none !important; } }

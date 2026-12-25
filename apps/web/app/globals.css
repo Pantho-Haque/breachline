@@ -201,7 +201,7 @@ table.list th { color: var(--muted); font-weight: 600; font-size: 0.72rem; lette
 
 /* ---------- pre-match flow: menu, agent select, versus ---------- */
 /* Animations stay on transform/opacity, and no backdrop-filter over large areas: the old menu lagged. */
-:root { --display: "Avenir Next Condensed", "DIN Condensed", Bahnschrift, "Arial Narrow", ui-sans-serif, system-ui, sans-serif; }
+:root { --display: "Avenir Next Condensed", "DIN Condensed", Bahnschrift, "Roboto Condensed", sans-serif-condensed, "Arial Narrow", ui-sans-serif, system-ui, sans-serif; }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
 @keyframes slide-l { from { opacity: 0; transform: translateX(-40px); } }
 @keyframes slide-r { from { opacity: 0; transform: translateX(40px); } }

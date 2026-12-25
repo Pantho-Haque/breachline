@@ -26,6 +26,7 @@ interface Avatar {
   over: Pose | null; // upper-body clip layered over `current` (reload, fire on the move, the knife held ready)
   gun: THREE.Group;
   marker: THREE.Sprite;
+  glow: THREE.Sprite | null;
   /** Allies only: name + chevron over the head, [in sight, through walls (faint)]. */
   tags: [THREE.Sprite, THREE.Sprite] | null;
   /** The tag's two looks: plain, and with the gold ◆ while this ally carries the Charge. */
@@ -191,7 +192,7 @@ export class Renderer {
 
   constructor(canvas: HTMLCanvasElement, map: GameMap, private assets: Assets, private localId: string, private settings: Settings) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: settings.preset !== "low" || isTouch(), powerPreference: "high-performance" });
-    this.baseRatio = Math.min(settings.preset === "high" || isTouch() ? 2 : settings.preset === "medium" ? 1.5 : 1, devicePixelRatio); // 1 looks blurred on a phone or a sharp laptop screen; adaptResolution lowers it if it's slow
+    this.baseRatio = Math.min(settings.preset === "high" ? 2 : settings.preset === "medium" || isTouch() ? 1.5 : 1, devicePixelRatio); // 1 looks blurred on a phone or a sharp laptop screen; adaptResolution lowers it if it's slow
     if (isTouch()) { this.minRatio = Math.min(1.25, devicePixelRatio); this.fastest = 1000 / 60; }
     this.renderer.setPixelRatio(this.baseRatio);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -272,7 +273,7 @@ export class Renderer {
     const pr = this.renderer.getPixelRatio();
     if (this.before && this.adaptT > 1.5) {
       if (this.frameMs < this.vsyncMs * 1.2) this.before = 0; // a lower step did it
-      else if (pr <= this.minRatio && this.frameMs > this.before * 0.9) { // as low as it goes and no faster: the processor is the slow part, so take the sharpness back
+      else if (pr <= this.minRatio && this.frameMs > this.before * 0.9 && !isTouch()) { // as low as it goes and no faster: the processor is the slow part, so take the sharpness back
         this.before = 0; this.renderer.setPixelRatio(this.baseRatio); this.adaptT = -60;
         return;
       }
@@ -328,7 +329,7 @@ export class Renderer {
 
   resize(w: number, h: number) {
     this.renderer.setSize(w, h, false);
-    this.outlinePx.value.set(1 / w, 1 / h).multiplyScalar(outlineWidth(h));
+    this.outlinePx.value.set(1 / w, 1 / h).multiplyScalar(outlineWidth(h, isTouch()));
     this.camera.aspect = this.vmCamera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.vmCamera.updateProjectionMatrix();
@@ -374,6 +375,8 @@ export class Renderer {
     marker.position.y = 2.25;
     marker.renderOrder = 10;
     root.add(marker, blobShadow());
+    const glow = enemy && (isTouch() || this.ffa) ? halo(team.enemy) : null; // not in 3v3 on a computer: it would show round a corner
+    if (glow) root.add(glow);
     let tags: Avatar["tags"] = null, tagMaps: Avatar["tagMaps"] = null;
     if (!enemy && p.id !== this.localId) {
       tagMaps = [tagTexture(p.name, team.ally, false), tagTexture(p.name, team.ally, true)];
@@ -392,7 +395,7 @@ export class Renderer {
     this.scene.add(root);
     let hash = 0;
     for (const ch of p.id) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-    a = { root, clips: this.assets.clipsFor(p.hero), mixer: new THREE.AnimationMixer(model), actions: new Map(), current: null, over: null, gun, marker, tags, tagMaps, lastFire: -9, knifeAt: -9, hitAt: -9, death: DEATHS[hash % DEATHS.length]!, cloak: cloakChain(model),
+    a = { root, clips: this.assets.clipsFor(p.hero), mixer: new THREE.AnimationMixer(model), actions: new Map(), current: null, over: null, gun, marker, glow, tags, tagMaps, lastFire: -9, knifeAt: -9, hitAt: -9, death: DEATHS[hash % DEATHS.length]!, cloak: cloakChain(model),
       work: workBones(model), workW: 0, workKind: "plant", workL: new THREE.Vector3(), workR: new THREE.Vector3(), hands, props: new Map(), castAt: -1 };
     this.avatars.set(p.id, a);
     if (hand) gun.userData.holds = measureHolds(hand, a.mixer, a.clips);
@@ -1006,6 +1009,7 @@ export class Renderer {
       if (work) a.workKind = work;
       if (a.workW > 0 && a.work && a.root.visible) this.workPose(a, a.work, work && workProgress(p, work), at, now);
       if (a.cloak && a.root.visible) hangCloak(a.cloak, at.y);
+      if (a.glow) a.glow.visible = p.alive;
       a.marker.visible = p.alive && p.team !== this.localTeam && p.buffs.revealed > now;
       if (a.tags) {
         // full in sight, faint through walls; both fade with distance
@@ -1377,8 +1381,33 @@ function tagTexture(name: string, color: string, carrier: boolean) {
  *  screen sees more at the sides, and an enemy is the same size on all of them. */
 export const verticalFov = (across: number) => THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(across / 2)) * 9 / 16));
 
+/**
+ * A soft light in the enemy colour behind an enemy, never smaller on the screen than at 18 m: on a phone the line alone
+ * was lost against Dhaka's signs beyond 15 m. Walls hide it. One quad each.
+ */
+let haloMap: THREE.Texture | undefined;
+function halo(color: string) {
+  haloMap ??= (() => {
+    const c = document.createElement("canvas"), g = (c.width = c.height = 64, c.getContext("2d")!), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    r.addColorStop(0, "#fff"); r.addColorStop(0.45, "rgba(255,255,255,0.75)"); r.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+  })();
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloMap, color, transparent: true, opacity: 0.7, depthWrite: false, fog: false, toneMapped: false }));
+  s.scale.set(1.7, 2.7, 1); s.position.y = 0.95;
+  s.onBeforeRender = (_r, _s, cam) => { // a step behind the body, so it shows round the edge and not over it
+    HALO_V.setFromMatrixPosition(s.matrixWorld);
+    const d = HALO_V.distanceTo(HALO_C.setFromMatrixPosition(cam.matrixWorld)), k = Math.max(1, d / 18), e = s.matrixWorld.elements;
+    HALO_V.addScaledVector(HALO_C.sub(HALO_V).normalize(), -0.35);
+    for (let i = 0; i < 8; i++) e[i] = e[i]! * k;
+    s.matrixWorld.setPosition(HALO_V);
+  };
+  return s;
+}
+const HALO_V = new THREE.Vector3(), HALO_C = new THREE.Vector3();
+
 /** The line's width in CSS pixels, at every distance: thinner on a small screen. */
-export const outlineWidth = (h: number) => Math.min(2.2, Math.max(1.3, h / 420));
+export const outlineWidth = (h: number, touch = false) => touch ? 2.4 : Math.min(2.2, Math.max(1.3, h / 420)); // a phone is small and held far away
 /**
  * A solid line around an enemy: the body again in one flat colour, back faces only, pushed outwards by a fixed width on
  * the screen. Dhaka's walls and signs have every colour, so a tint alone got lost in them. Walls still hide it.

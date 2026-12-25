@@ -2,6 +2,7 @@
 // Online with friends, peer to peer (client/p2p.ts): one player creates a party and hosts it in their tab; up to five
 // friends join with the 6-letter code. Pick a team and a hero, ready up; the host starts and everyone goes to the
 // match. No game server: the host's browser runs the match.
+import { NeedsComputer } from "@/components/NeedsComputer";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -154,5 +155,5 @@ function Online() {
 }
 
 export default function OnlinePage() {
-  return <Suspense><Online /></Suspense>;
+  return <NeedsComputer><Suspense><Online /></Suspense></NeedsComputer>;
 }

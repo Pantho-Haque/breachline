@@ -10,7 +10,7 @@ export default function HowToPlayPage() {
         <div className="htp-head">
           <h1>How to Play</h1>
           <span>
-            <Link className="btn" href="/play?mode=practice&tutorial=1&map=kiln">Start the training</Link>{" "}
+            <Link className="btn htp-train" href="/play?mode=practice&tutorial=1&map=kiln">Start the training</Link>{" "}
             <Link className="btn" href="/">Back to menu</Link>
           </span>
         </div>
