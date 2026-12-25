@@ -15,8 +15,8 @@
 // twist bone and the hand, and the skin blended across the wrist is shared over it, so each side bends half as far.
 import * as THREE from "three";
 
-/** Bones whose skin is the arm; WITH_SHOULDER adds the collarbone's (a pauldron hanging over the shoulder). */
-export const ARM_BONES = /(Left|Right)Arm$|ForeArm|Hand/, WITH_SHOULDER = /(Left|Right)(Arm|Shoulder)$|ForeArm|Hand/;
+/** Bones whose skin is the arm. */
+export const ARM_BONES = /(Left|Right)Arm$|ForeArm|Hand/;
 export const TWISTS = 3;
 /** A collapsed corner sits at its joint scaled to nothing (a zero scale makes a singular matrix). */
 const CAP_SCALE = 1e-5;

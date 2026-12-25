@@ -2,7 +2,7 @@
 // mouse's side buttons in a match, and the Settings rebind swap (lib/storage rebind). Same stubbed renderer as game-hud.test.ts.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
-import { createMatch, type Match, type PlayerSetup } from "@breachline/game";
+import { createMatch, type Match, type PlayerSetup } from "@tokkor/game";
 import { DEFAULTS, DEFAULT_KEYS, rebind, type Action } from "../lib/storage";
 import { Controls } from "./input";
 import type { LocalGame as LocalGameT } from "./game";

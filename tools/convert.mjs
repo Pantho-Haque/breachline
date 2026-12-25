@@ -1,13 +1,14 @@
 #!/usr/bin/env node
-// Deploy asset pipeline: Mixamo FBX → glTF (three.js FBXLoader + GLTFExporter, the same loader `pnpm dev` plays the
+// Deploy asset pipeline: the cast (tools/cast/pack.sh, already glTF) and the Mixamo animations: FBX → glTF (three.js FBXLoader + GLTFExporter, the same loader `pnpm dev` plays the
 // FBX files with) → compressed (gltf-transform: meshopt + WebP textures).
 // Output: apps/web/public/assets-glb/ (gitignored). Load it locally with
 //   NEXT_PUBLIC_ASSETS_URL=/assets-glb NEXT_PUBLIC_ASSET_FORMAT=glb pnpm dev
-// and `pnpm run deploy` ships it to Vercel with the site.
+// and `pnpm run deploy` ships it to Vercel with the site. `pnpm assets:glb heroes` redoes only the heroes.
 import { spawnSync } from "node:child_process";
 import { Buffer, resolveObjectURL } from "node:buffer";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { heroModels } from "./cast/heroes.mjs";
 
 const root = new URL("../", import.meta.url).pathname;
 const src = join(root, "assets-src"), raw = join(root, ".assets-raw"), out = join(root, "apps/web/public/assets-glb");
@@ -91,11 +92,9 @@ async function writeGlb(object, file, animations = []) {
 }
 
 rmSync(raw, { recursive: true, force: true });
-const heroes = readdirSync(join(src, "characters")).filter((h) => existsSync(join(src, "characters", h, "model.fbx"))).sort();
-for (const hero of heroes) {
-  await writeGlb(loadFbx(join(src, "characters", hero, "model.fbx")), join(raw, "heroes", `${hero}.glb`));
-  console.log(`  hero ${hero}`);
-}
+mkdirSync(join(raw, "heroes"), { recursive: true });
+for (const [hero, f] of heroModels(src)) copyFileSync(f, join(raw, "heroes", `${hero}.glb`));
+if (process.argv[2] !== "heroes") {
 // Animations: built on the animation rig itself, not on a hero. Hero files can use other bone scales
 // (one Mixamo character is 10x the others), and the game keeps each hero's own bone lengths anyway.
 const clips = readdirSync(join(src, "animations")).filter((f) => f.endsWith(".fbx")).map((f) => f.slice(0, -4)).sort();
@@ -110,9 +109,10 @@ const actions = clips.flatMap((name) => {
 });
 await writeGlb(rig, join(raw, "anims.glb"), actions);
 console.log(`  anims.glb with ${actions.length} clips`);
+}
 
 // Hero bodies get textures resized to 2K and WebP; the animation file has no textures.
-const files = ["anims.glb", ...readdirSync(join(raw, "heroes")).map((f) => `heroes/${f}`)];
+const files = [...(existsSync(join(raw, "anims.glb")) ? ["anims.glb"] : []), ...readdirSync(join(raw, "heroes")).map((f) => `heroes/${f}`)];
 mkdirSync(join(out, "heroes"), { recursive: true });
 for (const f of files) {
   const tmp = join(out, `${f}.tmp.glb`);
@@ -126,7 +126,7 @@ rmSync(raw, { recursive: true, force: true });
 
 // Guns (CC0 pack, already glb, no textures): meshopt only. No palette: guns.ts bakes the material colours.
 const guns = join(src, "guns", "glb");
-if (existsSync(guns)) {
+if (existsSync(guns) && process.argv[2] !== "heroes") {
   mkdirSync(join(out, "guns"), { recursive: true });
   let before = 0, after = 0;
   for (const f of readdirSync(guns).filter((f) => f.endsWith(".glb"))) {

@@ -1,5 +1,5 @@
 // Comm wheel: hold the key, move the mouse toward a call, let go to send it. The mouse stops turning while it's open.
-import { CALLS } from "@breachline/game";
+import { CALLS } from "@tokkor/game";
 import type { Controls } from "./input";
 
 export class CommWheel {

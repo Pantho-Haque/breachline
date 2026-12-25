@@ -4,11 +4,11 @@
 // side-swap / match-point banner, and coach tips for the first two matches (one at a time, from the HUD state).
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { TIMINGS } from "@breachline/game";
+import { TIMINGS } from "@tokkor/game";
 import type { HudState } from "@/client/game";
 import { keyLabel, placeWaypoint, type ObjectiveState } from "@/client/objective";
 import { SideGlyph } from "./AbilityIcon";
-import { load, type Settings } from "@/lib/storage";
+import { load, savedItem, type Settings } from "@/lib/storage";
 import "./objective.css";
 import "./onboarding.css";
 
@@ -112,11 +112,11 @@ function useRoundBanner(s: HudState): Banner | null {
   return b;
 }
 
-const TIPS_KEY = "breachline:v1:tips";
+const TIPS_KEY = "tokkor:v1:tips";
 interface TipStore { matches: number; seen: string[] }
 export function readTips(): TipStore {
   try {
-    const raw = localStorage.getItem(TIPS_KEY);
+    const raw = savedItem(TIPS_KEY);
     if (raw === "1") return { matches: 1, seen: [] }; // wave 1 stored "1" after the first match
     const v = raw ? JSON.parse(raw) : null;
     return { matches: Number(v?.matches) || 0, seen: Array.isArray(v?.seen) ? v.seen.filter((x: unknown) => typeof x === "string") : [] };

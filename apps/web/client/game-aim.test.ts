@@ -2,7 +2,7 @@
 // places it (exactly the previewed box, no shot), right click / the key again / death cancel. Renderer stubbed.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
-import { createMatch, placementOf, type Match, type Placement, type PlayerSetup } from "@breachline/game";
+import { createMatch, placementOf, type Match, type Placement, type PlayerSetup } from "@tokkor/game";
 import { DEFAULTS } from "../lib/storage";
 
 const previews: (Placement | null)[] = [];

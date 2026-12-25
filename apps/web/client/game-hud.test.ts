@@ -2,7 +2,7 @@
 // The WebGL renderer is replaced by a stub with a camera; everything else is the real class on a seeded match.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
-import { ARMOR, ECONOMY, HEROES, MODES, TIMINGS, WEAPONS, createMatch, step, type GameEvent, type Match, type Mode, type PlayerSetup } from "@breachline/game";
+import { ARMOR, ECONOMY, HEROES, MODES, TIMINGS, WEAPONS, createMatch, step, type GameEvent, type Match, type Mode, type PlayerSetup } from "@tokkor/game";
 import { DEFAULTS, type Settings } from "../lib/storage";
 import type { HudState, LocalGame as LocalGameT } from "./game";
 

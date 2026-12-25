@@ -1,6 +1,6 @@
 // Small synthesized sounds (no audio files): shots, hits, the Charge, abilities. Panned and faded by distance.
 // Also the menu UI blips and the round announcer (tones + optional browser speech, in our own words).
-import { MODES, TIMINGS, freeMode, sideOf, type AbilityKind, type GameEvent, type Match, type Team, type Vec } from "@breachline/game";
+import { MODES, TIMINGS, freeMode, sideOf, type AbilityKind, type GameEvent, type Match, type Team, type Vec } from "@tokkor/game";
 import { load } from "../lib/storage";
 
 /** The one master mute (the menu's Sound on/off switch, saved as settings.menuSound): menu blips and every match sound. */
@@ -78,7 +78,7 @@ export class Sound {
     if (this.disposed) return null;
     if (this.ctx?.state === "closed") { // rebuilt below on the new context, whose clock starts over at 0
       this.ctx = null; this.bus = null; this.hissSrc = null; this.lines.clear();
-      this.voiceFreeAt = 0;
+      this.voiceFreeAt = this.heroUntil = 0; this.lastKillLine = -99;
       this.cancelSpeech();
     }
     if (!this.ctx) {
@@ -406,6 +406,8 @@ export class Sound {
 
   /** Recorded announcer lines (public/voice/<voice>/<cue>.mp3), decoded once the AudioContext exists. */
   private lines = new Map<Cue, AudioBuffer>();
+  /** Hero lines (public/voice/heroes/<who>/<line>.mp3), fetched once each: "mama/kill". Undefined while loading or missing. */
+  private heroLines = new Map<string, Promise<AudioBuffer | undefined>>();
   private loadLines(ctx: AudioContext) {
     for (const c of Object.keys(CUES) as Cue[]) {
       fetch(`/voice/${ANNOUNCER}/${c}.mp3`)
@@ -413,6 +415,46 @@ export class Sound {
         .then((b) => ctx.decodeAudioData(b))
         .then((buf) => { this.lines.set(c, buf); }, () => { /* missing file: browser speech below */ });
     }
+  }
+
+  private heroLine(ctx: AudioContext, hero: string, line: HeroLine) {
+    const key = `${HERO_VOICE[hero]}/${line}`;
+    let got = this.heroLines.get(key);
+    if (!got) {
+      got = fetch(`/voice/heroes/${key}.mp3`)
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+        .then((b) => ctx.decodeAudioData(b)).catch(() => undefined); // missing file: the hero stays quiet
+      this.heroLines.set(key, got);
+    }
+    return got;
+  }
+  /** Fetch what these heroes can say, so no line is late. */
+  cast(heroes: string[]) {
+    const ctx = this.ready();
+    if (ctx) for (const h of new Set(heroes)) if (HERO_VOICE[h]) for (const l of HERO_LINES) void this.heroLine(ctx, h, l);
+  }
+  private lastKillLine = -99;
+  private heroUntil = 0; // when the last hero line ends: round calls wait for it, but are never dropped because of it
+  /**
+   * A hero says one of their lines, from where they stand (`at`; null: you, or a menu). It shares the announcer's
+   * turn, so nobody talks over anybody: a line that would wait more than `wait` seconds isn't said. Kill lines keep
+   * KILL_LINE_GAP apart, or a good round would never be quiet.
+   */
+  async say(hero: string, line: HeroLine, wait = 0.3, ear?: Vec, yaw = 0, at: Vec | null = null) {
+    const ctx = this.voice && this.volume > 0 && !muted && HERO_VOICE[hero] ? this.ready() : null;
+    if (!ctx) return;
+    const { gain, pan } = ear ? this.place(ear, yaw, at, 45) : { gain: 1, pan: 0 };
+    const kill = line === "kill" || line === "multi";
+    if (gain < 0.05 || (kill && ctx.currentTime - this.lastKillLine < KILL_LINE_GAP)) return;
+    const asked = ctx.currentTime, buf = await this.heroLine(ctx, hero, line);
+    const now = ctx.currentTime, start = Math.max(now + 0.05, this.voiceFreeAt);
+    if (!buf || this.disposed || muted || start - asked > wait + 0.05) return; // no such file, or too late to matter
+    if (kill) this.lastKillLine = now;
+    this.voiceFreeAt = this.heroUntil = start + buf.duration + VOICE_GAP;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(this.out(ctx, 1.1 * gain, pan));
+    src.start(start);
   }
 
   /** AudioContext time when the announcer is free again: calls queue one after another instead of talking over each other. */
@@ -431,7 +473,7 @@ export class Sound {
     const ctx = this.ready();
     if (!ctx) return;
     const now = ctx.currentTime, start = Math.max(now + 0.05, this.voiceFreeAt);
-    if (start - now > VOICE_MAX_WAIT) return;
+    if (start - now > VOICE_MAX_WAIT + Math.max(0, this.heroUntil - now)) return;
     this.notes(CUES[c].notes, start - now);
     const sting = Math.max(...CUES[c].notes.map((n) => n[1] + n[2]));
     const speaking = this.voice && this.volume > 0 && !muted;
@@ -465,11 +507,14 @@ export class Sound {
   }
 }
 
-/**
- * Announcer voice: lines recorded once with the Kokoro neural TTS (Apache-2.0), see CREDITS.md.
- * Both "af_heart" (female) and "am_michael" (male) sets are in public/voice/.
- */
-const ANNOUNCER = "af_heart";
+/** The round announcer, in Bangla (tools/cast/cast.json has every line's words). */
+const ANNOUNCER = "heroes/announcer";
+/** Hero id → whose voice (public/voice/heroes/). */
+const HERO_VOICE: Record<string, string> = { kestrel: "rider", ember: "mama", murk: "helper", lumen: "news", anvil: "guard", mend: "ammu" };
+const HERO_LINES = ["pick", "start", "kill", "multi", "ult", "low", "win", "loss"] as const;
+export type HeroLine = (typeof HERO_LINES)[number];
+/** Least time between two kill lines, seconds. */
+const KILL_LINE_GAP = 8;
 /** Pause between queued announcer calls, and the longest a call may wait its turn (seconds). */
 const VOICE_GAP = 0.2, VOICE_MAX_WAIT = 3;
 /** Browser speech length estimate: seconds per character of the line, plus the engine's start-up lag. */

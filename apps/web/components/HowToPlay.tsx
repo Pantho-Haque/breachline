@@ -2,7 +2,7 @@
 // How to Play: the rules, read from the game's own numbers, and your key bindings (remapped keys highlighted).
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ECONOMY, MAPS, MODES, ORB_TIME, TIMINGS, WEAPONS, type Mode } from "@breachline/game";
+import { ECONOMY, MAPS, MODES, ORB_TIME, TIMINGS, WEAPONS, type Mode } from "@tokkor/game";
 import { keyLabel } from "@/client/objective";
 import { DEFAULT_KEYS, DEFAULTS, load, type Action } from "@/lib/storage";
 import { SideGlyph } from "./AbilityIcon";

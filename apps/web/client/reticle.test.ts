@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { WEAPONS } from "@breachline/game";
+import { WEAPONS } from "@tokkor/game";
 import { RETICLE, makeReticle, setReticle } from "./reticle";
 
 describe("aimed sights", () => {

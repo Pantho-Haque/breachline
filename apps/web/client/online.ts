@@ -1,6 +1,6 @@
 // The browser side of an online match: the pipe to the match (p2p.ts: the host's worker, or the host over WebRTC)
 // and the netcode client (packages/game client.ts) it feeds. LocalGame drives it each frame (game.ts netFrame).
-import { ClientCore, PROTOCOL, type ServerMsg } from "@breachline/game";
+import { ClientCore, PROTOCOL, type ServerMsg } from "@tokkor/game";
 import type { Pipe } from "./p2p";
 
 /** Seconds on the page's monotonic clock (what the netcode's local times are in). */

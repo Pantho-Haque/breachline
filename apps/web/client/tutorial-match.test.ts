@@ -1,7 +1,7 @@
 // The guided training against the real rules: a practice match stepped with real inputs, read through senseOf (what
 // game.ts feeds the Tutorial). Every step finishes by doing what its card says, for every hero, on every map.
 import { describe, expect, it } from "vitest";
-import { HEROES, MAPS, MOVE, buy, createMatch, idleInput, step, type AbilityKey, type GameEvent, type InputCommand, type Player } from "@breachline/game";
+import { HEROES, MAPS, MOVE, buy, createMatch, idleInput, step, type AbilityKey, type GameEvent, type InputCommand, type Player } from "@tokkor/game";
 import { STEPS, Tutorial, senseOf } from "./tutorial";
 
 const DT = 1 / 60;

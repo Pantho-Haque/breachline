@@ -31,7 +31,7 @@ const INIT = ({ share, profile, intro }) => {
     if (share !== "ok") throw new DOMException("no", share === "cancel" ? "AbortError" : "NotAllowedError");
     window.__shared.push({ text: d.text, file: d.files?.[0] && { name: d.files[0].name, type: d.files[0].type, size: d.files[0].size } });
   } });
-  if (profile && !localStorage.getItem("breachline:v1:profile")) localStorage.setItem("breachline:v1:profile", JSON.stringify(profile));
+  if (profile && !localStorage.getItem("tokkor:v1:profile")) localStorage.setItem("tokkor:v1:profile", JSON.stringify(profile));
 };
 
 const errors = [];
@@ -167,7 +167,7 @@ const scenarios = {
     const score = Math.max(0, me.kills * 100 + me.headshots * 25 - me.deaths * 25), shown = score.toLocaleString("en");
     await text(rafi, ".duel-score b", new RegExp(`^${shown}$`));
     note(`Rafi: ${me.kills} kills, ${me.headshots} headshots, ${me.deaths} deaths = ${shown} in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
-    assert.equal(await rafi.evaluate(() => localStorage.getItem("breachline:v1:history")), null, "a duel isn't saved as a match");
+    assert.equal(await rafi.evaluate(() => localStorage.getItem("tokkor:v1:history")), null, "a duel isn't saved as a match");
     assert.deepEqual(await rafi.evaluate(() => [...document.fonts].filter((f) => f.family === "Poster").map((f) => f.status)), ["loaded", "loaded"], "the poster's own lettering");
     await rafi.getByRole("button", { name: "Challenge a friend" }).click();
     await rafi.waitForFunction(() => window.__shared.length);
@@ -203,7 +203,7 @@ const scenarios = {
     assert.equal(new URL(back).searchParams.get("s"), new URL(link).searchParams.get("s"), "still the same match");
   },
 
-  async "pause: the clock stops, runs on, and leaving asks first"() {
+  async "pause: the clock stops, runs on, and Back pauses first"() {
     const p = await person("pause");
     await quick(p, "m=mirpur&s=11&d=easy");
     await p.evaluate(() => document.exitPointerLock()); // Esc
@@ -214,7 +214,7 @@ const scenarios = {
     await p.getByRole("button", { name: "Resume" }).click();
     await p.waitForFunction((c) => window.__bl.m.clock < c - 0.5, at, { timeout: 15_000 });
     await p.goBack();
-    await text(p, ".pn-confirm", /Leave now\?/i);
+    await text(p, ".pn-pause", /Paused/i); // Back pauses first; Back again leaves (e2e/leave.mjs)
   },
 
   async "links: broken, hostile and decorated ones"() {
@@ -248,7 +248,7 @@ const scenarios = {
       await text(p, ".duel-note", said);
       assert.equal((await p.evaluate(() => window.__copied)).length, share === "none" || share === "fail" ? 1 : 0, `${share}: copied`);
       const [file] = await Promise.all([p.waitForEvent("download"), p.getByRole("button", { name: "Save poster" }).click()]);
-      assert.equal(file.suggestedFilename(), "breachline-poster.jpg");
+      assert.equal(file.suggestedFilename(), "tokkor-poster.jpg");
       if (share === "none") { // all five posters: each one shows, looks different, and is what gets saved
         const seen = new Set();
         for (const name of ["Match result", "Lost notice", "Marksheet", "Player card", "Breaking news"]) {

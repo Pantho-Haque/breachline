@@ -1,6 +1,6 @@
 // A hero's rendered portrait (public/portraits, made by tools/portraits.mjs) in a frame: hero colour, or the team
 // colour when `team` is set; greyed out when dead. No hero = an empty slot (still picking).
-import { heroById } from "@breachline/game";
+import { heroById } from "@tokkor/game";
 
 export function Portrait({ hero, size = 32, variant = "bust", team, dead, className = "" }: {
   hero?: string | null; size?: number; variant?: "bust" | "card"; team?: "ally" | "enemy" | "me"; dead?: boolean; className?: string;

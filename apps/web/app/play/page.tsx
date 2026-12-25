@@ -3,7 +3,7 @@ import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useMemo } from "react";
 import { duelQuery, parseDuel } from "@/lib/duel";
-import { MAPS, isMode, type Difficulty, type Mode } from "@breachline/game";
+import { MAPS, isMode, type Difficulty, type Mode } from "@tokkor/game";
 
 // WebGL and pointer lock only exist in the browser.
 const Game = dynamic(() => import("@/components/Game"), { ssr: false });

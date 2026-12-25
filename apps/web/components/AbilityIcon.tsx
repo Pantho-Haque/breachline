@@ -1,6 +1,6 @@
 // Original monochrome HUD glyphs, 24×24 with a 2 px stroke in currentColor: one per ability kind, plus the Charge,
 // the headshot mark and the four ways a round ends. Plain SVG (no images, nothing to load).
-import type { AbilityKind } from "@breachline/game";
+import type { AbilityKind } from "@tokkor/game";
 import type { ReactNode } from "react";
 
 const ICONS: Record<AbilityKind, ReactNode> = {

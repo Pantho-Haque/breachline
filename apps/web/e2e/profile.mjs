@@ -17,7 +17,7 @@ const BASE = (process.env.E2E_URL ?? "http://localhost:3200").replace(/\/$/, "")
 const PRESET = process.env.PROF_PRESET ?? "medium";
 const SECONDS = Number(process.env.PROF_SECONDS ?? 12), WINDOWS = Number(process.env.PROF_WINDOWS ?? 3);
 const [W, H] = (process.env.PROF_SIZE ?? "1600x900").split("x").map(Number);
-const LOCK = process.env.E2E_LOCK ?? join(tmpdir(), "breachline-browser.lock");
+const LOCK = process.env.E2E_LOCK ?? join(tmpdir(), "tokkor-browser.lock");
 
 function takeLock() {
   for (;;) {
@@ -127,7 +127,7 @@ function cpuBuckets(profile, ms) {
     const t = dt.get(node.id) ?? 0;
     if (!t) continue;
     const { url, functionName, lineNumber } = node.callFrame;
-    const b = /three/.test(url) ? "three.js" : /react-dom|scheduler|next/.test(url) ? "react/next" : /packages_game|packages\/game|@breachline/.test(url) ? "rules+bots"
+    const b = /three/.test(url) ? "three.js" : /react-dom|scheduler|next/.test(url) ? "react/next" : /packages_game|packages\/game|@tokkor/.test(url) ? "rules+bots"
       : /client/.test(url) ? "client" : /components/.test(url) ? "components" : functionName === "(garbage collector)" ? "GC" : functionName === "(program)" || functionName === "(idle)" ? functionName : "other";
     self.set(b, (self.get(b) ?? 0) + t);
     const key = `${functionName || "(anon)"} ${url.split("/").pop()?.split("?")[0]}:${lineNumber + 1}`;
@@ -168,9 +168,9 @@ try {
   await page.goto(`${BASE}/how-to-play`);
   await page.evaluate((preset) => {
     localStorage.clear();
-    const s = JSON.parse(localStorage.getItem("breachline:v1:settings") ?? "{}");
-    localStorage.setItem("breachline:v1:settings", JSON.stringify({ ...s, preset }));
-    localStorage.setItem("breachline:v1:profile", JSON.stringify({ name: "Tester", hero: "kestrel", difficulty: "hard", mode: "standard" }));
+    const s = JSON.parse(localStorage.getItem("tokkor:v1:settings") ?? "{}");
+    localStorage.setItem("tokkor:v1:settings", JSON.stringify({ ...s, preset }));
+    localStorage.setItem("tokkor:v1:profile", JSON.stringify({ name: "Tester", hero: "kestrel", difficulty: "hard", mode: "standard" }));
   }, PRESET);
   await page.goto(`${BASE}/play?map=${process.env.PROF_MAP ?? "kiln"}&hero=kestrel&allies=ember,murk&enemies=lumen,anvil,mend&difficulty=hard&mode=standard`);
   await page.waitForFunction(() => window.__bl?.m && window.__bl.m.time > 0, null, { timeout: 300_000 });

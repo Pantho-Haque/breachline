@@ -5,7 +5,7 @@
 // warm() compiles them; per frame only uniforms and transforms change.
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { TIMINGS, type Match, type Player, type Vec } from "@breachline/game";
+import { TIMINGS, type Match, type Player, type Vec } from "@tokkor/game";
 import { FUSE_WHINE } from "./audio";
 
 const LEG_R0 = 0.17, LEG_R1 = 0.34; // folded against the canister / feet out on the floor

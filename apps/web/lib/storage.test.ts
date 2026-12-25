@@ -14,12 +14,19 @@ describe("local storage", () => {
     expect(load("profile").name).toBe("Player");
     save("profile", { name: "Ada", hero: "murk", difficulty: "hard", mode: "fast", trained: true, map: "mirpur" });
     expect(load("profile")).toEqual({ name: "Ada", hero: "murk", difficulty: "hard", mode: "fast", trained: true, map: "mirpur" });
-    localStorage.setItem("breachline:v1:profile", JSON.stringify({ name: "Old" })); // a save from before training existed
+    localStorage.setItem("tokkor:v1:profile", JSON.stringify({ name: "Old" })); // a save from before training existed
     expect(load("profile").trained).toBe(false);
   });
 
+  it("a save from when the game was called Breachline carries over, until there is a newer one", () => {
+    localStorage.setItem("breachline:v1:profile", JSON.stringify({ name: "Purono" }));
+    expect(load("profile").name).toBe("Purono");
+    save("profile", { ...load("profile"), name: "Notun" });
+    expect(load("profile").name).toBe("Notun");
+  });
+
   it("fills keys added after an old save", () => {
-    localStorage.setItem("breachline:v1:settings", JSON.stringify({ fov: 100, keys: { jump: "KeyJ" } }));
+    localStorage.setItem("tokkor:v1:settings", JSON.stringify({ fov: 100, keys: { jump: "KeyJ" } }));
     const s = load("settings");
     expect(s.fov).toBe(100);
     expect(s.keys.jump).toBe("KeyJ");
@@ -28,13 +35,13 @@ describe("local storage", () => {
 
   it("an old key map without the Charge-drop and tactical-map keys gets them", () => {
     const { dropCharge: _d, tacmap: _t, ...old } = DEFAULT_KEYS;
-    localStorage.setItem("breachline:v1:settings", JSON.stringify({ keys: { ...old, use: "KeyE" } }));
+    localStorage.setItem("tokkor:v1:settings", JSON.stringify({ keys: { ...old, use: "KeyE" } }));
     const k = load("settings").keys;
     expect(k.dropCharge).toBe("Digit4");
     expect(k.tacmap).toBe("KeyM");
     expect(k.use).toBe("KeyE");
     // the player already put their ultimate on 4: it stays theirs and Drop the Charge starts unbound
-    localStorage.setItem("breachline:v1:settings", JSON.stringify({ keys: { ...old, abilityX: "Digit4" } }));
+    localStorage.setItem("tokkor:v1:settings", JSON.stringify({ keys: { ...old, abilityX: "Digit4" } }));
     const k2 = load("settings").keys;
     expect(k2.abilityX).toBe("Digit4");
     expect(k2.dropCharge).toBe("");
@@ -43,7 +50,7 @@ describe("local storage", () => {
 
   it("keeps a saved crosshair and fills crosshair fields an old save lacks", () => {
     expect(load("settings").crosshair).toEqual(DEFAULT_CROSSHAIR);
-    localStorage.setItem("breachline:v1:settings", JSON.stringify({ crosshair: { color: "#ff00ff", gap: 2 } }));
+    localStorage.setItem("tokkor:v1:settings", JSON.stringify({ crosshair: { color: "#ff00ff", gap: 2 } }));
     expect(load("settings").crosshair).toEqual({ ...DEFAULT_CROSSHAIR, color: "#ff00ff", gap: 2 });
   });
 
@@ -52,7 +59,7 @@ describe("local storage", () => {
     expect(load("stats").matches).toBe(0);
     expect(() => save("stats", load("stats"))).not.toThrow();
     (globalThis as { localStorage?: unknown }).localStorage = memory();
-    localStorage.setItem("breachline:v1:history", "{not json");
+    localStorage.setItem("tokkor:v1:history", "{not json");
     expect(load("history")).toEqual([]);
   });
 
@@ -82,11 +89,11 @@ describe("local storage", () => {
   });
 
   it("a corrupt mastery save keeps only real non-negative numbers", () => {
-    localStorage.setItem("breachline:v1:mastery", JSON.stringify({ kestrel: 500, anvil: "lots", mend: -4, lumen: null, murk: 1e400 }));
+    localStorage.setItem("tokkor:v1:mastery", JSON.stringify({ kestrel: 500, anvil: "lots", mend: -4, lumen: null, murk: 1e400 }));
     expect(load("mastery")).toEqual({ kestrel: 500 });
-    localStorage.setItem("breachline:v1:mastery", "[1,2]");
+    localStorage.setItem("tokkor:v1:mastery", "[1,2]");
     expect(load("mastery")).toEqual({});
-    localStorage.setItem("breachline:v1:mastery", "{not json");
+    localStorage.setItem("tokkor:v1:mastery", "{not json");
     expect(load("mastery")).toEqual({});
   });
 });

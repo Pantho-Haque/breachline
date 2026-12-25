@@ -2,7 +2,7 @@
 // The end-of-match screen: result, MVP, the round timeline by half, the scoreboard, your highlights and stats.
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { MODES, heroById } from "@breachline/game";
+import { MODES, heroById } from "@tokkor/game";
 import { levelOf, masteryOf } from "@/lib/progress";
 import type { HudState } from "@/client/game";
 import { Portrait } from "./Portrait";

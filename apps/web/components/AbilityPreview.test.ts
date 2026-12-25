@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HEROES, type AbilityKey } from "@breachline/game";
+import { HEROES, type AbilityKey } from "@tokkor/game";
 import { costOf, explain } from "./AbilityPreview";
 
 const has = (text: string, n: number) => expect(text, `${n} in "${text}"`).toMatch(new RegExp(`(^|[^\\d.])${String(n).replace(".", "\\.")}([^\\d]|$)`));

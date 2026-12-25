@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { HowToPlay } from "@/components/HowToPlay";
 
-export const metadata = { title: "How to Play · Breachline" };
+export const metadata = { title: "How to Play · টক্কর" };
 
 export default function HowToPlayPage() {
   return (

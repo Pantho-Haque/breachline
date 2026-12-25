@@ -3,7 +3,7 @@
 // from the models by tools/gun-icons.mjs; flat silhouettes stay for the small loadout slots) in columns by class, armor and the detail pane on the right, this hero's
 // buyable abilities and the team along the bottom. Styles in buy.css.
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import { ARMOR, ECONOMY, KNIFE, PENETRATION, WEAPONS, heroById, type Weapon } from "@breachline/game";
+import { ARMOR, ECONOMY, KNIFE, PENETRATION, WEAPONS, heroById, type Weapon } from "@tokkor/game";
 import type { HudState } from "@/client/game";
 import { uiSound } from "@/client/music";
 import { AbilityIcon } from "./AbilityIcon";

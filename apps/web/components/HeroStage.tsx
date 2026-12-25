@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { HEROES, heroById, type AbilityKey } from "@breachline/game";
+import { HEROES, heroById, type AbilityKey } from "@tokkor/game";
 import { AbilityDemo } from "@/client/abilityDemo";
 import { loadAssets, type Assets, type ClipName } from "@/client/assets";
 import { gunMesh, holdKind, measureHolds } from "@/client/guns";

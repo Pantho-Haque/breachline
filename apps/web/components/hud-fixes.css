@@ -37,3 +37,10 @@
 .duel-chip { white-space: nowrap; }
 .duel-chip b { font: 900 1.1rem var(--display); color: var(--text); font-variant-numeric: tabular-nums; }
 .duel-chip.ahead b { color: var(--accent); }
+
+/* the way out of a match: a real button whenever the mouse is free, a reminder of the key while it isn't */
+.quit-x { position: absolute; top: calc(14px + env(safe-area-inset-top)); right: calc(14px + env(safe-area-inset-right)); z-index: 61; } /* over the loading screen and "turn your phone" */
+.quit-x .btn { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; font: 800 1rem var(--display); background: rgba(12, 16, 24, 0.92); }
+@media (orientation: landscape) { .quit-x.paused { display: none; } } /* the pause menu has its own */
+.esc-tip { position: absolute; top: 8px; right: 12px; font: 700 0.8rem var(--display); color: rgba(255, 255, 255, 0.8); text-shadow: 0 1px 3px #000; pointer-events: none; }
+.stage:not(.touch) .hud .feed { top: 34px; } /* under it */

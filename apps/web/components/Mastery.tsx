@@ -1,7 +1,7 @@
 "use client";
 // Hero mastery (lib/progress.ts masteryOf): a level badge in its tier's colour for hero select tiles and details, and
 // the per-hero list on the Career tab.
-import { HEROES } from "@breachline/game";
+import { HEROES } from "@tokkor/game";
 import { masteryOf } from "@/lib/progress";
 import { Portrait } from "./Portrait";
 import "./mastery.css";

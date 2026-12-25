@@ -3,7 +3,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { DHAKA_CALLOUTS, HEROES, MAPS, heroById, type Ability, type AbilityKey, type GameMap } from "@breachline/game";
+import { DHAKA_CALLOUTS, HEROES, MAPS, heroById, type Ability, type AbilityKey, type GameMap } from "@tokkor/game";
 import { botNames } from "@/client/game";
 import { AbilityIcon } from "@/components/AbilityIcon";
 import { AbilityPreview } from "@/components/AbilityPreview";
@@ -14,6 +14,7 @@ import { callsign, load, pickMap, save, type Profile } from "@/lib/storage";
 import { music, uiHandlers, uiSound } from "@/client/music";
 import "@/components/onboarding.css";
 import "@/components/select-fixes.css";
+import { goFull } from "@/lib/fullscreen";
 
 const HeroStage = dynamic(() => import("@/components/HeroStage").then((m) => m.HeroStage), { ssr: false });
 
@@ -96,13 +97,14 @@ export default function Select() {
     const s = load("settings");
     music.want(s.musicVolume, s.menuSound);
     uiSound.volume = s.menuSound ? s.volume : 0;
+    uiSound.voice = s.voice;
   }, []);
   useEffect(() => {
     if (!setup) return;
     music.duck(left <= 5 && !locked);
     if (left <= 5 && left > 0 && !locked) uiSound.uiTick(left === 1);
   }, [setup, left, locked]);
-  useEffect(() => { if (locked) uiSound.uiLockIn(); }, [locked]);
+  useEffect(() => { if (locked) { uiSound.uiLockIn(); void uiSound.say(pick, "pick", 1.5); } }, [locked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const takenByBot = (id: string) => bots.includes(id);
   const takenBy = (id: string) => botNames(name)[bots.indexOf(id)] ?? "a teammate";
@@ -121,7 +123,7 @@ export default function Select() {
     const on = (e: KeyboardEvent) => {
       const n = Number(e.key);
       if (n >= 1 && n <= HEROES.length) choose(HEROES[n - 1]!.id);
-      if (e.key === "Enter" && view === pick) setLocked(true);
+      if (e.key === "Enter" && view === pick) { goFull(); setLocked(true); }
       const k = e.key.toUpperCase() as AbilityKey;
       if (KEYS.includes(k) && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) preview(k); // not Cmd/Ctrl+C
     };
@@ -178,7 +180,7 @@ export default function Select() {
       </aside>
 
       <section className={`sel-stage${shown ? " ap-on" : ""}`}>
-        <div className="sel-name" key={hero.id}>{hero.name.toUpperCase()}</div>
+        <div className="sel-name" key={hero.id} style={{ ["--n" as string]: hero.name.length }}>{hero.name.toUpperCase()}</div>
         <HeroStage hero={view} ability={shown} className="sel-canvas" />
         {shown ? <AbilityPreview ability={hero.abilities[shown]} k={shown} /> : <div className="ap-hint">Click an ability (or press C Q E X) to see it in action</div>}
       </section>
@@ -186,7 +188,7 @@ export default function Select() {
       <section className="sel-detail" key={hero.id}>
         <div className="eyebrow" style={{ color: hero.color }}>{hero.role} <span className="sel-role-why">· {ROLE[hero.role]}</span>
           {view !== pick && <b className="sel-taken-badge">Taken by {takenBy(view)}</b>}</div>
-        <h2 className="sel-h2"><Portrait hero={hero.id} size={48} />{hero.name}</h2>
+        <h2 className="sel-h2"><Portrait hero={hero.id} size={48} /><span>{hero.name}<small className="sel-bn" lang="bn">{hero.bn}</small></span></h2>
         <div className="sel-mastery"><MasteryBadge xp={mastery[hero.id] ?? 0} long /></div>
         <p className="muted">{hero.blurb}</p>
         <ul className="sel-abilities">
@@ -227,7 +229,7 @@ export default function Select() {
           ))}
         </div>
         </div>
-        <button type="button" className={`sel-lock${view !== pick && !locked ? " taken" : ""}`} disabled={locked || !setup || view !== pick} onClick={() => setLocked(true)}>
+        <button type="button" className={`sel-lock${view !== pick && !locked ? " taken" : ""}`} disabled={locked || !setup || view !== pick} onClick={() => { goFull(); setLocked(true); }}>
           {locked ? (practice || bots.every(Boolean) ? "Starting…" : "Waiting for team…") : view !== pick ? `Taken by ${takenBy(view)}` : practice ? "Enter range" : "Lock in"}
         </button>
       </footer>

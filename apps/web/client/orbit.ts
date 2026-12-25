@@ -1,6 +1,6 @@
 // The Charge cam: once you and every teammate are down with the Charge planted, the camera circles the Charge.
 // Angles are the renderer's: yaw is where the camera faces (forward = -sin yaw, -cos yaw), down = how far it looks below level.
-import type { Box, Vec } from "@breachline/game";
+import type { Box, Vec } from "@tokkor/game";
 
 const deg = Math.PI / 180;
 export const ORBIT = {

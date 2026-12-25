@@ -1,4 +1,4 @@
-# Breachline (codename): browser 3v3 tactical hero shooter
+# টক্কর (Tokkor): browser 3v3 tactical hero shooter
 
 ## Context
 An original game in the Valorant genre: attack/defend rounds, plant/defuse, a buy phase with an economy, characters with abilities, and precise gunplay. We moved off Unity because it was too much setup. The stack is a **Next.js web app on Vercel**, and nothing else: online play is **peer to peer** (one player's browser hosts the match, friends connect over WebRTC). Players open a link and play, with nothing to install. (Online first ran on Cloudflare Workers, Durable Objects, D1 and R2; that was replaced in November 2026 so the game costs nothing to run. It's in the git history.)
@@ -8,7 +8,7 @@ An original game in the Valorant genre: attack/defend rounds, plant/defuse, a bu
 - **15-minute hard cap per match.**
 - **Smooth, detailed characters** (about 20–30k triangles, skinned and animated). Phase 1 uses **Mixamo**; the no-account fallback is **Quaternius CC0**. Unique hero models can replace them later with no code changes.
 - **Free to run.** Vercel's free plan serves the site and the models; online traffic goes between the players' browsers, and free public Nostr relays only introduce them.
-- **Original IP only.** No Valorant agent names, abilities, gun names, maps or art; we only use the same *kinds* of roles and mechanics (smoke, flash, wall, dash, heal). The character names are ours: Kestrel, Ember, Murk, Lumen, Anvil, Mend. "Breachline" stays a codename, and the public title gets picked before release.
+- **Original IP only.** No Valorant agent names, abilities, gun names, maps or art; we only use the same *kinds* of roles and mechanics (smoke, flash, wall, dash, heal). The character names are ours: Kestrel, Ember, Murk, Lumen, Anvil, Mend. "Tokkor" stays a codename, and the public title gets picked before release.
 
 ---
 
@@ -28,7 +28,7 @@ Player browser (menus, HUD, Three.js game; offline bot matches run here)
 
 ### Repo layout (one repo, pnpm workspaces)
 ```
-breachline/
+tokkor/
   web/          Next.js App Router → Vercel
     app/        page.tsx (menu), play/page.tsx (game, client-only), api not used
     components/ hud/, buy/, select/, scoreboard/
@@ -140,17 +140,17 @@ Optional costs: a custom domain (~$10/yr), Vercel Pro ($20/month if the game is 
 
 ## Milestones (local first; nothing is deployed until M4)
 - **M0 Scaffold, code only.** Follows trackima's layout: a pnpm 11.17.0 workspace (`apps/*`, `packages/*`) with root `dev`, `build`, `test` and `typecheck` scripts.
-  - `apps/web` (Next.js, `breachline-web`) and `packages/game` (`@breachline/game`, pure TypeScript), each with Vitest and a `tsc` typecheck.
+  - `apps/web` (Next.js, `tokkor-web`) and `packages/game` (`@tokkor/game`, pure TypeScript), each with Vitest and a `tsc` typecheck.
   - `scripts/login.mjs`, the `deploy` script and `apps/web/vercel.json` follow trackima's pattern. They are in the repo but **not run**.
   - `.gitignore` matches trackima, plus `assets-src/` and `apps/web/public/assets/`.
   - `pnpm assets` (`tools/convert` with Blender, then `tools/optimize` with gltf-transform) writes the hero `.glb` files locally.
 - **M1 Local bot match.** `pnpm dev` opens `localhost:3000`: menu → pick a hero (6 animated models) → Kiln blockout → 3v3 vs bots (easy, normal).
   - Rules: first to 5 inside the 15:00 clock, a buy phase (Pip, Wasp, Ranger, Lancer, armor), plant/defuse, HUD, scoreboard, summary, and the knife.
   - Saves go to local storage, versioned and wrapped in try/catch:
-    - `breachline:v1:profile` (name, last hero)
-    - `breachline:v1:settings` (sensitivity, FOV, keybinds, volume, preset, highlight colour)
-    - `breachline:v1:history` (last 20 matches)
-    - `breachline:v1:stats` (totals)
+    - `tokkor:v1:profile` (name, last hero)
+    - `tokkor:v1:settings` (sensitivity, FOV, keybinds, volume, preset, highlight colour)
+    - `tokkor:v1:history` (last 20 matches)
+    - `tokkor:v1:stats` (totals)
 - **M2 Heroes.** Abilities with original effects, character select, and bots using abilities.
 - **M3 Polish.** Driftyard and Saltworks, 12 guns, settings, crosshair editor, accessibility, audio, graphics presets.
 - **Gate:** a local 3v3 match playtested by your group.

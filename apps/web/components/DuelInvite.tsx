@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { MAPS } from "@breachline/game";
+import { MAPS } from "@tokkor/game";
 import { PLACE, duelQuery, newDuel, type Duel } from "@/lib/duel";
 import { load, save } from "@/lib/storage";
+import { goFull } from "@/lib/fullscreen";
 import { isTouch } from "@/lib/touch";
 import "./panels.css";
 import "./duel.css";
@@ -17,6 +18,7 @@ export function DuelInvite({ duel }: { duel: Duel | null }) {
   const [foe, setFoe] = useState("");
   useEffect(() => { const p = load("profile"); setMe({ name: p.name, hero: p.hero }); setTouch(isTouch()); }, []);
   const play = () => {
+    goFull();
     const profile = load("profile");
     save("profile", { ...profile, name: me!.name });
     router.push(`/play?duel=1&hero=${profile.hero}&${duelQuery({ ...(duel ?? newDuel(profile.difficulty)), foe: r ? undefined : foe.trim(), test: new URLSearchParams(location.search).has("test") })}`);
@@ -37,7 +39,7 @@ export function DuelInvite({ duel }: { duel: Duel | null }) {
         </label>}
         <button type="button" className="pn-btn primary" disabled={!me} onClick={play}>{r ? `Beat ${r.name}` : "Start"}</button>
         {touch && <p className="pn-sub">Hold your phone sideways. The first time downloads about 16 MB.</p>}
-        <Link className="pn-sub" href="/">Breachline menu</Link>
+        <Link className="pn-sub" href="/"><span lang="bn">টক্কর</span> menu</Link>
       </div>
     </main>
   );

@@ -1179,7 +1179,7 @@ for name, b in sorted(B.items()):
     meshes.append({"name": f"M_{name}", "primitives": [{"attributes": attrs, "indices": add("I" if big else "H", ind, 5125 if big else 5123, "SCALAR", 34963)}]})
 
 blob = b"".join(bins)
-gltf = {"asset": {"version": "2.0", "generator": "breachline dress.py"}, "scene": 0, "scenes": [{"nodes": list(range(len(meshes)))}],
+gltf = {"asset": {"version": "2.0", "generator": "tokkor dress.py"}, "scene": 0, "scenes": [{"nodes": list(range(len(meshes)))}],
         "nodes": [{"mesh": i, "name": m["name"]} for i, m in enumerate(meshes)], "meshes": meshes,
         "accessors": accessors, "bufferViews": views, "buffers": [{"byteLength": len(blob)}]}
 js = json.dumps(gltf, separators=(",", ":")).encode()

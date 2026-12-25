@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAPS, type Box } from "@breachline/game";
+import { MAPS, type Box } from "@tokkor/game";
 import { ORBIT, orbitEye, startYaw } from "./orbit";
 
 const c = { x: 0, y: 0, z: 0 };

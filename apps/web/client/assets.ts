@@ -1,5 +1,5 @@
-// Loads hero models and the shared animation set. Locally these are the Mixamo FBX files copied by
-// `pnpm assets`; for deploys, tools/convert.mjs makes compressed .glb files and NEXT_PUBLIC_ASSET_FORMAT=glb.
+// Loads hero models (glb, packed by tools/cast/pack.sh) and the shared animation set. Locally the clips are the
+// Mixamo FBX files copied by `pnpm assets`; for deploys, tools/convert.mjs makes compressed .glb files and NEXT_PUBLIC_ASSET_FORMAT=glb.
 import * as THREE from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -125,14 +125,14 @@ export async function loadAssets(heroIds: string[]): Promise<Assets> {
         const { animations } = await loadObject(`${BASE}/anims/${name}.${FORMAT}`);
         if (animations[0]) keep(name, animations[0]);
       });
-  // Guns are glb in both modes: raw pack files locally, meshopt-compressed for deploys.
+  // Guns and heroes are glb in both modes: raw files locally, meshopt-compressed for deploys.
   const gunScenes = new Map<string, THREE.Object3D>();
   const gunJob = Promise.all(GUN_FILES.map((f) => loadObject(`${BASE}/guns/${f}.glb`, "glb").then(({ scene }) => { gunScenes.set(f, scene); }, () => {})));
   await Promise.all([
     gunJob,
     ...animJobs,
     ...heroIds.map(async (id) => {
-      const { scene } = await loadObject(`${BASE}/heroes/${id}.${FORMAT}`);
+      const { scene } = await loadObject(`${BASE}/heroes/${id}.glb`, "glb");
       toStandard(scene);
       const height = new THREE.Box3().setFromObject(scene).getSize(new THREE.Vector3()).y || 180;
       let hips = 0;
@@ -201,8 +201,8 @@ function measurePose(model: THREE.Object3D, hipsBone: THREE.Object3D, mixer: THR
 
 /**
  * Puts the hero's feet on the floor in every grounded clip: measures its lowest skinned point standing and crouched
- * (a posed copy at the hero's scale) and rewrites the vertical of its hips tracks by groundFit(). Without it Ember's
- * toes and knees sank 14 cm into the floor crouching or kneeling (her legs are long for her hips height).
+ * (a posed copy at the hero's scale) and rewrites the vertical of its hips tracks by groundFit(). Without it a
+ * rig with legs long for its hips height sinks up to 14 cm into the floor crouching or kneeling.
  * A corpse isn't standing on its legs: each death clip is then lifted or lowered, eased in over the fall, so its
  * last frame lies on the floor.
  */
@@ -214,7 +214,7 @@ function groundHero(hero: HeroAsset, set: Map<ClipName, THREE.AnimationClip>) {
   let hipsBone: THREE.Object3D | undefined;
   model.traverse((o) => { if (!hipsBone && /Hips$/.test(o.name)) hipsBone = o; });
   if (!hipsBone) return;
-  const mixer = new THREE.AnimationMixer(model);
+  const mixer = new THREE.AnimationMixer(model), soles = solePoints(model); // rest pose: before any clip runs
   const s = measurePose(model, hipsBone, mixer, stand), c = measurePose(model, hipsBone, mixer, crouch);
   mixer.stopAllAction();
   const fit = groundFit(s, c);
@@ -235,5 +235,44 @@ function groundHero(hero: HeroAsset, set: Map<ClipName, THREE.AnimationClip>) {
     const lift = -measurePose(model, hipsBone, mixer, clip, true).lowest / perUnit, v = t.values, up = upAxis(v);
     for (let i = 0; i < t.times.length; i++) v[i * 3 + up] = v[i * 3 + up]! + lift * (t.times[i]! / clip.duration);
   }
+  // Two poses don't tell how long a shoe is: rolling over the toes, soles went up to 8 cm into the floor. Raise the
+  // hips just enough, moment by moment, in every clip that walks on the floor.
+  for (const [name, clip] of set) {
+    const t = name.startsWith("death-") || name === "jump" ? undefined : hipsTrack(clip);
+    if (!t) continue;
+    mixer.stopAllAction();
+    const act = mixer.clipAction(clip).play(), v = t.values, up = upAxis(v), raise: number[] = [];
+    for (let i = 0; i <= SOLE_STEPS; i++) {
+      act.time = (clip.duration * i) / SOLE_STEPS * 0.9999; // not the very end: it would wrap to the start
+      mixer.update(0);
+      raise.push(Math.max(0, -lowestOf(model, soles)) / perUnit);
+    }
+    for (let i = 0; i < t.times.length; i++) {
+      const at = Math.min(SOLE_STEPS, (t.times[i]! / clip.duration) * SOLE_STEPS), k = Math.min(SOLE_STEPS - 1, Math.floor(at));
+      v[i * 3 + up] = v[i * 3 + up]! + THREE.MathUtils.lerp(raise[k]!, raise[k + 1]!, at - k);
+    }
+  }
   mixer.stopAllAction();
+}
+const SOLE_STEPS = 24;
+type Soles = { mesh: THREE.SkinnedMesh; at: number[] }[];
+/** About 250 skinned points of the soles, toe tips and hem: whatever is within 7 cm of the floor in the rest pose. */
+function solePoints(model: THREE.Object3D): Soles {
+  model.updateMatrixWorld(true);
+  const v = new THREE.Vector3(), out: Soles = [];
+  model.traverse((o) => {
+    const mesh = o as THREE.SkinnedMesh, at: number[] = [];
+    if (!mesh.isSkinnedMesh) return;
+    for (let i = 0, n = mesh.geometry.getAttribute("position").count; i < n; i++) if (mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld).y < 0.07) at.push(i);
+    const step = Math.max(1, Math.floor(at.length / 250));
+    if (at.length) out.push({ mesh, at: at.filter((_, i) => i % step === 0) });
+  });
+  return out;
+}
+function lowestOf(model: THREE.Object3D, soles: Soles) {
+  model.updateMatrixWorld(true);
+  const v = new THREE.Vector3();
+  let low = Infinity;
+  for (const { mesh, at } of soles) for (const i of at) low = Math.min(low, mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld).y);
+  return low;
 }

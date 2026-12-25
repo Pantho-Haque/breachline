@@ -2,7 +2,7 @@
 // the match (host.worker.ts). Guests connect to the host over WebRTC data channels. Trystero finds the peers through
 // public Nostr relays: they only pass the connection offers (encrypted); game data goes browser to browser.
 // The session outlives page changes (lobby → match) as a module singleton; a reload leaves the party.
-import { MAPS, PROTOCOL, PartyCore, type MapId, type PartyView } from "@breachline/game";
+import { MAPS, PROTOCOL, PartyCore, type MapId, type PartyView } from "@tokkor/game";
 import type { HostIn, HostOut } from "./host.worker";
 
 /** A message pipe to the match: what OnlineLink reads and writes (JSON strings). */
@@ -22,7 +22,7 @@ export type Phase = "lobby" | "select" | "match";
 type Room = ReturnType<(typeof import("trystero"))["joinRoom"]>;
 type Action = { send(data: unknown, opts?: { target?: string | string[] }): Promise<unknown>; onMessage: ((data: unknown, meta: { peerId: string }) => void) | null };
 
-const APP = `breachline-p${PROTOCOL}`; // pages on another protocol never meet
+const APP = `tokkor-p${PROTOCOL}`; // pages on another protocol never meet
 const CODE = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I
 const JOIN_MS = 12_000; // per try (two tries); a normal join takes about 3 s
 const RELAYS = 8; // how many public relays each side uses (the library's default is 5): any one they share is enough

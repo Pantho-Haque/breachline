@@ -1,7 +1,7 @@
 "use client";
 // The match-loading screen: both line-ups, the map, and the load bar.
 import Link from "next/link";
-import { MODES, heroById, type GameMap, type Mode, type Side } from "@breachline/game";
+import { MODES, heroById, type GameMap, type Mode, type Side } from "@tokkor/game";
 import { loadFraction, loadLabel, type LoadState } from "./HeroStage";
 import { MapPreview } from "./MapPreview";
 import { Portrait } from "./Portrait";

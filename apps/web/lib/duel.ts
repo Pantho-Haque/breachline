@@ -1,7 +1,7 @@
 // The "beat me" duel: a 75-second deathmatch against bots whose map, seed and bot level travel in a link, so a friend
 // plays the same setup whenever they like and tries to beat the score. No server.
 // ponytail: the score sits in the link in plain sight, so it can be faked; fine between friends, a prize needs a server.
-import { MAPS, type Difficulty } from "@breachline/game";
+import { MAPS, type Difficulty } from "@tokkor/game";
 import { callsign } from "./storage";
 
 export const DUEL_SECONDS = 75;

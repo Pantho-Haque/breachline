@@ -68,8 +68,8 @@ class Game {
     page.on("dialog", (d) => d.accept().catch(() => {}));
     await page.goto(`${BASE}/how-to-play`);
     await page.evaluate((n) => {
-      localStorage.setItem("breachline:v1:profile", JSON.stringify({ name: n, hero: "kestrel", difficulty: "normal", mode: "standard" }));
-      localStorage.setItem("breachline:v1:settings", JSON.stringify({ preset: "low", volume: 0 }));
+      localStorage.setItem("tokkor:v1:profile", JSON.stringify({ name: n, hero: "kestrel", difficulty: "normal", mode: "standard" }));
+      localStorage.setItem("tokkor:v1:settings", JSON.stringify({ preset: "low", volume: 0 }));
     }, name);
     this.players.push(p);
     return p;
@@ -239,7 +239,7 @@ for (const map of ["gulshan2", "mirpur", "uttara"]) await scenario(`match on ${m
 
   // Ben leaves from the pause menu: a bot takes the seat, the others play on
   await b.page.keyboard.press("Escape"); await b.page.evaluate(() => document.exitPointerLock());
-  await button(b, "Leave match").click(); await b.page.getByRole("link", { name: "Leave match" }).click();
+  await button(b, "Quit match").click(); await b.page.getByRole("link", { name: "Quit match" }).click();
   await b.page.waitForURL(`${BASE}/`);
   for (const p of [a, c]) await until(p, (id) => window.__bl.m.players.find((x) => x.id === id).bot === true, b.id).catch(() => assert.fail(`${p.name}: no bot took Ben's seat`));
 
@@ -259,9 +259,10 @@ await scenario("host leaves mid-match: guests are told and can get out", async (
   const [a, b] = await g.party(["Ana", "Ben"]);
   await g.match([a, b], "kiln");
   await a.page.evaluate(() => document.exitPointerLock());
-  await button(a, "Leave match").click(); await a.page.getByRole("link", { name: "Leave match" }).click();
+  await button(a, "Quit match").click(); await a.page.getByRole("link", { name: "Quit match" }).click();
   const box = await alert(b, /host left/i, 15_000);
   if (SHOTS) await b.page.screenshot({ path: `${SHOTS}/host-left.png` });
+  assert.ok(await b.page.locator(".quit-x a").isVisible(), "or out to the menu");
   await box.getByRole("link", { name: "Play online" }).click();
   await b.page.getByRole("button", { name: "Create a party" }).click(); // starts a party of their own
   await b.page.locator(".online-member.me").waitFor();

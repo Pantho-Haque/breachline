@@ -1,6 +1,6 @@
 // Everything a player keeps, in this browser's local storage, under versioned keys.
 // Blocked or empty storage (private windows, cleared data) never breaks the game: reads fall back to defaults.
-import { MAPS, type Difficulty, type Mode } from "@breachline/game";
+import { MAPS, type Difficulty, type Mode } from "@tokkor/game";
 import { today, xpFor, type XpGain } from "./progress";
 
 export type Action =
@@ -15,7 +15,7 @@ export interface Settings {
   volume: number; // 0..1
   musicVolume: number; // 0..1, menu and hero-select music
   menuSound: boolean; // the menu's sound on/off toggle (music and UI blips)
-  voice: boolean; // spoken announcer lines (browser speech) on top of the stings
+  voice: boolean; // the heroes' and the announcer's spoken lines, on top of the stings
   preset: "low" | "medium" | "high";
   highlight: string; // enemy highlight colour
   reducedFlash: boolean;
@@ -49,7 +49,9 @@ export const DEFAULTS = {
   mastery: {} as Record<string, number>,
 };
 type Key = keyof typeof DEFAULTS;
-const storageKey = (k: Key) => `breachline:v1:${k}`;
+const storageKey = (k: Key) => `tokkor:v1:${k}`;
+/** The saved text under a `tokkor:` key, or under the game's first name (Breachline, until December 2026): players keep their progress. */
+export const savedItem = (key: string) => globalThis.localStorage?.getItem(key) ?? globalThis.localStorage?.getItem(key.replace("tokkor", "breachline"));
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 /** A saved object over its defaults, field by field: a saved field only counts when it has the default's type. */
@@ -69,7 +71,7 @@ const isRecord = (h: unknown): h is MatchRecord => isObj(h) && typeof h.at === "
 export function load<K extends Key>(k: K): (typeof DEFAULTS)[K] {
   const fallback = DEFAULTS[k];
   try {
-    const raw = globalThis.localStorage?.getItem(storageKey(k));
+    const raw = savedItem(storageKey(k));
     if (!raw) return structuredClone(fallback);
     const value = JSON.parse(raw);
     if (k === "history") return (Array.isArray(value) ? value.filter(isRecord) : []) as (typeof DEFAULTS)[K];

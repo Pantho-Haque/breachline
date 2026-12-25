@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-export const metadata = { title: "Not found · Breachline" };
+export const metadata = { title: "Not found · টক্কর" };
 
 export default function NotFound() {
   return (

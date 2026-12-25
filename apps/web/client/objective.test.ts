@@ -1,7 +1,7 @@
 // objectiveOf (the HUD's Charge state, waypoints, prompts) and keyLabel, on real matches.
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { MODES, TIMINGS, createMatch, sideOf, step, type InputCommand, type Match, type Mode, type PlayerSetup } from "@breachline/game";
+import { MODES, TIMINGS, createMatch, sideOf, step, type InputCommand, type Match, type Mode, type PlayerSetup } from "@tokkor/game";
 import { keyLabel, objectiveOf } from "./objective";
 
 const six = (): PlayerSetup[] => ["me", "b1", "b2", "b3", "b4", "b5"].map((id, i) => ({ id, name: id, team: i < 3 ? 0 : 1, hero: ["kestrel", "ember", "murk", "lumen", "anvil", "mend"][i]!, bot: i > 0 }));

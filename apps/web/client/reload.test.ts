@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { WEAPONS, type Player } from "@breachline/game";
+import { WEAPONS, type Player } from "@tokkor/game";
 import { FORE, LOAD, newSample, reloadCues, reloadPlan, reloadProgress, samplePlan, type Plan } from "./reload";
 
 const ids = Object.keys(WEAPONS).filter((id) => id !== "knife");

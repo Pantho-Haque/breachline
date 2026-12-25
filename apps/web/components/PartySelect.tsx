@@ -2,9 +2,10 @@
 // Online hero select (the party's "select" phase, client/p2p.ts): the same screen as the bot match's hero select, with
 // your real teammates' picks live, the host's clock, and Lock In. A hero a teammate has locked can't be taken; one
 // they only hover can. It ends when everyone has locked, or at zero (your hovered hero locks in).
+import { goFull } from "@/lib/fullscreen";
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
-import { HEROES, heroById, type Ability, type AbilityKey } from "@breachline/game";
+import { HEROES, heroById, type Ability, type AbilityKey } from "@tokkor/game";
 import { AbilityIcon } from "./AbilityIcon";
 import { AbilityPreview } from "./AbilityPreview";
 import { Portrait } from "./Portrait";
@@ -120,7 +121,7 @@ export function PartySelect({ party }: { party: Party }) {
             })}
           </div>
         </div>
-        <button type="button" className={`sel-lock${peek && !locked ? " taken" : ""}`} disabled={locked || !!peek} onClick={() => party.change({ t: "lock" })}>
+        <button type="button" className={`sel-lock${peek && !locked ? " taken" : ""}`} disabled={locked || !!peek} onClick={() => { goFull(); party.change({ t: "lock" }); }}>
           {locked ? (allIn ? "Starting…" : "Waiting for team…") : peek ? `Locked by ${lockedBy(peek)?.name}` : "Lock in"}
         </button>
       </footer>

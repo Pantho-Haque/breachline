@@ -3,7 +3,7 @@
 // cues on the way. render.ts poses the first-person hands and the gun's parts from a sample; game.ts plays the cues.
 // Offsets are gun-local metres (grip at 0, barrel along -z), from where each thing sits on the gun.
 import * as THREE from "three";
-import { WEAPONS, type Player } from "@breachline/game";
+import { WEAPONS, type Player } from "@tokkor/game";
 import { gripPose, type Grip, type GripPose, type HandRig } from "./guns";
 
 export type V3 = [number, number, number];

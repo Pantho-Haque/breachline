@@ -2,7 +2,7 @@
 // (built on first use), so a new copy per throw costs no upload and no shader. Every material is a plain
 // MeshStandardMaterial (lit, emissive, no maps): tinted copies share one program. Sizes are world metres.
 import * as THREE from "three";
-import type { AbilityKind, Prop } from "@breachline/game";
+import type { AbilityKind, Prop } from "@tokkor/game";
 
 /** Prop looks: the cast props plus the Lantern's dart (the wrist bow fires it). */
 export type PropLook = Prop | "lantern" | "blade";

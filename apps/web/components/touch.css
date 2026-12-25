@@ -21,7 +21,7 @@
 .tc-aim { right: 186px; bottom: 96px; }
 .tc-reload { right: 150px; bottom: 12px; width: 50px; height: 50px; }
 .tc-swap { right: 84px; bottom: 12px; width: 50px; height: 50px; }
-.tc-pause { right: 12px; top: 10px; width: 42px; height: 42px; }
+.tc-pause { right: 10px; top: 8px; width: 48px; height: 48px; }
 
 /* the HUD: rebuilt for a small screen, nothing under 11 px. Health and ammo sit in the middle, between the thumbs. */
 .stage.touch .hud { inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); font-size: 14px; }
@@ -32,7 +32,7 @@
 .stage.touch .hud .timer { font-size: 1.3rem; padding: 1px 10px 2px; }
 .stage.touch .hud .score { font-size: 1.35rem; text-shadow: 0 1px 3px #000; }
 .stage.touch .hud .clock { font-size: 0.8rem; letter-spacing: 0.02em; }
-.stage.touch .hud .feed { top: 8px; right: 62px; gap: 3px; }
+.stage.touch .hud .feed { top: 8px; right: 66px; gap: 3px; }
 .stage.touch .hud .kf { padding: 2px 8px; gap: 6px; font-size: 0.78rem; }
 .stage.touch .hud .kf:nth-last-child(n + 4) { display: none; }
 .stage.touch .hud .vitals, .stage.touch .hud .ammo { bottom: 10px; height: 46px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; background: rgba(8, 11, 16, 0.62); }
@@ -55,6 +55,7 @@
 .tc-turn { position: absolute; inset: 0; z-index: 60; display: none; place-content: center; justify-items: center; gap: 8px; text-align: center; background: #12060f; }
 .tc-turn b { font-size: 1.8rem; color: #ffd21f; }
 @media (orientation: portrait) { .stage.touch .tc-turn { display: grid; } }
+.stage.touch .pn-menu .pn-btn { min-height: 46px; }
 .stage.touch .pn-back { min-height: 44px; padding: 10px 16px 10px 0; }
 @media (max-width: 720px) { /* the smallest phones: health and ammo squeeze between the thumbs */
   .stage.touch .hud .vitals, .stage.touch .hud .ammo { padding: 0 8px; }

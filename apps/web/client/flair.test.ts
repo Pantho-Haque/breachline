@@ -2,7 +2,7 @@
 // and the crosshair's three marker tiers. LocalGame on a seeded match, renderer stubbed (as in game-hud.test.ts).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
-import { ECONOMY, createMatch, heroById, type GameEvent, type Match, type Mode, type PlayerSetup } from "@breachline/game";
+import { ECONOMY, createMatch, heroById, type GameEvent, type Match, type Mode, type PlayerSetup } from "@tokkor/game";
 import { DEFAULTS } from "../lib/storage";
 import type { HudState } from "./game";
 

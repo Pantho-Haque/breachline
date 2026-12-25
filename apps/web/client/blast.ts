@@ -5,7 +5,7 @@
 // uploads it); per frame only buffers, uniforms and transforms change. No light of its own: it borrows the camera's
 // muzzle-flash PointLight for the first instants (a new light would change every shader program).
 import * as THREE from "three";
-import type { Vec } from "@breachline/game";
+import type { Vec } from "@tokkor/game";
 import type { Settings } from "@/lib/storage";
 
 export const BLAST_R = 8; // match.ts: the detonation hurts everyone within 8 m (2D)

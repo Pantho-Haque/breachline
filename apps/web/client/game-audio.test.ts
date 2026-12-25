@@ -2,7 +2,7 @@
 // comm call from a dead player. The renderer is a stub; the Sound is swapped for a recorder; the match is seeded.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
-import { createMatch, type GameEvent, type Match, type PlayerSetup } from "@breachline/game";
+import { createMatch, type GameEvent, type Match, type PlayerSetup } from "@tokkor/game";
 import { DEFAULTS } from "../lib/storage";
 
 vi.mock("@/lib/storage", () => import("../lib/storage"));
@@ -19,7 +19,7 @@ beforeEach(() => { (globalThis as { document?: unknown }).document = doc; });
 afterEach(() => { delete (globalThis as { document?: unknown }).document; });
 
 const six = (): PlayerSetup[] => ["me", "b1", "b2", "b3", "b4", "b5"].map((id, i) => ({ id, name: id, team: i < 3 ? 0 : 1, hero: ["kestrel", "ember", "murk", "lumen", "anvil", "mend"][i]!, bot: i > 0 }));
-type Calls = { hit: boolean[]; beep: number; cues: string[]; ping: boolean[] };
+type Calls = { said: string[]; hit: boolean[]; beep: number; cues: string[]; ping: boolean[] };
 type Priv = {
   m: Match; paused: boolean; call: number | null; last: number;
   handle(e: GameEvent[]): void; frame(t: number): void;
@@ -34,13 +34,29 @@ async function game() {
   const g = new LocalGame(canvas, {} as never, { hero: "kestrel", difficulty: "normal", name: "Ada", settings: structuredClone(DEFAULTS.settings) }, () => {}, { blind: el(), crosshair: el(), perf: el() });
   const p = g as unknown as Priv;
   p.m = createMatch({ players: six(), seed: 7, mode: "standard" });
-  const calls: Calls = { hit: [], beep: 0, cues: [], ping: [] };
-  const rec = new Proxy({}, { get: (_, k) => k === "hit" ? (h: boolean) => calls.hit.push(h) : k === "beep" ? () => calls.beep++ : k === "cue" ? (c: string) => calls.cues.push(c) : k === "ping" ? (e: boolean) => calls.ping.push(e) : () => {} });
+  const calls: Calls = { said: [], hit: [], beep: 0, cues: [], ping: [] };
+  const rec = new Proxy({}, { get: (_, k) => k === "hit" ? (h: boolean) => calls.hit.push(h) : k === "beep" ? () => calls.beep++ : k === "cue" ? (c: string) => calls.cues.push(c) : k === "ping" ? (e: boolean) => calls.ping.push(e) : k === "say" ? (h: string, l: string) => calls.said.push(`${h} ${l}`) : () => {} });
   (g as unknown as { sound: unknown }).sound = rec;
   return { p, m: p.m, calls, game: g, canvas };
 }
 
 describe("LocalGame audio", () => {
+  it("heroes speak at their moments: start, ultimates, kills, low health once, the end", async () => {
+    const { p, m, calls } = await game();
+    p.handle([]);
+    p.handle([{ t: "ability", id: "b3", key: "X", kind: "lance", pos: { x: 0, y: 0, z: 0 } }, { t: "ability", id: "b3", key: "C", kind: "moth", pos: { x: 0, y: 0, z: 0 } }]);
+    p.handle([{ t: "kill", killer: "b1", victim: "b3", weapon: "lancer", head: false }]);
+    for (const victim of ["b3", "b4", "b5"]) p.handle([{ t: "kill", killer: "me", victim, weapon: "lancer", head: false }]);
+    m.players[0]!.hp = 20;
+    for (let i = 0; i < 2; i++) p.handle([{ t: "hit", id: "me", by: "b4", dmg: 5, head: false }]);
+    p.handle([{ t: "match", winner: 0, reason: "" }]);
+    expect(calls.said).toEqual(["kestrel start", "lumen ult", "ember kill", "kestrel kill", "kestrel kill", "kestrel multi", "kestrel low", "kestrel win"]);
+  });
+  it("every line a hero can say has a recording", async () => {
+    const { existsSync } = await import("node:fs");
+    const cast = (await import("../../../tools/cast/cast.json")).default as Record<string, { lines: Record<string, string> }>;
+    for (const [who, c] of Object.entries(cast)) for (const l of Object.keys(c.lines)) expect(existsSync(new URL(`../public/voice/heroes/${who}/${l}.mp3`, import.meta.url)), `${who}/${l}`).toBe(true);
+  });
   it("a shotgun blast (11 pellet hits in one step) plays one hit tone, a headshot tone if any pellet hit the head", async () => {
     const { p, calls } = await game();
     const hit = (head: boolean): GameEvent => ({ t: "hit", id: "b3", by: "me", head } as unknown as GameEvent);

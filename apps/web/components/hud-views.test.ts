@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ARMOR, ECONOMY, HEROES, MODES, WEAPONS, buy, createMatch, type Match, type Mode, type PlayerSetup } from "@breachline/game";
+import { ARMOR, ECONOMY, HEROES, MODES, WEAPONS, buy, createMatch, type Match, type Mode, type PlayerSetup } from "@tokkor/game";
 import { DEFAULTS } from "../lib/storage";
 import type { HudState } from "../client/game";
 
@@ -504,11 +504,11 @@ describe("coach tips", () => {
     (globalThis as { localStorage?: unknown }).localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) };
     try {
       expect(readTips()).toEqual({ matches: 0, seen: [] });
-      mem.set("breachline:v1:tips", "1"); // the first version stored "1" after match one
+      mem.set("tokkor:v1:tips", "1"); // the first version stored "1" after match one
       expect(readTips()).toEqual({ matches: 1, seen: [] });
-      mem.set("breachline:v1:tips", JSON.stringify({ matches: 2, seen: ["atk-side", 5, null] }));
+      mem.set("tokkor:v1:tips", JSON.stringify({ matches: 2, seen: ["atk-side", 5, null] }));
       expect(readTips()).toEqual({ matches: 2, seen: ["atk-side"] });
-      mem.set("breachline:v1:tips", JSON.stringify({ matches: "lots" }));
+      mem.set("tokkor:v1:tips", JSON.stringify({ matches: "lots" }));
       expect(readTips().matches).toBe(0);
       (globalThis as { localStorage?: unknown }).localStorage = { getItem() { throw new Error("blocked"); } };
       expect(readTips().matches).toBeGreaterThanOrEqual(2);

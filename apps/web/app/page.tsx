@@ -3,7 +3,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { HEROES, MAPS, MODES, heroById, type Difficulty, type Mode } from "@breachline/game";
+import { HEROES, MAPS, MODES, heroById, type Difficulty, type Mode } from "@tokkor/game";
 import { Portrait } from "@/components/Portrait";
 import { SettingsPanel } from "@/components/SettingsPanel";
 import { MapTiles, mapLabel } from "@/components/MapTiles";
@@ -16,6 +16,7 @@ import { levelOf, today } from "@/lib/progress";
 import { STEPS } from "@/client/tutorial";
 import { MasteryList } from "@/components/Mastery";
 import "./home.css";
+import { goFull } from "@/lib/fullscreen";
 
 // Three.js stays out of the first paint; the hero fades in once the models are loaded (and cached for the match).
 const HeroStage = dynamic(() => import("@/components/HeroStage").then((m) => m.HeroStage), { ssr: false });
@@ -67,7 +68,7 @@ export default function Menu() {
   const kd = stats.deaths ? (stats.kills / stats.deaths).toFixed(2) : stats.kills;
   const play = () => {
     const pick = profile.mode !== "deathmatch"; // the others go through hero select; deathmatch goes straight in with the last hero
-    if (!pick) music.fadeOut();
+    if (!pick) { music.fadeOut(); goFull(); }
     router.push(pick ? "/select" : `/play?${new URLSearchParams({ mode: profile.mode, hero: profile.hero, difficulty: profile.difficulty, map: pickMap(profile) })}`);
   };
   const join = () => router.push(`/online?code=${code}&join=1`);
@@ -79,7 +80,7 @@ export default function Menu() {
       <div className="home-tag" key={hero.id} aria-hidden="true"><b>{hero.name}</b><span>{hero.role}</span></div>
 
       <header className="home-top">
-        <h1 className="home-logo" aria-label="Breachline"><Logo /></h1>
+        <h1 className="home-logo" aria-label="টক্কর, Tokkor"><Logo /></h1>
         <nav className="home-nav" aria-label="Menu">
           {TABS.map(([id, label]) => (
             <button key={id} type="button" className="home-tab" aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>
@@ -163,7 +164,7 @@ export default function Menu() {
                   </div>
                 </section>
                 <button type="button" className={`home-pick home-train home-in${profile.trained ? " done" : ""}`}
-                  onClick={() => { music.fadeOut(); router.push(`/play?${new URLSearchParams({ mode: "practice", tutorial: "1", hero: profile.hero, map: "kiln" })}`); }}>
+                  onClick={() => { music.fadeOut(); goFull(); router.push(`/play?${new URLSearchParams({ mode: "practice", tutorial: "1", hero: profile.hero, map: "kiln" })}`); }}>
                   <Art heroes={["mend"]} />
                   <b>{profile.trained ? "Training" : "New here? Start the training"}</b>
                   <small>{profile.trained ? "Replay the basics on the range" : `${STEPS.length} short steps: move, shoot, aim, abilities. About 3 minutes`}</small>

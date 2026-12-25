@@ -11,7 +11,7 @@ const root = new URL("../../", import.meta.url).pathname;
 const AREAS = JSON.parse(readFileSync(join(root, "tools/maps/areas.json"), "utf8"));
 const ids = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(AREAS);
 const API = "https://api.openstreetmap.org/api/0.6/map";
-const UA = { "User-Agent": "breachline-map-tools/0.1" };
+const UA = { "User-Agent": "tokkor-map-tools/0.1" };
 const T = 3; // tiles per side
 
 const attrs = (s) => Object.fromEntries([...s.matchAll(/(\w+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));

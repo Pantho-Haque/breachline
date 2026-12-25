@@ -1,4 +1,4 @@
-# Breachline ability roster (design, rev 1)
+# Tokkor ability roster (design, rev 1)
 
 Six heroes, 24 abilities, **24 different core mechanics**. No two abilities share an effect: one smoke, one flash,
 one slow, one dash, one heal, and so on. Each one takes a mechanic *archetype* from the tactical hero-shooter genre

@@ -1,5 +1,5 @@
 "use client";
-import { HEROES, heroById, type AbilityKey } from "@breachline/game";
+import { HEROES, heroById, type AbilityKey } from "@tokkor/game";
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import type { HudState } from "@/client/game";
@@ -25,7 +25,7 @@ export function PracticePanel({ s, keys, act }: { s: HudState; keys: Settings["k
   useEffect(() => {
     if (!open) return;
     const on = (e: KeyboardEvent) => {
-      if (e.key === "Escape") act.close();
+      if (e.key === "Escape") { e.preventDefault(); act.close(); }
       const h = HEROES[Number(e.key) - 1];
       if (h && !e.repeat) act.hero(h.id);
     };

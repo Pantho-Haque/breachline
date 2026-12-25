@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { TIMINGS, type Match, type Player } from "@breachline/game";
+import { TIMINGS, type Match, type Player } from "@tokkor/game";
 import { ChargeModel, chargeWork, plantLegs, plantLift, workProgress } from "./charge";
 
 const geometries = (g: THREE.Object3D) => { const s = new Map<THREE.Object3D, THREE.BufferGeometry>(); g.traverse((o) => { if ((o as THREE.Mesh).isMesh) s.set(o, (o as THREE.Mesh).geometry); }); return s; };

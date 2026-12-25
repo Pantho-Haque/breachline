@@ -1,7 +1,7 @@
 // The match server, in the host's tab: a Web Worker so the host's own rendering (and a background tab's slowed
 // timers) can't stall everyone's match. Runs RoomCore: 30 ticks a second
 // against the wall clock, one snapshot diff per player per tick. The page (p2p.ts) relays peers' messages in and out.
-import { BotController, MAPS, NET, RoomCore, TIMINGS, createMatch, seatPlayers, type MapId, type Seat } from "@breachline/game";
+import { BotController, MAPS, NET, RoomCore, TIMINGS, createMatch, seatPlayers, type MapId, type Seat } from "@tokkor/game";
 
 export type HostIn =
   | { t: "init"; mid: string; seats: Seat[]; seed: number; map: MapId }

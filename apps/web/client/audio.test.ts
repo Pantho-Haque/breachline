@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BotController, HEROES, MODES, TIMINGS, createMatch, idleInput, step, type AbilityKind, type GameEvent, type PlayerSetup } from "@breachline/game";
+import { BotController, HEROES, MODES, TIMINGS, createMatch, idleInput, step, type AbilityKind, type GameEvent, type PlayerSetup } from "@tokkor/game";
 import { Announcer, FUSE_WHINE, Sound, blastHearing, setMuted, type Cue, type Sfx } from "./audio";
 
 const six = (): PlayerSetup[] => ["me", "b1", "b2", "b3", "b4", "b5"].map((id, i) => ({ id, name: id, team: i < 3 ? 0 : 1, hero: ["kestrel", "ember", "murk", "lumen", "anvil", "mend"][i]!, bot: true }));
@@ -133,6 +133,40 @@ describe("synthesized sounds", () => {
     priv.ctx.currentTime = 110; // later the queue is empty again: plays at once
     s.cue("planted");
     expect(starts[3]).toBeCloseTo(110.05, 5);
+  });
+
+  it("heroes take turns with the announcer, keep kill lines apart, fade with distance, and hush with the voice switch", async () => {
+    const s = new Sound(1, true);
+    s.unlock();
+    const priv = s as unknown as { lines: Map<string, { duration: number }>; heroLines: Map<string, Promise<{ duration: number }>>; ctx: { currentTime: number; createBufferSource: () => unknown } };
+    priv.lines.set("roundWon", { duration: 0.9 });
+    for (const k of ["mama/kill", "mama/ult", "mama/win"]) priv.heroLines.set(k, Promise.resolve({ duration: 2 }));
+    const starts: number[] = [], here = { x: 0, y: 0, z: 0 };
+    priv.ctx.createBufferSource = () => ({ buffer: null, connect: (n: unknown) => n, start: (t: number) => starts.push(t), stop: () => {} });
+    priv.ctx.currentTime = 100;
+    s.cue("roundWon");
+    await s.say("ember", "kill"); // the announcer is talking: too late to matter
+    expect(starts).toHaveLength(1);
+    await s.say("ember", "win", 3); // worth waiting for
+    expect(starts[1]).toBeGreaterThanOrEqual(starts[0]! + 0.9);
+    priv.ctx.currentTime = 110;
+    await s.say("ember", "kill");
+    priv.ctx.currentTime = 114;
+    await s.say("ember", "kill"); // too soon after the last one
+    expect(starts).toHaveLength(3);
+    priv.ctx.currentTime = 120;
+    await s.say("ember", "ult", 1, here, 0, { x: 0, y: 0, z: 60 }); // out of earshot
+    await s.say("nobody", "ult");
+    s.voice = false;
+    await s.say("ember", "ult");
+    expect(starts).toHaveLength(3);
+    s.voice = true;
+    await s.say("ember", "ult", 1, here, 0, { x: 0, y: 0, z: 5 });
+    expect(starts).toHaveLength(4);
+    for (const c of ["roundWon", "matchPoint", "swapped"]) priv.lines.set(c, { duration: 0.9 });
+    s.cue("roundWon"); s.cue("matchPoint"); s.cue("swapped"); // a hero talking delays the round calls, never drops them
+    expect(starts).toHaveLength(7);
+    expect(starts[4]).toBeGreaterThanOrEqual(starts[3]! + 2);
   });
 
   it("the master mute silences match sounds", () => {

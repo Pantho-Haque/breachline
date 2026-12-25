@@ -2,8 +2,8 @@
 import {
   BotController, ECONOMY, HEROES, MAPS, MOVE, NET, TIMINGS, WEAPONS, buy, createMatch, currentWeapon, heroById, idleInput, placementOf, sell, sideOf, siteAt, step, zoomsOf,
   type AbilityKey, type AbilityKind, type Difficulty, type GameEvent, type InputCommand, type Match, type Player, type Side, type Team,
-} from "@breachline/game";
-import { CALLS, MODES, ORB_TIME, TAG_SLOW, eyeOf, foes, freeMode, los, practiceHero, requestGun, resetPractice, type Mode, type ReportLine, type Vec } from "@breachline/game";
+} from "@tokkor/game";
+import { CALLS, MODES, ORB_TIME, TAG_SLOW, eyeOf, foes, freeMode, los, practiceHero, requestGun, resetPractice, type Mode, type ReportLine, type Vec } from "@tokkor/game";
 import { CommWheel, MapPing } from "./comms";
 import { nowS, type OnlineLink } from "./online";
 import { SLOW, drift, onTarget } from "./aim";
@@ -254,13 +254,14 @@ export class LocalGame {
    * AudioContext and its noise buffer, ~350 ms the first time): left to the first shot or announcer cue, that froze
    * a rule step in handle(). Before a click the context starts suspended; the click to play resumes it.
    */
-  warm() { this.sound.unlock(); return this.renderer.warm(this.m); }
+  warm() { this.sound.unlock(); this.sound.cast(this.m.players.map((p) => p.hero)); return this.renderer.warm(this.m); }
 
   // Audio can come back paused after the tab was hidden, restored from the back/forward cache or the Mac slept:
   // wake it whenever the page is shown again or the player clicks or presses a key.
   private wake = () => { if (document.visibilityState === "visible") this.sound.unlock(); };
-  // Cmd+W / Ctrl+W or a stray reload mid-match: let the browser ask "Leave site?" instead of losing the match.
-  private guard = (e: BeforeUnloadEvent) => { if (!this.m.over && this.m.mode !== "practice") { e.preventDefault(); e.returnValue = ""; } };
+  // Cmd+W / Ctrl+W or a stray reload while playing 3v3: let the browser ask "Leave site?" instead of losing the match.
+  // Not with the menu open, and not in a 75-second duel: closing the tab there just closes it.
+  private guard = (e: BeforeUnloadEvent) => { if (this.controls.locked && !this.m.over && this.m.mode !== "practice" && !this.opts.duel) { e.preventDefault(); e.returnValue = ""; } };
   private lifecycle(on: boolean) {
     const f = on ? "addEventListener" : "removeEventListener";
     for (const t of ["pageshow", "pointerdown", "keydown"] as const) window[f](t, this.wake, true);
@@ -560,6 +561,19 @@ export class LocalGame {
 
   private ear = { x: 0, y: 0, z: 0 };
   private fired = new Set<string>();
+  /** The heroes talk (audio.ts say): your start, low health, win and loss; everyone's kills and ultimates, from where they stand. */
+  private spoke = { start: false, low: false };
+  private heroTalk(e: GameEvent, ear: { x: number; y: number; z: number }) {
+    const m = this.m, me = this.me, yaw = this.controls.yaw, hear = (p: Player) => (p.id === this.viewTarget().id ? null : p.pos);
+    const by = (id: string | null) => { const p = m.players.find((q) => q.id === id); return p?.dummy ? undefined : p; };
+    if (e.t === "ability" && e.key === "X") { const p = by(e.id); if (p) void this.sound.say(p.hero, "ult", 2, ear, yaw, hear(p)); }
+    else if (e.t === "kill") {
+      const p = by(e.killer), mine = p?.id === this.local;
+      if (p && e.victim !== e.killer) void this.sound.say(p.hero, mine && this.flair.streak > 2 ? "multi" : "kill", 0.6, ear, yaw, hear(p));
+    } else if (e.t === "hit" && e.id === this.local && me.alive && me.hp < 35 && !this.spoke.low) { this.spoke.low = true; void this.sound.say(me.hero, "low", 1); }
+    else if (e.t === "respawn" && e.id === this.local || e.t === "phase" && e.phase === "buy") this.spoke.low = false;
+    else if (e.t === "match" && e.winner !== "draw") void this.sound.say(me.hero, (m.mode === "deathmatch" ? e.top === this.local : e.winner === me.team) ? "win" : "loss", 3);
+  }
   private handle(events: GameEvent[]) {
     const m = this.m, me = this.me, view = this.viewTarget(), ear = this.ear; // runs every step: reused, not eyeOf()
     ear.x = view.pos.x; ear.y = view.pos.y + (view.crouching ? MOVE.crouchEye : MOVE.eye); ear.z = view.pos.z;
@@ -570,8 +584,10 @@ export class LocalGame {
     this.footsteps(ear);
     this.reloadSounds(ear);
     this.announcer.step(m, events);
+    if (!this.spoke.start) { this.spoke.start = true; void this.sound.say(me.hero, "start", 2); }
     let hits = 0, head = false, killed = false; // a shotgun blast is up to 11 pellet hits in one step: one hit tone, a headshot if any pellet was
     for (const e of events) {
+      if (e.t !== "kill") this.heroTalk(e, ear);
       if (e.t === "phase") this.controls.aiming = null; // a placement aimed in the buy phase doesn't carry into combat
       if (e.t === "cast" && e.id === this.local && e.stage === "release") this.casts.push(e.key);
       if (e.t === "refused" && e.id === this.local && e.why === "noTarget") this.refused.push(e.key);
@@ -598,6 +614,7 @@ export class LocalGame {
         }
         if (e.killer === this.local && victim && e.victim !== this.local) this.film?.kill(victim.name, (victim.id === "b3" ? 10 : 0) + f.streak + (e.head ? 0.5 : 0)); // b3 wears the friend's name
         if (e.killer === this.local) this.sound.kill(f.streak, e.head);
+        this.heroTalk(e, ear); // after the streak is counted
         if (e.victim === this.local) {
           const mates = m.players.some((p) => p.alive && p.team === me.team && p.id !== this.local);
           this.say(`Killed by ${name(e.killer)}${freeMode(m) ? " · back in 2 s" : mates ? " · click to watch a teammate" : ""}`, "bad");

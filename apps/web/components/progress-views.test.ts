@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { HEROES, createMatch, type Match, type Mode, type PlayerSetup } from "@breachline/game";
+import { HEROES, createMatch, type Match, type Mode, type PlayerSetup } from "@tokkor/game";
 import { DEFAULTS, type MatchXp } from "../lib/storage";
 import { masteryOf, masteryToNext } from "../lib/progress";
 import type { HudState } from "../client/game";
@@ -57,8 +57,8 @@ describe("hero mastery views", () => {
   it("the Career list: every hero, most played first, unplayed ones say so", async () => {
     const { MasteryList } = await import("./Mastery");
     const html = renderToStaticMarkup(createElement(MasteryList, { mastery: { mend: 5000, anvil: 100 } }));
-    const names = [...html.matchAll(/<b>([A-Z][a-z]+)<\/b>/g)].map((m) => m[1]);
-    expect(names.slice(0, 2)).toEqual(["Mend", "Anvil"]);
+    const names = [...html.matchAll(/<b>([A-Z][A-Za-z -]+)<\/b>/g)].map((m) => m[1]);
+    expect(names.slice(0, 2)).toEqual(["Ammu", "Darwan Chacha"]);
     expect(names).toHaveLength(HEROES.length);
     expect(html.match(/Not played yet/g)).toHaveLength(HEROES.length - 2);
     expect(html).toContain(`${masteryOf(5000).into.toLocaleString("en")} / ${masteryOf(5000).need.toLocaleString("en")} XP`); // 600 / 1,600
@@ -91,7 +91,7 @@ describe("match summary: what the match earned", () => {
     expect(t).toContain("Account level Level 1 → 2 +1,290 XP");
     expect(t).toMatch(/Match played \+100.*Rounds won \+150.*Kills and assists \+145.*Result \+250.*First win today ×2 \+645/);
     expect(t).toContain("Level up");
-    expect(t).toMatch(/Lumen mastery Silver · Lv 6 Level 5 → 6 \+645 XP/);
+    expect(t).toMatch(/News Reader mastery Silver · Lv 6 Level 5 → 6 \+645 XP/);
     expect(t).toContain("Silver reached");
   });
   it("no level change: no badges; a zero line (no first win) isn't listed", async () => {
@@ -100,7 +100,7 @@ describe("match summary: what the match earned", () => {
     expect(t).not.toContain("Level up");
     expect(t).not.toContain("Mastery up");
     expect(t).not.toContain("First win today");
-    expect(t).toContain("Kestrel mastery Bronze · Lv 1 Level 1 +645 XP");
+    expect(t).toContain("Delivery Bhai mastery Bronze · Lv 1 Level 1 +645 XP");
   });
   it("online: back to the party instead of Play again / Change hero", async () => {
     const html = await summary({ gain, before: 0, after: 100, hero: { id: "kestrel", gain: 50, before: 0, after: 50 } }, true);

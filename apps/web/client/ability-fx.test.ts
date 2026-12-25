@@ -3,7 +3,7 @@
 // Also: what flies is a real prop on its arc, thrown props match the rules' cast props, and nothing grows the pools.
 import { beforeAll, describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { HEROES, createMatch, damage, flightAt, heroById, idleInput, parseMap, step, type AbilityKey, type GameEvent, type Match, type Vec } from "@breachline/game";
+import { HEROES, createMatch, damage, flightAt, heroById, idleInput, parseMap, step, type AbilityKey, type GameEvent, type Match, type Vec } from "@tokkor/game";
 
 // No DOM in these tests: a canvas whose 2D context accepts anything (the effect textures are drawn on canvases).
 beforeAll(() => {

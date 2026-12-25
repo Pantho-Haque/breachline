@@ -1,7 +1,7 @@
 "use client";
 import { isTouch } from "../lib/touch";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CELL, DHAKA_CALLOUTS, MAPS, type GameMap, type Side } from "@breachline/game";
+import { CELL, DHAKA_CALLOUTS, MAPS, type GameMap, type Side } from "@tokkor/game";
 import type { HudState } from "@/client/game";
 import { load } from "@/lib/storage";
 import { teamColors } from "@/lib/team";

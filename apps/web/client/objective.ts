@@ -1,7 +1,7 @@
 // What the local player should be doing about the Charge, for the HUD (pushHud, 10 Hz). Waypoint sources are live
 // objects (a player, the match's Charge), so the HUD's own frame loop can track them without a new snapshot.
 import type * as THREE from "three";
-import { MODES, TIMINGS, clearLine, freeMode, siteAt, sideOf, type GameMap, type Match, type Vec } from "@breachline/game";
+import { MODES, TIMINGS, clearLine, freeMode, siteAt, sideOf, type GameMap, type Match, type Vec } from "@tokkor/game";
 
 export interface Waypoint { id: string; label: string; tone: "site" | "charge" | "ally" | "danger"; src: { pos: Vec }; lift: number; onlyOff?: boolean }
 export interface ObjectiveState {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createMatch } from "@breachline/game";
+import { createMatch } from "@tokkor/game";
 import { statusOf } from "./status";
 
 const me = () => createMatch({ seed: 1, players: [{ id: "a", name: "A", team: 0, hero: "kestrel", bot: false }, { id: "b", name: "B", team: 1, hero: "anvil", bot: false }] }).players[0]!;

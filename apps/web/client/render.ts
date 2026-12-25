@@ -1,11 +1,11 @@
 // Three.js view of a Match. Reads match state; never changes it.
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { HEROES, TALONS, WEAPONS, heroById, type Gesture, type GameEvent, type GameMap, type Match, type Player, type Vec } from "@breachline/game";
+import { HEROES, TALONS, WEAPONS, heroById, type Gesture, type GameEvent, type GameMap, type Match, type Player, type Vec } from "@tokkor/game";
 import type { Assets, ClipName } from "./assets";
 import { GRIP_SHIFT, KNIFE_LEFT_WRIST, SUPPRESSED, adsPose, sightGlass, VIEW_BODY, VIEW_CHARGE, VIEW_ELBOW, VIEW_MOTION, VIEW_POSE, VIEW_REACH, VIEW_SCALE, gripPose, grips, gunMesh, handRig, holdClip, holdKind, measureHolds, viewArms, type GripPose, type HandRig, type Holds } from "./guns";
 import { blobShadow, buildWorld } from "./world";
-import { ARM_BONES, WITH_SHOULDER, fpArms, twistArm, type ArmChain } from "./fparms";
+import { ARM_BONES, fpArms, twistArm, type ArmChain } from "./fparms";
 import { CAST_FX, Fx, auraOf, noAura, rimLight } from "./fx";
 import { ChargeBlast } from "./blast";
 import { animateProp, propMesh, setBlades, type PropLook } from "./props";
@@ -660,9 +660,9 @@ export class Renderer {
       mixer.stopAllAction();
       const at = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3());
       const reach = at(RightArm).distanceTo(at(RightForeArm)) + at(RightForeArm).distanceTo(at(hand));
-      // Only the arms (closed at the cut, with forearm twist bones): the head (the camera is inside it), torso,
-      // shoulder armour, cloaks and legs would fill the view.
-      const chains = fpArms(model, FP_SHOULDER.has(heroId) ? WITH_SHOULDER : ARM_BONES);
+      // Only the arms (closed at the cut, with forearm twist bones): the head (the camera is inside it), torso and legs
+      // would fill the view.
+      const chains = fpArms(model, ARM_BONES);
       const twist: FpBody["twist"] = [chains.find((c) => c.side === "Right") ?? null, chains.find((c) => c.side === "Left") ?? null];
       const actions = new Map<ClipName, THREE.AnimationAction>();
       for (const name of [...new Set(KINDS.map(holdClip)), "reload-walk"] as ClipName[]) {
@@ -1348,11 +1348,6 @@ function half(clip: THREE.AnimationClip, part: "legs" | "upper") {
   }
   return h[part];
 }
-
-/** Heroes whose first-person arms keep the collarbone's skin too: their pauldrons hang over the shoulder, and cut at
- *  the arm their sleeve's end showed in the bottom corner (screen covered by it, rifle at the hip: Anvil 15.7% → 1.9%,
- *  Mend 6.6% → 1.6%; for the others it covers more, and Lumen's collarbone brought a shard of its cape). */
-const FP_SHOULDER = new Set(["anvil", "mend"]);
 
 /** Ally tag width, in the fixed-size sprite units the pings use (the tag is 4:1). */
 const TAG_W = 0.3;

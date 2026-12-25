@@ -1,5 +1,5 @@
 "use client";
-import { CALLS } from "@breachline/game";
+import { CALLS } from "@tokkor/game";
 import type { HudState } from "@/client/game";
 import "./panels.css";
 

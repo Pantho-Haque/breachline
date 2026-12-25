@@ -26,7 +26,7 @@ export function DuelResult({ s, duel, name, hero, onAgain }: { s: HudState; duel
   const [style, setStyle] = useState<PosterId>("news");
   const [wantVideo, setWantVideo] = useState(true);
   const thumbs = useRef<Partial<Record<PosterId, HTMLCanvasElement | null>>>({});
-  const played = { duel, stats: { ...o, score }, name, hero, site: `${location.host}/duel` };
+  const played = { duel, stats: { ...o, score }, name, hero, site: `টক্কর · ${location.host}/duel` };
   useEffect(() => {
     let live = true;
     void drawPoster(canvas.current!, style, played).then(() => { if (live) setDrawn(true); });
@@ -61,12 +61,12 @@ export function DuelResult({ s, duel, name, hero, onAgain }: { s: HudState; duel
       if (stop || !clip || !videoType()) return;
       setFilmed(true);
       setPart(0);
-      const b = await makeVideo(clip, { name, score, who, site: location.host }, (p) => { if (!stop) setPart(p); }, () => stop).catch(() => null);
+      const b = await makeVideo(clip, { name, score, who, site: `টক্কর · ${location.host}` }, (p) => { if (!stop) setPart(p); }, () => stop).catch(() => null);
       if (stop) return;
       setPart(null);
       if (!b) return;
       url = URL.createObjectURL(b);
-      setVideo({ file: new File([b], `breachline-${who.id}.${b.type.includes("mp4") ? "mp4" : "webm"}`, { type: b.type }), url, secs: (performance.now() - t0) / 1000 });
+      setVideo({ file: new File([b], `tokkor-${who.id}.${b.type.includes("mp4") ? "mp4" : "webm"}`, { type: b.type }), url, secs: (performance.now() - t0) / 1000 });
     })();
     return () => { stop = true; setVideo(null); if (url) URL.revokeObjectURL(url); };
   }, [who]); // eslint-disable-line react-hooks/exhaustive-deps -- as above
@@ -84,7 +84,7 @@ export function DuelResult({ s, duel, name, hero, onAgain }: { s: HudState; duel
   }, []);
   const onVideo = wantVideo && filmed, making = onVideo && part !== null, clip = onVideo ? video : null; // what is on show: the video, or the poster (also while the video is made)
   const file = async () => clip?.file ?? poster();
-  const poster = () => new Promise<File | null>((r) => canvas.current!.toBlob((b) => r(b && new File([b], "breachline-poster.jpg", { type: "image/jpeg" })), "image/jpeg", 0.9));
+  const poster = () => new Promise<File | null>((r) => canvas.current!.toBlob((b) => r(b && new File([b], "tokkor-poster.jpg", { type: "image/jpeg" })), "image/jpeg", 0.9));
   const copy = async () => {
     try { await navigator.clipboard.writeText(`${words} ${link}`); setNote("Link copied. Paste it to a friend."); } catch { setNote(link); }
   };

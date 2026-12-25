@@ -8,7 +8,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { CELL, walkable, type Box, type GameMap, type Rect } from "@breachline/game";
+import { CELL, walkable, type Box, type GameMap, type Rect } from "@tokkor/game";
 import type { Settings } from "@/lib/storage";
 import { isTouch } from "../lib/touch";
 import { siteSigns, type SiteSigns } from "./sites";

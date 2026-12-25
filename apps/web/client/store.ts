@@ -4,7 +4,7 @@
 
 /** "/textures/brick/color.webp" → [content hash, bytes] */
 const MANIFEST: Record<string, [string, number]> = JSON.parse(process.env.NEXT_PUBLIC_ASSET_MANIFEST || "{}");
-const STORE = "breachline-files";
+const STORE = "tokkor-files";
 const urls = new Map<string, string>();
 
 /** The stored copy of a game file once download() has run; the plain path otherwise (and for files the build didn't list). */
@@ -36,6 +36,12 @@ async function fetchCounting(url: string, add: (n: number) => void): Promise<Blo
 export async function download(onProgress: (d: Download) => void): Promise<void> {
   // Cache Storage is missing on plain-http origins and can refuse (private windows): then files are kept in memory for this visit.
   const store = await globalThis.caches?.open(STORE).catch(() => null) ?? null;
+  // Files kept under the game's first name move over instead of downloading again.
+  if (store && await caches.has("breachline-files").catch(() => false)) {
+    const old = await caches.open("breachline-files");
+    for (const r of await old.keys()) { const hit = await old.match(r); if (hit) await store.put(r, hit).catch(() => {}); }
+    await caches.delete("breachline-files");
+  }
   const stored = new Set(((await store?.keys().catch(() => [])) ?? []).map((r) => keyOf(r.url)));
   const files = Object.entries(MANIFEST).filter(([path]) => !urls.has(path)).map(([path, [hash, size]]) => ({ path, size, key: `${path}?v=${hash}` }));
   const missing = files.filter((f) => !stored.has(f.key));

@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { heroById } from "@breachline/game";
+import { heroById } from "@tokkor/game";
 import { MapTiles, mapLabel, mapPicture } from "@/components/MapTiles";
 import { Portrait } from "@/components/Portrait";
 import { load, save } from "@/lib/storage";

@@ -8,7 +8,7 @@ const memory = () => {
   return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), clear: () => m.clear(), key: () => null, length: 0, m };
 };
 let store: ReturnType<typeof memory>;
-const put = (k: string, raw: string) => store.setItem(`breachline:v1:${k}`, raw);
+const put = (k: string, raw: string) => store.setItem(`tokkor:v1:${k}`, raw);
 const KEYS = ["profile", "settings", "history", "stats", "mastery"] as const;
 const JUNK = ["{not json", "null", "42", "\"text\"", "true", "[]", "{}", "[1,2,3]", "{\"keys\":null,\"crosshair\":null}"];
 const rec = (over: Partial<MatchRecord> = {}): MatchRecord => ({ at: 1, result: "win", score: [5, 3], hero: "kestrel", map: "kiln", difficulty: "normal", kills: 2, deaths: 1, assists: 0, headshots: 1, seconds: 600, ...over });

@@ -1,7 +1,7 @@
 // What's acting on the body you're looking through, as HUD pills with a countdown: the statuses abilities put on
 // you (Exposed, Pinned, Detained, Dazed, Slowed, Blinded, Revealed, Dragged) and your own buffs (Stoke, Furnace,
 // Healing, Shield). The world shows them on other bodies (fx.ts aura); this is your own.
-import type { Player } from "@breachline/game";
+import type { Player } from "@tokkor/game";
 
 export interface Status { id: string; label: string; left: number | null; good: boolean; }
 

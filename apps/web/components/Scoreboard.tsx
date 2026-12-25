@@ -1,5 +1,5 @@
 "use client";
-import { MODES, WEAPONS, heroById } from "@breachline/game";
+import { MODES, WEAPONS, heroById } from "@tokkor/game";
 import type { HudState, RoundResult } from "@/client/game";
 import { ReasonGlyph, REASON_TEXT } from "./AbilityIcon";
 import { Portrait } from "./Portrait";

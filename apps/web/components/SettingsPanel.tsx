@@ -78,7 +78,7 @@ export function SettingsPanel({ value, onChange, live = false }: { value: Settin
         <div className="pn-group" role="tabpanel">
           <Row label="Game volume" hint="Guns, abilities, footsteps"><Slider label="Game volume" value={value.volume} min={0} max={1} step={0.05} show={pct(value.volume)} onChange={(v) => set("volume", v)} /></Row>
           <Row label="Menu music"><Slider label="Menu music" value={value.musicVolume} min={0} max={1} step={0.05} show={pct(value.musicVolume)} onChange={(v) => set("musicVolume", v)} /></Row>
-          <Row label="Announcer voice" hint="Spoken round calls"><Switch label="Announcer voice" on={value.voice} onChange={(v) => set("voice", v)} /></Row>
+          <Row label="Voices" hint="Heroes and round calls, in Bangla"><Switch label="Voices" on={value.voice} onChange={(v) => set("voice", v)} /></Row>
         </div>
       )}
       {tab === "video" && (

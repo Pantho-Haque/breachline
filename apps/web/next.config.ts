@@ -22,7 +22,7 @@ for (const dir of [assetsUrl, "/textures", "/maps"]) {
 }
 
 const config: NextConfig = {
-  transpilePackages: ["@breachline/game"],
+  transpilePackages: ["@tokkor/game"],
   devIndicators: false,
   env: { ...(glb ? { NEXT_PUBLIC_ASSET_FORMAT: "glb", NEXT_PUBLIC_ASSETS_URL: "/assets-glb" } : {}), NEXT_PUBLIC_ASSET_MANIFEST: JSON.stringify(manifest) },
   // Files in public/ keep their names, so they can't be immutable: a week fresh, then served from cache while the CDN

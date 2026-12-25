@@ -3,7 +3,7 @@
 // update() only changes the outline's opacity (brighter while you carry the Charge).
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { CELL, cellAt, type GameMap } from "@breachline/game";
+import { CELL, cellAt, type GameMap } from "@tokkor/game";
 
 const GOLD = "#ffd04a"; // the minimap's site colour
 const COVER = new Set(["o", "m", "O"]);

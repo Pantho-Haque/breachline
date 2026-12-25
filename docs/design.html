@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Breachline Design Doc</title>
-<meta name="description" content="Breachline (codename): an original 3v3 tactical hero shooter for the browser (Next.js on Vercel, peer-to-peer online play). Interactive demo, requirements, architecture, deployment and player guide.">
+<title>Tokkor Design Doc</title>
+<meta name="description" content="টক্কর (Tokkor): an original 3v3 tactical hero shooter for the browser (Next.js on Vercel, peer-to-peer online play). Interactive demo, requirements, architecture, deployment and player guide.">
 <style>
 :root{
   --bg:#f3f4f6; --surface:#ffffff; --surface-2:#eceff3; --text:#14171c; --muted:#596270;
@@ -270,7 +270,7 @@ footer{padding:40px 0 60px;color:var(--muted);font-size:.88rem}
 
 <header class="top">
   <div class="wrap">
-    <div class="brand">BREACH<span>LINE</span></div>
+    <div class="brand"><span lang="bn">টক্কর</span></div>
     <nav class="links" aria-label="Sections">
       <a href="#demo">Demo</a><a href="#overview">Overview</a><a href="#assets">Characters</a><a href="#requirements">Requirements</a>
       <a href="#architecture">Architecture</a><a href="#roadmap">Roadmap</a><a href="#deployment">Deployment</a><a href="#players">For players</a>
@@ -283,8 +283,8 @@ footer{padding:40px 0 60px;color:var(--muted);font-size:.88rem}
 <!-- ======================= HERO + DEMO ======================= -->
 <section class="block" id="demo">
   <div class="wrap">
-    <div class="eyebrow">Design doc · v0.1 · codename</div>
-    <h1 style="font-size:clamp(1.9rem,4vw,2.8rem);letter-spacing:-.02em">Breachline: a 3v3 tactical hero shooter in the browser</h1>
+    <div class="eyebrow">Design doc · v0.1</div>
+    <h1 style="font-size:clamp(1.9rem,4vw,2.8rem);letter-spacing:-.02em">Tokkor: a 3v3 tactical hero shooter in the browser</h1>
     <p class="lead">Rounds of attack and defend: plant or defuse the Charge, spend funds in the buy phase, and win fights with precise guns and character abilities. It's three against three, matches never run over 15 minutes, and you play from a link: Next.js on Vercel, and online play with friends goes browser to browser, with one of you hosting. Every name, character, map and ability is original.</p>
 
     <div class="demo-tabs" role="tablist" aria-label="Demo screens">
@@ -317,7 +317,7 @@ footer{padding:40px 0 60px;color:var(--muted);font-size:.88rem}
           <polygon points="770,410 820,395 825,405" fill="#3be0aa"/>
         </svg>
         <div class="menu-left">
-          <div class="logo">BREACH<span>LINE</span></div>
+          <div class="logo"><span lang="bn">টক্কর</span></div>
           <div class="sub">3V3 · TACTICAL · HEROES</div>
           <button class="menu-item big" data-go="select">Play</button>
           <button class="menu-item" data-go="hud">Practice range</button>
@@ -761,7 +761,7 @@ footer{padding:40px 0 60px;color:var(--muted);font-size:.88rem}
     </div>
 
     <h3 style="margin:24px 0 10px">Project layout</h3>
-<pre>breachline/                 one repo · pnpm workspaces
+<pre>tokkor/                 one repo · pnpm workspaces
 ├─ web/                     Next.js → Vercel
 │  ├─ app/                  page.tsx (menu) · play/page.tsx (game, browser only)
 │  ├─ components/           hud/ buy/ select/ scoreboard/ settings/
@@ -862,7 +862,7 @@ footer{padding:40px 0 60px;color:var(--muted);font-size:.88rem}
       <div class="card">
         <h3>First visit</h3>
         <div class="steps">
-          <div><b>Open the link</b> (for example <code>breachline.vercel.app</code>) in Chrome, Edge, Firefox or Safari on a laptop or desktop.</div>
+          <div><b>Open the link</b> (for example <code>breachline-ten.vercel.app</code>) in Chrome, Edge, Firefox or Safari on a laptop or desktop.</div>
           <div><b>Pick a name.</b> The game makes a guest profile automatically. Linking an email later is optional, and keeps your history on other devices.</div>
           <div><b>Short tutorial</b> (about 3 min) in the practice range: moving, counter-strafing, recoil, buying, planting and defusing, and abilities.</div>
           <div><b>Click the game</b> to capture the mouse, and press <kbd>Esc</kbd> to get it back.</div>
@@ -915,12 +915,12 @@ footer{padding:40px 0 60px;color:var(--muted);font-size:.88rem}
       </div>
     </div>
 
-    <div class="note"><b>Name note:</b> "Breachline" is a codename only. "Breach" is also the name of a Valorant character, so the public title gets chosen before release. All heroes, abilities, guns and maps are original.</div>
+    <div class="note"><b>Name note:</b> টক্কর (Tokkor) is Bangla for a clash, a head-to-head. The game was called Breachline until December 2026; the web address and the repository folder still use that name. All heroes, abilities, guns and maps are original.</div>
   </div>
 </section>
 </main>
 
-<footer><div class="wrap">Breachline design doc · original concept · all names, characters, maps and art are original or CC0 · updated 2026-11-04</div></footer>
+<footer><div class="wrap">Tokkor design doc · original concept · all names, characters, maps and art are original or CC0 · updated 2026-11-04</div></footer>
 
 <script>
 (() => {

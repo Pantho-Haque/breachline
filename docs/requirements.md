@@ -1,4 +1,4 @@
-# Functional requirements: what the genre offers, and where Breachline stands
+# Functional requirements: what the genre offers, and where Tokkor stands
 
 The reference is Valorant's gameplay (the genre leader). We copy **kinds of mechanics only**: every name below
 in the "Ours" column is original (the Charge, Kiln, Kestrel, Lancer…). Status is checked against the code.
@@ -163,7 +163,7 @@ Panels (scoreboard, pause menu, settings, round-end card, combat report, comm wh
   `InputCommand.call`, the rules rate-limit it to one a second and send it to the caller's team only.
 - **Objective HUD:** `client/objective.ts` (in `pushHud`) says what the Charge is doing, which waypoints to show and
   the plant/defuse key prompt; `components/Objective.tsx` draws the side badge, tracker line, round/side-swap/match-point
-  banner, coach tips for the first two matches (one at a time from the HUD state, each until done or 7 s; `breachline:v1:tips`
+  banner, coach tips for the first two matches (one at a time from the HUD state, each until done or 7 s; `tokkor:v1:tips`
   = `{ matches, seen }`), hold-the-use-key hints, "Plant cancelled", too late to defuse / get clear / a teammate is defusing, and the waypoints, which a small rAF loop projects
   through the game camera every frame (live player / Charge positions, DOM writes only on change).
   **How to Play:** `/how-to-play` (`components/HowToPlay.tsx`, every number read from `TIMINGS`/`ECONOMY`/`MODES`, a "Your first round"

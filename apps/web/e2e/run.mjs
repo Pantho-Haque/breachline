@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Breachline browser end-to-end suite: plain Node + playwright-core against a running dev server.
+// Tokkor browser end-to-end suite: plain Node + playwright-core against a running dev server.
 //
 //   pnpm dev                       # or any `next dev` (the game exposes window.__bl only in development)
 //   E2E_URL=http://localhost:3000 pnpm test:e2e
@@ -8,7 +8,7 @@
 // Env: E2E_URL (default http://localhost:3200), E2E_CHROME (a chrome / chrome-headless-shell binary; default the one
 // playwright-core 1.64 downloads, revision 1248), E2E_PLAYWRIGHT (path to another playwright-core index.mjs),
 // E2E_LOCK (a directory used as a lock so only one headless browser runs on the machine; default
-// $TMPDIR/breachline-browser.lock, stale after 10 minutes), E2E_HEADED=1, E2E_SLOWMO, E2E_OUT (write results JSON).
+// $TMPDIR/tokkor-browser.lock, stale after 10 minutes), E2E_HEADED=1, E2E_GPU=1 (a Mac's real graphics: much faster), E2E_SLOWMO, E2E_OUT (write results JSON).
 //
 // Every scenario fails on any console error, page error or unhandled rejection, except the headless
 // "pointer lock" one. Pointer lock itself is emulated (headless Chrome can't lock the mouse): requestPointerLock /
@@ -21,7 +21,7 @@ import { join } from "node:path";
 
 const { chromium } = await import(process.env.E2E_PLAYWRIGHT ?? "playwright-core");
 const BASE = (process.env.E2E_URL ?? "http://localhost:3200").replace(/\/$/, "");
-const LOCK = process.env.E2E_LOCK ?? join(tmpdir(), "breachline-browser.lock");
+const LOCK = process.env.E2E_LOCK ?? join(tmpdir(), "tokkor-browser.lock");
 const ONLY = (process.env.E2E_ONLY ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 const VIEW = { width: 800, height: 500 };
 const LOAD = 300_000; // a match load in software GL (assets, warm-up, the 4 s versus screen)
@@ -105,8 +105,8 @@ async function fresh(page, { settings, profile } = {}) {
   await page.goto(`${BASE}/how-to-play`);
   await page.evaluate(([s, p]) => {
     localStorage.clear();
-    if (s) localStorage.setItem("breachline:v1:settings", JSON.stringify(s));
-    if (p) localStorage.setItem("breachline:v1:profile", JSON.stringify({ name: "Tester", hero: "kestrel", difficulty: "normal", mode: "standard", ...p }));
+    if (s) localStorage.setItem("tokkor:v1:settings", JSON.stringify(s));
+    if (p) localStorage.setItem("tokkor:v1:profile", JSON.stringify({ name: "Tester", hero: "kestrel", difficulty: "normal", mode: "standard", ...p }));
   }, [settings, profile]);
 }
 
@@ -179,7 +179,7 @@ async function main() {
     await page.getByRole("button", { name: "Change match" }).click();
     assert.equal(await page.getByRole("radio", { name: "hard" }).getAttribute("aria-checked"), "true", "difficulty survives reload");
     assert.equal(await page.locator(".home-card-me input").inputValue(), "Rook9", "callsign survives reload");
-    const saved = await bl(page, () => JSON.parse(localStorage.getItem("breachline:v1:settings")));
+    const saved = await bl(page, () => JSON.parse(localStorage.getItem("tokkor:v1:settings")));
     assert.equal(saved.aimToggle, true, "aim mode survives reload");
     // master mute: with sound off, a click starts nothing
     const before = await bl(page, () => window.__probe.osc);
@@ -235,7 +235,7 @@ async function main() {
     let pick;
     for (let i = 0; i < 3; i++) { // a bot teammate can lock the same hero first: pick another, as a player would
       await free.click();
-      pick = (await page.locator('.sel-roster .sel-tile[aria-pressed="true"] small').textContent()).trim().toLowerCase();
+      pick = /portraits\/(\w+)-/.exec(await page.locator('.sel-roster .sel-tile[aria-pressed="true"] img').getAttribute("src"))[1]; // the id, not the shown name
       if (await page.locator(".sel-lock").click({ timeout: 4000 }).then(() => true, () => false)) break;
     }
     await expectText(page.locator(".sel-timer b"), "LOCKED");
@@ -502,7 +502,7 @@ async function main() {
     await page.mouse.up({ button: "right" });
   });
 
-  await scenario("pause: resume, leave confirm (stay, then leave)", async (page) => {
+  await scenario("pause: resume, settings, quit", async (page) => {
     await match(page);
     await clickToPlay(page);
     await bl(page, () => document.exitPointerLock()); // what Esc does in a real browser
@@ -518,12 +518,7 @@ async function main() {
     await page.getByRole("button", { name: /^Settings/ }).click();
     await page.locator(".pn-wide .pn-title", { hasText: "Settings" }).waitFor();
     await page.locator(".pn-back").click();
-    await page.getByRole("button", { name: "Leave match" }).click();
-    await page.getByRole("alertdialog", { name: "Leave match" }).waitFor();
-    await page.getByRole("button", { name: "Stay" }).click();
-    await page.locator(".pn-pause .pn-title", { hasText: "Paused" }).waitFor();
-    await page.getByRole("button", { name: "Leave match" }).click();
-    await page.getByRole("alertdialog").getByRole("link", { name: "Leave match" }).click();
+    await page.getByRole("link", { name: "Quit match" }).click(); // one press against bots
     await page.waitForURL(`${BASE}/`, { timeout: 30_000 });
     await page.locator(".home-logo").waitFor();
     // the left match makes no more sound: no announcer line after leaving
@@ -575,11 +570,9 @@ async function main() {
     assert.ok(page.url().includes("/play"), `the mouse back button stays in the match (url ${page.url()})`);
 
     await page.goBack();
-    await page.getByRole("alertdialog", { name: "Leave match" }).waitFor({ timeout: 10_000 });
-    assert.ok(page.url().includes("/play"), "Back asks first");
+    await page.locator(".pn-pause .pn-title", { hasText: "Paused" }).waitFor({ timeout: 10_000 });
+    assert.ok(page.url().includes("/play"), "Back pauses first");
     assert.ok(await bl(page, () => !!window.__bl.m && window.__bl.m.time > 0), "the same match is still running");
-    await page.getByRole("button", { name: "Stay" }).click();
-    await page.locator(".pn-pause .pn-title", { hasText: "Paused" }).waitFor();
   });
 
   // Hold M: the mouse moves a cursor over the tactical map; a click pings there (rules, minimap, compass, world), not a shot.
@@ -919,7 +912,7 @@ async function main() {
     };
     await end();
     await expectText(page.locator(".pn-ms"), /5\s*:?\s*2|win|victory/i);
-    const hist = await bl(page, () => JSON.parse(localStorage.getItem("breachline:v1:history") ?? "[]"));
+    const hist = await bl(page, () => JSON.parse(localStorage.getItem("tokkor:v1:history") ?? "[]"));
     assert.equal(hist.length, 1, "match saved to history");
     assert.equal(hist[0].result, "win");
     const g0 = await bl(page, () => (window.__bl.__id = 1));
@@ -953,7 +946,7 @@ async function main() {
     await page.keyboard.press("p");
     const sheet = page.getByRole("dialog", { name: "Practice range" });
     await sheet.waitFor({ timeout: 10_000 });
-    await sheet.getByRole("radio", { name: /Lumen/ }).click();
+    await sheet.getByRole("radio", { name: /News Reader/ }).click();
     await until(page, () => window.__bl.me.hero === "lumen", null, 10_000);
     await sheet.locator(".pr-ab").first().click(); // ability demo in the range sheet
     await page.locator(".pr-sheet .ap-caption").waitFor({ timeout: 15_000 });
@@ -995,15 +988,15 @@ async function main() {
     assert.equal(await bl(page, () => window.__bl.me.primary), "lancer", "a rifle from the first second");
     await finish({ kills: 6, headshots: 3, deaths: 2 });
     await expectText(page.locator(".duel-score"), "625");
-    const inked = await bl(page, () => { const c = document.querySelector(".duel-over canvas"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, seen = new Set(); for (let i = 0; i < d.length; i += 4004) seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]); return seen.size; });
+    const inked = await bl(page, () => { const c = document.querySelector(".duel-poster"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, seen = new Set(); for (let i = 0; i < d.length; i += 4004) seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]); return seen.size; });
     assert.ok(inked > 50, `the poster is painted (${inked} colours)`);
     const [saved] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Save poster" }).click()]);
-    assert.equal(saved.suggestedFilename(), "breachline-poster.jpg");
+    assert.equal(saved.suggestedFilename(), "tokkor-poster.jpg");
     await bl(page, () => { Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { window.__copied = t; } } }); });
     await page.getByRole("button", { name: "Copy link" }).click();
     await expectText(page.locator(".duel-note"), "Link copied");
     const link = (await bl(page, () => window.__copied)).match(/https?:\S+/)[0];
-    assert.equal(await bl(page, () => JSON.parse(localStorage.getItem("breachline:v1:history") ?? "[]").length), 0, "a duel isn't a match record");
+    assert.equal(await bl(page, () => JSON.parse(localStorage.getItem("tokkor:v1:history") ?? "[]").length), 0, "a duel isn't a match record");
 
     // the friend
     await fresh(page, { profile: { name: "Nadia", hero: "mend", difficulty: "hard" } });
@@ -1099,7 +1092,7 @@ async function main() {
     for (let i = 1; i < spoken.length; i++) assert.ok(spoken[i].ctxNow - spoken[i - 1].ctxNow >= 0.8, `spoken lines ${i - 1} and ${i} overlap`);
   }, { allow: [/\/voice\/.*\.mp3/] }); // the recordings are blocked on purpose
 
-  await scenario("avatars: feet on the floor in every clip, Kestrel's cloak hangs, corpses stay put, no binding warnings", async (page, note) => {
+  await scenario("avatars: feet on the floor in every clip, corpses stay put, no binding warnings", async (page, note) => {
     const warnings = [];
     page.on("console", (m) => { if (m.type() === "warning" && /PropertyBinding/.test(m.text())) warnings.push(m.text()); });
     await match(page, { hero: "mend", allies: "kestrel,ember", enemies: "murk,lumen,anvil" });
@@ -1155,7 +1148,7 @@ async function main() {
       }
       return bad;
     });
-    note(`${r.length} problems, ${warnings.length} binding warnings`);
+    note(`${r.length} problems, ${warnings.length} binding warnings${r.map((x) => `\n        ${x}`).join("")}`);
     assert.deepEqual(r, []);
     assert.deepEqual(warnings, [], "PropertyBinding warnings while the match loads");
   });
@@ -1399,7 +1392,7 @@ async function main() {
       await gameWait(1.5);
       await until("Your ultimate", () => { inp.ability = n++ % 20 === 0 ? "X" : null; });
       await gameWait(1.2);
-      return { ids, end: stepId(), trained: JSON.parse(localStorage.getItem("breachline:v1:profile") ?? "{}").trained };
+      return { ids, end: stepId(), trained: JSON.parse(localStorage.getItem("tokkor:v1:profile") ?? "{}").trained };
     });
     note(`steps: ${done.ids.join(" → ")}`);
     assert.equal(done.end, "Training complete", `stuck: ${done.end}`);
@@ -1466,9 +1459,9 @@ async function main() {
       const at = `${width}×${height}`;
       await fresh(page, { profile: { name: "Maximilian_Long", trained: true } });
       await page.evaluate(() => {
-        localStorage.setItem("breachline:v1:mastery", JSON.stringify({ kestrel: 52000, lumen: 160000, mend: 21000 }));
-        localStorage.setItem("breachline:v1:stats", JSON.stringify({ matches: 128, wins: 70, losses: 50, draws: 8, kills: 2412, deaths: 1890, headshots: 601, shots: 30000, hits: 9100, xp: 45230, winDay: "" }));
-        localStorage.setItem("breachline:v1:history", JSON.stringify(Array.from({ length: 12 }, (_, i) => ({ at: i, result: ["win", "loss", "draw"][i % 3], score: [5, i % 6], hero: "kestrel", map: "driftyard", difficulty: "hard", kills: 23, deaths: 17, assists: 9, headshots: 4, seconds: 900 }))));
+        localStorage.setItem("tokkor:v1:mastery", JSON.stringify({ kestrel: 52000, lumen: 160000, mend: 21000 }));
+        localStorage.setItem("tokkor:v1:stats", JSON.stringify({ matches: 128, wins: 70, losses: 50, draws: 8, kills: 2412, deaths: 1890, headshots: 601, shots: 30000, hits: 9100, xp: 45230, winDay: "" }));
+        localStorage.setItem("tokkor:v1:history", JSON.stringify(Array.from({ length: 12 }, (_, i) => ({ at: i, result: ["win", "loss", "draw"][i % 3], score: [5, i % 6], hero: "kestrel", map: "driftyard", difficulty: "hard", kills: 23, deaths: 17, assists: 9, headshots: 4, seconds: 900 }))));
       });
       await page.goto(`${BASE}/`); await check(`home ${at}`);
       await page.getByRole("button", { name: "Career" }).click(); await check(`career ${at}`);
@@ -1557,7 +1550,7 @@ try {
     executablePath: process.env.E2E_CHROME || undefined,
     headless: !process.env.E2E_HEADED,
     slowMo: Number(process.env.E2E_SLOWMO ?? 0),
-    args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--autoplay-policy=user-gesture-required"],
+    args: [...(process.env.E2E_GPU ? ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] : ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]), "--autoplay-policy=user-gesture-required"],
   });
   context = await browser.newContext({ viewport: VIEW });
   await context.addInitScript(INIT);

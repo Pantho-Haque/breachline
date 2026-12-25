@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import { MAPS, MODES, seatPlayers, sideOf, type Difficulty, type Mode, type Side } from "@breachline/game";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { MAPS, MODES, seatPlayers, sideOf, type Difficulty, type Mode, type Side } from "@tokkor/game";
 import { LocalGame, botNames, type HudState } from "@/client/game";
 import { OnlineLink } from "@/client/online";
 import { Party } from "@/client/p2p";
@@ -9,6 +10,7 @@ import { music } from "@/client/music";
 import { keyLabel } from "@/client/objective";
 import { callsign, load, save, type Settings } from "@/lib/storage";
 import type { Duel } from "@/lib/duel";
+import { goFull, leaveFull } from "@/lib/fullscreen";
 import { isTouch } from "@/lib/touch";
 import { teamVars } from "@/lib/team";
 import { BuyMenu } from "./BuyMenu";
@@ -64,6 +66,7 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
   const [side, setSide] = useState<Side>();
   const [run, setRun] = useState(0); // bumped by "Play again": a fresh match with the same setup
   const [teamStyle] = useState(() => teamVars(load("settings"))); // --ally / --enemy for the HUD
+  const router = useRouter();
   const lineup = `${allies.join()}|${enemies.join()}`;
   const party = online ? partyLineup() : null;
   const [askLeave, setAskLeave] = useState(false); // the browser's Back during a match: the pause menu's leave confirm
@@ -84,21 +87,34 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
   }, []);
 
   // Back / Alt+Left is a client-side navigation (popstate), not an unload, so the beforeunload guard never runs and the
-  // match would just end. A same-URL history entry absorbs it; Back then asks "Leave now?" instead. Before the first
-  // click, after the match and in practice it goes back as usual.
+  // match would just end. A same-URL history entry absorbs it; Back then opens the pause menu (online: "Leave now?"),
+  // and Back again leaves. Before the first click, after the match and in practice it goes back as usual.
   useEffect(() => {
     if (!ready || mode === "practice") return;
     history.pushState(null, "", location.href);
     const onPop = () => {
       const h = hudNow.current;
-      if (!h || h.over || (!h.locked && !h.paused)) { history.back(); return; }
+      if (!h || h.over || (!h.locked && !(h.paused && online))) { history.back(); return; }
       history.pushState(null, "", location.href);
-      if (h.locked) game.current?.unlock(); // pauses: the pause menu opens on the confirm
-      setAskLeave(true);
+      if (h.locked) game.current?.unlock(); // pauses
+      if (online) setAskLeave(true); // the pause menu opens on the confirm
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, [ready, mode]);
+  }, [ready, mode, online?.mid]);
+
+  // Esc before the match starts quits; on the result it leaves full screen (while playing it opens the pause menu, client/input.ts).
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      const h = hudNow.current;
+      if (e.code !== "Escape" || e.repeat || e.defaultPrevented) return;
+      if (h?.over) leaveFull();
+      else if (!h || (!h.locked && !h.paused && !h.buyOpen && !h.practiceOpts?.open)) { Party.current?.leave(); router.replace("/"); }
+    };
+    window.addEventListener("keydown", on);
+    // out of the match: the menus are ordinary pages again (checked a moment later: another match may be taking over)
+    return () => { window.removeEventListener("keydown", on); setTimeout(() => { if (!document.querySelector(".stage")) leaveFull(); }); };
+  }, [router]);
 
   useEffect(() => {
     let cancelled = false;
@@ -145,7 +161,7 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
     return () => q.removeEventListener("change", on);
   }, [touch]);
 
-  const again = () => { setHud(null); setRun((r) => r + 1); };
+  const again = () => { goFull(); setHud(null); setRun((r) => r + 1); };
   const g = game.current;
   const clickStage = () => {
     if (!g || !hud || hud.over || hud.buyOpen) return;
@@ -212,6 +228,10 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
           })}
         />
       )}
+      {!touch && hud?.locked && !hud.over && <span className="esc-tip"><kbd>Esc</kbd> Menu</span>}
+      {(!ready || gpuLost || (hud?.net?.lost && !hud.over) || (hud && !hud.locked && !hud.buyOpen && !hud.over && !hud.practiceOpts?.open && (touch || !hud.paused))) && (
+        <span className={`quit-x${hud?.paused && !gpuLost && !hud.net?.lost ? " paused" : ""}`} onClick={(e) => e.stopPropagation()}><Quit online={!!online} className="btn">Quit{!touch && <kbd>Esc</kbd>}</Quit></span>
+      )}
       {hud && !hud.locked && !hud.paused && !hud.buyOpen && !hud.over && !hud.practiceOpts?.open && (
         <div className="overlay" style={{ background: "rgba(5,7,10,0.35)" }}>
           <div className="panel sheet go">
@@ -233,7 +253,12 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
   );
 }
 
-/** Pause menu: resume, settings (applied live where the match can), how to play, and leaving with a confirm. */
+/** The way out, from anywhere in a match: one press to the menu. Online it also gives up the seat in the party. */
+function Quit({ online, className, children }: { online: boolean; className: string; children: ReactNode }) {
+  return <Link className={className} href="/" replace onClick={() => { if (online) Party.current?.leave(); }}>{children}</Link>;
+}
+
+/** Pause menu: resume, settings (applied live where the match can), how to play, and quitting (online it asks first: others are playing). */
 function PauseMenu({ s, ask, onAsked, onResume, onSettings }: { s: HudState; ask: boolean; onAsked: () => void; onResume: () => void; onSettings: (v: Settings) => void }) {
   const [view, setView] = useState<"menu" | "settings" | "help" | "leave">("menu");
   useEffect(() => { if (ask) { setView("leave"); onAsked(); } }, [ask, onAsked]);
@@ -242,7 +267,7 @@ function PauseMenu({ s, ask, onAsked, onResume, onSettings }: { s: HudState; ask
   // capture-phase listener takes Esc first.
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if (e.code !== "Escape" || e.defaultPrevented) return;
+      if (e.code !== "Escape" || e.defaultPrevented || e.repeat) return;
       e.preventDefault();
       if (view === "menu") onResume(); else setView("menu");
     };
@@ -264,18 +289,19 @@ function PauseMenu({ s, ask, onAsked, onResume, onSettings }: { s: HudState; ask
             <button type="button" className="pn-btn primary" autoFocus onClick={onResume}>Resume</button>
             <button type="button" className="pn-btn" onClick={() => setView("settings")}>Settings<small>{isTouch() ? "Look speed, sound, crosshair" : "Mouse, audio, crosshair, keys"}</small></button>
             <button type="button" className="pn-btn" onClick={() => setView("help")}>How to Play<small>Rules and controls</small></button>
-            <button type="button" className="pn-btn danger" onClick={() => setView("leave")}>Leave match</button>
+            {s.net ? <button type="button" className="pn-btn danger" onClick={() => setView("leave")}>Quit match</button>
+              : <Quit online={false} className="pn-btn danger">Quit match<small>{s.mode === "practice" ? "Back to the menu" : "This match won't be saved"}</small></Quit>}
           </div>
           <p className="pn-sub" style={{ margin: "12px 0 0" }}>{s.net ? "Online, the match keeps going while this menu is open." : isTouch() ? "The clock has stopped." : "The match is paused while the mouse is free."}</p>
         </div>
       )}
       {view === "leave" && (
-        <div className="pn pn-pause pn-confirm pn-fadein" role="alertdialog" aria-label="Leave match">
-          <header className="pn-head"><div><div className="pn-eyebrow">Leave match</div><h2 className="pn-title">Leave now?</h2></div></header>
-          <p>{s.net?.host ? "You're the host: the match ends for everyone." : s.net ? "A bot takes your seat, and the match won't be saved to your match history." : "The match ends here and won't be saved to your match history."}</p>
+        <div className="pn pn-pause pn-confirm pn-fadein" role="alertdialog" aria-label="Quit match">
+          <header className="pn-head"><div><div className="pn-eyebrow">Quit match</div><h2 className="pn-title">Leave now?</h2></div></header>
+          <p>{s.net?.host ? "You're the host: the match ends for everyone." : "A bot takes your seat, and the match won't be saved to your match history."}</p>
           <div className="pn-row2">
             <button type="button" className="pn-btn inline" autoFocus onClick={() => setView("menu")}>Stay</button>
-            <Link className="pn-btn inline danger solid" href="/" onClick={() => { if (s.net) Party.current?.leave(); }}>Leave match</Link>
+            <Quit online className="pn-btn inline danger solid">Quit match</Quit>
           </div>
         </div>
       )}

@@ -1,5 +1,5 @@
 // The map picker (menu and party lobby): a picture per map, and Random, which is two tiles wide so eight cells fill.
-import { MAPS, type MapId } from "@breachline/game";
+import { MAPS, type MapId } from "@tokkor/game";
 
 const pic = (id: string) => `url(/ui/maps/${id}.webp)`;
 export const mapLabel = (id: string) => (Object.hasOwn(MAPS, id) ? MAPS[id as MapId].name : "Random map");

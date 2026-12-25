@@ -1,6 +1,6 @@
 # Performance plan
 
-How Breachline stays light, what was measured, what was fixed, and the guards that keep it that way.
+How Tokkor stays light, what was measured, what was fixed, and the guards that keep it that way.
 
 ## How to measure
 

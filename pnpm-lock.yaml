@@ -14,7 +14,7 @@ importers:
 
   apps/web:
     dependencies:
-      '@breachline/game':
+      '@tokkor/game':
         specifier: workspace:*
         version: link:../../packages/game
       next:

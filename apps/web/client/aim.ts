@@ -1,6 +1,6 @@
 // Light aim help for thumbs: near an enemy in sight the view turns slower, and drifts a little towards them while you
 // aim or shoot. It never turns on its own, never past walls or smoke, and never fires for you. Touch only.
-import type { Vec } from "@breachline/game";
+import type { Vec } from "@tokkor/game";
 
 const CONE = 0.13; // rad (~7.5°) around the crosshair
 const RANGE = 45; // m

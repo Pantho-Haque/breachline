@@ -1,5 +1,5 @@
 // Agent select: what the ability on show does, in plain words with the real numbers (data.ts), under the 3D demo.
-import type { Ability, AbilityKey } from "@breachline/game";
+import type { Ability, AbilityKey } from "@tokkor/game";
 import { AbilityIcon } from "./AbilityIcon";
 import "./ability-preview.css";
 

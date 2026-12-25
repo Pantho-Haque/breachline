@@ -1,6 +1,6 @@
 // guns.ts pure helpers over every weapon in data.ts: hold kind, aim pose, grips.
 import { describe, expect, it } from "vitest";
-import { WEAPONS } from "@breachline/game";
+import { WEAPONS } from "@tokkor/game";
 import { ADS_POSE, VIEW_POSE, adsPose, grips, holdClip, holdKind } from "./guns";
 
 const IDS = [...Object.keys(WEAPONS), "knife"];

@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { WEAPONS } from "@breachline/game";
+import { WEAPONS } from "@tokkor/game";
 
 /** `tint` multiplies the matte parts (furniture, polymer) so guns sharing a model still read apart; `scope` mounts
  * the pack's Scope_2 on the receiver; `red` a red-dot sight (aimed down, its reticle sits in the window: reticle.ts);
@@ -622,12 +622,10 @@ export const KNIFE_LEFT_WRIST = [-0.2, -0.65, -0.3] as const; // viewmodel space
 /** The arm length (shoulder → wrist, metres) VIEW_BODY is tuned for (Kestrel's): heroes with shorter arms stand
  * that much further forward, so every hero's elbows bend alike and stay below the view. */
 export const VIEW_REACH = 0.557;
-/** First-person body size per hero (1 = as in third person): Anvil's armoured forearms would fill the view, and
- * Ember's clawed hands would hide a pistol whole, Kestrel's long fingers dwarfed the Pip. */
-export const VIEW_SCALE: Record<string, number> = { anvil: 0.82, ember: 0.75, kestrel: 0.86 };
-/** First-person palms closer (-) to what they hold than the grips' `r`, metres, per hero (gripPose's `inset`): Murk's
- * slim hands closed 1.2 cm off the grip, so hers sat behind it with the grip drawn over it. */
-export const GRIP_SHIFT: Record<string, number> = { murk: -0.012 };
+/** First-person body size per hero id (1 = as in third person), for one whose hands or sleeves fill the view. */
+export const VIEW_SCALE: Record<string, number> = {};
+/** First-person palms closer (-) to what they hold than the grips' `r`, metres, per hero id (gripPose's `inset`): for slim hands. */
+export const GRIP_SHIFT: Record<string, number> = { lumen: -0.003, anvil: -0.003, mend: -0.003 };
 
 /** A gun object for weapon `id`, barrel along -z, muzzle in `userData.muzzle`. Shares geometry/materials. */
 export function gunMesh(id: string, models: Map<string, GunModel>, accent: string): THREE.Object3D {

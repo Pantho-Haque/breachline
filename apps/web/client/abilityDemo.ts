@@ -7,7 +7,7 @@
 // to HeroStage.
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { CLUSTER, EXPOSED, LANCE, TALONS, TURRET, flightAt, type Ability, type AbilityKey, type AbilityKind, type Effect, type GameMap, type Hero, type Vec } from "@breachline/game";
+import { CLUSTER, EXPOSED, LANCE, TALONS, TURRET, flightAt, type Ability, type AbilityKey, type AbilityKind, type Effect, type GameMap, type Hero, type Vec } from "@tokkor/game";
 import type { ClipName } from "./assets";
 import { Fx, noAura, type Aura } from "./fx";
 import { FLIGHT_PROP, animateProp, propMesh, setBlades, type PropLook } from "./props";

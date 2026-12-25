@@ -17,7 +17,7 @@ import { join } from "node:path";
 
 const { chromium } = await import(process.env.E2E_PLAYWRIGHT ?? "playwright-core");
 const BASE = (process.env.ONLINE_URL ?? "http://localhost:3101").replace(/\/$/, "");
-const LOCK = process.env.E2E_LOCK ?? join(tmpdir(), "breachline-browser.lock");
+const LOCK = process.env.E2E_LOCK ?? join(tmpdir(), "tokkor-browser.lock");
 for (;;) { try { mkdirSync(LOCK); break; } catch { try { if (Date.now() - statSync(LOCK).mtimeMs > 600_000) { rmdirSync(LOCK); continue; } } catch { continue; } } await new Promise((r) => setTimeout(r, 3000)); }
 process.on("exit", () => { try { rmdirSync(LOCK); } catch {} });
 
@@ -39,7 +39,7 @@ async function player(name) {
   // a public relay being down is normal (several are used at once): only the browser logs it
   page.on("console", (m) => { if (m.type() === "error" && !/favicon|Failed to load resource|WebSocket connection to .wss:/.test(m.text())) errors.push(`${name}: ${m.text().slice(0, 200)}`); });
   await page.goto(`${BASE}/how-to-play`);
-  await page.evaluate((n) => { localStorage.clear(); localStorage.setItem("breachline:v1:profile", JSON.stringify({ name: n, hero: "kestrel", difficulty: "normal", mode: "standard" })); }, name);
+  await page.evaluate((n) => { localStorage.clear(); localStorage.setItem("tokkor:v1:profile", JSON.stringify({ name: n, hero: "kestrel", difficulty: "normal", mode: "standard" })); }, name);
   return { page, name };
 }
 

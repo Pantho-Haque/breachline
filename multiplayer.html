@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Breachline Multiplayer</title>
+<title>Tokkor Multiplayer</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -111,7 +111,7 @@ footer { color: var(--muted); font-size: 0.88rem; border-top: 1px solid var(--li
 <body>
 <main class="wrap">
   <header style="display:grid; gap:16px">
-    <span class="eyebrow">Breachline · online play</span>
+    <span class="eyebrow">Tokkor · online play</span>
     <h1>Multiplayer, peer to peer</h1>
     <p class="lede">There is no game server. The player who creates a party hosts it: their browser tab runs the match for everyone. Friends connect straight to the host over WebRTC. Free public relays only introduce the browsers to each other. Vercel serves the page and the 3D models, and that's all the hosting there is.</p>
     <div class="stats" role="list">
@@ -194,7 +194,7 @@ footer { color: var(--muted); font-size: 0.88rem; border-top: 1px solid var(--li
     <p class="prose">What happens when a party forms and starts, in order.</p>
     <ol class="steps">
       <li><div class="body"><span class="chan https">HTTPS</span><h3>Open the page</h3><p>Vercel serves the site and the compressed models. That's the only download; nothing else on the internet belongs to the game.</p></div></li>
-      <li><div class="body"><span class="chan rpc">Relays</span><h3>Create a party</h3><p>From the menu's <b>Online with friends</b> box (one click: the party opens with your saved callsign), the host's tab makes a 6-character code (letters and digits without the easily confused 0, O, 1 and I), joins the room <code>breachline-p4</code> / code on several public relays at once, and starts the lobby (<code>PartyCore</code>) with the host in seat one. The <code>p4</code> is the protocol version, so pages on different versions never meet.</p></div></li>
+      <li><div class="body"><span class="chan rpc">Relays</span><h3>Create a party</h3><p>From the menu's <b>Online with friends</b> box (one click: the party opens with your saved callsign), the host's tab makes a 6-character code (letters and digits without the easily confused 0, O, 1 and I), joins the room <code>tokkor-p4</code> / code on several public relays at once, and starts the lobby (<code>PartyCore</code>) with the host in seat one. The <code>p4</code> is the protocol version, so pages on different versions never meet.</p></div></li>
       <li><div class="body"><span class="chan rpc">Relays</span><h3>Join by code</h3><p>A friend types the code or opens the invite link. Their browser announces itself in the same room, and the two browsers swap encrypted WebRTC offers through the relays. Each learns its public address from a free STUN server, and the connection opens directly. About two seconds in testing.</p></div></li>
       <li><div class="body"><span class="chan wss">WebRTC</span><h3>Say hello</h3><p>The guest sends <code>{t:"hello", name}</code>. The host seats them (at most six, three a side, no two teammates on one hero) and sends everyone <code>{t:"lobby", members}</code>. A guest treats the peer whose lobby lists itself first as the host, and ignores lobby and match messages from anyone else.</p></div></li>
       <li><div class="body"><span class="chan wss">WebRTC</span><h3>Pick a team, ready up</h3><p>Each change goes to the host, which applies the rules and sends the new lobby to everyone. The host's own changes apply directly.</p></div></li>

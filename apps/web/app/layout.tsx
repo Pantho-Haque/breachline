@@ -6,8 +6,8 @@ const origin = (u: string | undefined) => { try { return u && /^https?:/.test(u)
 const ASSETS_ORIGIN = origin(process.env.NEXT_PUBLIC_ASSETS_URL);
 
 export const metadata: Metadata = {
-  title: "Breachline",
-  description: "A 3v3 tactical hero shooter in the browser. Codename.",
+  title: "টক্কর · Tokkor",
+  description: "Dhaka's hero shooter in your browser: 3v3 matches and 75-second duels with friends.",
 };
 
 /** cover: the game runs under the notch and the home bar; what you read or press keeps clear with env(safe-area-inset-*). */

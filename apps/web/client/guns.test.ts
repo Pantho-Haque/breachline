@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { HEROES, WEAPONS } from "@breachline/game";
+import { HEROES, WEAPONS } from "@tokkor/game";
 import { GRIP_SHIFT, VIEW_SCALE, gripPose, grips, handRig, holdKind, type Grip } from "./guns";
 
 /** A T-pose hand like the Mixamo rigs: fingers along -x (right) / +x (left), palm down, index toward +z. */

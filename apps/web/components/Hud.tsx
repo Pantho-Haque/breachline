@@ -1,5 +1,5 @@
 "use client";
-import { ECONOMY, WEAPONS, heroById } from "@breachline/game";
+import { ECONOMY, WEAPONS, heroById } from "@tokkor/game";
 import type { HudState } from "@/client/game";
 import { AbilityIcon, ChargeGlyph, HeadshotGlyph, REASON_TEXT, ReasonGlyph } from "./AbilityIcon";
 import { CombatReport } from "./CombatReport";

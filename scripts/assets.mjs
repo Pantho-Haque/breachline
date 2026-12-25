@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// Copies the Mixamo source files into the app so `pnpm dev` can load them (local play).
-//   assets-src/characters/<hero>/model.fbx → apps/web/public/assets/heroes/<hero>.fbx
+// Copies the source models into the app so `pnpm dev` can load them (local play).
+//   assets-src/cast/<who>/game.glb         → apps/web/public/assets/heroes/<hero>.glb (tools/cast/pack.sh makes them)
 //   assets-src/animations/<clip>.fbx       → apps/web/public/assets/anims/<clip>.fbx
 //   assets-src/guns/glb/<model>.glb        → apps/web/public/assets/guns/<model>.glb
 // Unchanged files are skipped. Both folders are gitignored: Mixamo files may ship in a game, not be redistributed.
 // For deploys, tools/convert.mjs makes compressed .glb files instead (`pnpm assets:glb`; `pnpm run deploy` ships them).
 import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { heroModels } from "../tools/cast/heroes.mjs";
 import { join } from "node:path";
 
 const root = new URL("..", import.meta.url).pathname;
@@ -19,10 +20,7 @@ const copy = (from, to) => {
   copyFileSync(from, to);
   copied++;
 };
-for (const hero of readdirSync(join(src, "characters"))) {
-  const f = join(src, "characters", hero, "model.fbx");
-  if (existsSync(f)) copy(f, join(out, "heroes", `${hero}.fbx`));
-}
+for (const [hero, f] of heroModels(src)) copy(f, join(out, "heroes", `${hero}.glb`));
 for (const clip of readdirSync(join(src, "animations")).filter((f) => f.endsWith(".fbx"))) copy(join(src, "animations", clip), join(out, "anims", clip));
 // Guns (CC0, Quaternius, see CREDITS.md): assets-src/guns/glb/<model>.glb → apps/web/public/assets/guns/<model>.glb
 const guns = join(src, "guns", "glb");

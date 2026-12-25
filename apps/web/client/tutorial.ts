@@ -1,7 +1,7 @@
 // Guided training in the practice range (/play?mode=practice&tutorial=1): one step at a time, each done by doing it
 // (looking, moving, jumping, buying, shooting targets, aiming, reloading, swapping, abilities). The game feeds it what
 // your player did each frame; the HUD shows the current step (TutorialCard).
-import { heroById, type AbilityKey, type Match, type Player } from "@breachline/game";
+import { heroById, type AbilityKey, type Match, type Player } from "@tokkor/game";
 import type { Action } from "@/lib/storage";
 
 /** What the player is doing this frame (game.ts builds it from the match). */

@@ -1,6 +1,6 @@
 // Controls (keys, mouse, wheel, aim) and the comm wheel, against a fake `document` that only routes events.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { CALLS, createMatch, type Player, type PlayerSetup } from "@breachline/game";
+import { CALLS, createMatch, type Player, type PlayerSetup } from "@tokkor/game";
 import { DEFAULT_KEYS, DEFAULTS, rebind, type Action, type Settings } from "../lib/storage";
 import { CommWheel, MapPing } from "./comms";
 import { Controls } from "./input";
@@ -109,6 +109,15 @@ describe("keys", () => {
     lock();
     fire("keydown", { code: "Tab" }); // in game it's the scoreboard: no browser focus jump
     expect(prevented).toBe(before + 1);
+  });
+
+  it("Esc while playing gives the mouse back (in full screen the browser leaves that to the game); one a panel took doesn't", () => {
+    make();
+    lock();
+    fire("keydown", { code: "Escape", defaultPrevented: true });
+    expect(doc.pointerLockElement).not.toBeNull();
+    fire("keydown", { code: "Escape" });
+    expect(doc.pointerLockElement).toBeNull();
   });
 
   it("a held scoreboard key whose keyup is lost (window blur → lock lost) doesn't leave the board stuck open", () => {

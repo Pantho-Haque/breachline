@@ -2,7 +2,7 @@
 // shot leaves that material's hole where it ends and where it went into any cover it went through.
 import { beforeAll, describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { parseMap } from "@breachline/game";
+import { parseMap } from "@tokkor/game";
 
 beforeAll(() => {
   const ctx: unknown = new Proxy({}, { get: (_, k) => (k === "createRadialGradient" ? () => ({ addColorStop() {} }) : () => {}), set: () => true });

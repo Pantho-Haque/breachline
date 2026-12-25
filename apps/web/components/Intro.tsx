@@ -1,5 +1,5 @@
 "use client";
-// The opening: a line is drawn across the dark, the name rises out of it, and the screen breaks along it onto the menu.
+// The opening: a line is drawn across the dark, the letters of টক্কর crash together on it, and the screen breaks along it onto the menu.
 // All CSS (app/home.css) and in the first HTML, so it runs before any script loads. Once per tab, only when you land on
 // the menu; any key or tap skips it; never with reduced motion. INTRO_GATE (app/layout.tsx) decides before first paint.
 import { useEffect } from "react";

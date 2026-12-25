@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { MAPS } from "@breachline/game";
+import { MAPS } from "@tokkor/game";
 import type { HudState } from "@/client/game";
 import "./map.css"; // objective gold for sites and the Charge, ally colour for pings
 

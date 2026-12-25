@@ -1,4 +1,4 @@
-# Breachline in Bangladesh: the plan
+# Tokkor in Bangladesh: the plan
 
 Written 24 December 2026. Facts have a source at the end; anything marked *(guess)* is a judgement to test.
 
@@ -19,7 +19,7 @@ young people here share pictures like that. A first version is **built, but not 
 | Cheap, chaotic games played with friends sold in the millions. One analysis credits voice chat, funny failure and clips, and says Content Warning, a game about filming your friends, "spread through viral clips" [14]. Worldwide, not Bangladesh. | Make losing funny, and make the clip for the player. |
 | The same analysis puts players still there after 30 days at about 3% for these games [14]. | Clips bring people in. They do not keep them. |
 | TikTok reaches 68.3M adults, Facebook 64.1M, YouTube 54.3M. Median age is 26.3 [4]. | The game must make things worth posting, and links will mostly be opened from social apps. |
-| About 41% of web page views were on mobile in November 2026, and around 51% in June [5]. The popular shooters here, Free Fire and PUBG Mobile, are phone games. | Breachline turned phones away until the duel got touch controls. Full 3v3 still needs a computer. |
+| About 41% of web page views were on mobile in November 2026, and around 51% in June [5]. The popular shooters here, Free Fire and PUBG Mobile, are phone games. | Tokkor turned phones away until the duel got touch controls. Full 3v3 still needs a computer. |
 | Universities already run Valorant and esports events [6][7][8]. | There is a ready PC audience that needs no teaching. |
 | A court ordered PUBG and Free Fire blocked in 2021 as harmful [9]. | Stay low on gore, short, with no gambling and no politics. |
 | Rickshaw painting is on UNESCO's heritage list (2023) [10], and film stars are one of its classic subjects [11]. | The poster style is local, proud and instantly recognised. I found no proof it is a current youth trend, so test it. |

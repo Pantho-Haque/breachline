@@ -1,7 +1,7 @@
 "use client";
 // Top-down sketch of a map from its text grid. With `labels`, it's drawn ×8 with sites, spawns and north marked (versus screen).
 import { useEffect, useRef } from "react";
-import { CELL, type GameMap } from "@breachline/game";
+import { CELL, type GameMap } from "@tokkor/game";
 import { load } from "@/lib/storage";
 import { teamColors } from "@/lib/team";
 

@@ -1,7 +1,8 @@
 // Keyboard + mouse, or thumbs (components/TouchControls.tsx) → InputCommand. Mouse look needs pointer lock (click the
 // game); on a phone `locked` just means playing.
-import { currentWeapon, zoomsOf, type AbilityKey, type InputCommand, type Player, type Slot, type Weapon } from "@breachline/game";
+import { currentWeapon, zoomsOf, type AbilityKey, type InputCommand, type Player, type Slot, type Weapon } from "@tokkor/game";
 import type { Action, Settings } from "@/lib/storage";
+import { goFull } from "../lib/fullscreen";
 
 export interface ControlHooks {
   onBuy(): void;
@@ -105,6 +106,8 @@ export class Controls {
     });
     on("contextmenu", (e) => { if (this.locked) e.preventDefault(); });
     on("keydown", (e) => {
+      // In full screen the game holds the Esc key (lib/fullscreen.ts), so the browser no longer frees the mouse on it
+      if (e.code === "Escape" && this.locked && !e.defaultPrevented) { e.preventDefault(); this.unlock(); return; }
       const acts = this.byCode.get(e.code);
       if (!acts) return;
       for (const a of acts) {
@@ -161,11 +164,9 @@ export class Controls {
   swap() { this.select(this.slot === "primary" ? "sidearm" : this.hasPrimary ? "primary" : this.slot === "sidearm" ? "knife" : "sidearm"); }
 
   lock() {
+    goFull();
     if (this.touch) {
       this.play(true);
-      // Android: full screen, held sideways. iPhones offer neither: Game.tsx asks to turn the phone.
-      type Turn = ScreenOrientation & { lock?: (o: string) => Promise<void> };
-      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: "hide" }).then(() => (screen.orientation as Turn)?.lock?.("landscape")).catch(() => {});
       return;
     }
     // Raw mouse input (no OS acceleration), so the same hand movement always turns the same amount.
@@ -175,9 +176,6 @@ export class Controls {
     // Esc): no pointerlockchange fires, so say it here, or the round would run on under "Click to play".
     const refused = () => { if (!this.locked) this.hooks.onLockChange(false); };
     if (r instanceof Promise) r.catch(() => { const r2 = this.canvas.requestPointerLock?.() as unknown; if (r2 instanceof Promise) r2.catch(refused); });
-    // In fullscreen, Chrome lets the game keep Ctrl+W (crouch + forward) instead of closing the tab.
-    const el = document.documentElement as HTMLElement & { requestFullscreen?: () => Promise<void> };
-    if (!document.fullscreenElement) el.requestFullscreen?.().then(() => (navigator as Navigator & { keyboard?: { lock?: () => Promise<void> } }).keyboard?.lock?.()).catch(() => {});
   }
 
   // latches too: a click or tap in the same step as Esc / alt-tab must not fire on resume
@@ -223,6 +221,5 @@ export class Controls {
   dispose() {
     this.off.forEach((f) => f());
     if (!this.touch) this.unlock();
-    else if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); // the menus turn with the phone again
   }
 }

@@ -1,4 +1,4 @@
-# Breachline (codename)
+# টক্কর (Tokkor)
 
 A 3v3 tactical hero shooter in the browser. First to 5 rounds inside a 15-minute clock; attackers plant the Charge,
 defenders stop or defuse it. Play against bots on your own machine, or online with up to five friends (peer to
@@ -31,7 +31,7 @@ a friend who opens it gets the same map, spots and bots, and tries to beat your 
 It plays on phones too, held sideways: `components/TouchControls.tsx` for the thumbs, `client/aim.ts` for the light aim help. The duel's taunt video is `client/clip.ts` (filming) and `client/khocha.ts` (the six characters).
 
 Faster loading: `pnpm assets:glb` (Node only, no Blender) compresses the heroes into `apps/web/public/assets-glb/`
-(78 MB → 7.5 MB). Once that folder exists, `pnpm dev` uses it. Rerun it after changing `assets-src/`.
+(about 10x smaller). `pnpm assets:glb heroes` redoes only the heroes. How to change a character: `docs/characters.md`. Once that folder exists, `pnpm dev` uses it. Rerun it after changing `assets-src/`.
 Hero portraits (`apps/web/public/portraits/`) are renders of the models: with `pnpm dev` running,
 `PW=<playwright-core> CHROME=<chrome> node tools/portraits.mjs http://localhost:3000` redraws them (page `/dev/portraits`, `page.dev.tsx`: `next dev` only, left out of production builds by `pageExtensions`).
 Buy menu gun art (`apps/web/public/ui/guns/`: `<id>.webp` flat silhouettes for the small slots, `<id>-3q.webp` lit
@@ -70,7 +70,7 @@ An agent a bot teammate already took still opens for a look ("Taken by Rook"); o
 | Ctrl | crouch | 1 / 2 / 3 | primary / sidearm / knife |
 | Space | jump | F (hold) | plant or defuse the Charge |
 | C Q E X | abilities (X is the ultimate); placed ones (Forge Wall, Fog Bank, Sentry, Rivet, Tide Shift, Lockdown) show a ghost first: left click places, right click or the key again cancels | B | buy menu (buy phase) |
-| Tab | scoreboard | Esc | pause (resume, settings, how to play, leave) |
+| Tab | scoreboard | Esc | pause (resume, settings, how to play, quit) |
 | F (press) | pick up / swap the gun at your feet | G | drop your primary (for a teammate) |
 | F (hold 1 s) | take a Cell (+1 ultimate point) | Z / Mouse 3 | ping a spot for your team |
 | V (hold) | comm wheel: point and release | T | reset targets and cooldowns (practice range) |
@@ -92,7 +92,7 @@ the ◆ on the carrier's tag).
 
 The minimap (top left) shows sites (gold), your spawn and the enemy's, and callouts, with where you are written under it; hold **M** for a large tactical map with a legend; while it is open the mouse moves a cursor over it and a click pings that spot for your team. Settings can switch it from north-up to rotating with you. The
 heading strip under the score shows where A, B, pings and a planted Charge lie. All keys can be changed in Settings on the menu. Name, settings, the last 20 matches and your totals are saved in this
-browser's local storage (`breachline:v1:*`).
+browser's local storage (`tokkor:v1:*`).
 
 The top bar shows each ally's health, a white dot when their ultimate is ready and an amber diamond on the Charge
 carrier, plus one chip per finished round (won or lost, and how). While you're dead you watch a teammate (click for
@@ -133,7 +133,7 @@ pnpm test           # ~800 unit tests: rules, netcode, the online host and party
 pnpm test:soak      # long randomised matches on every map and mode (~3 min): invariants, determinism, physics
 pnpm test:coverage  # the same unit tests with line and branch coverage
 pnpm build          # production build of the web app
-E2E_URL=http://localhost:3000 pnpm test:e2e       # 38 scenarios in a real browser (start `pnpm play` first)
+E2E_URL=http://localhost:3000 pnpm test:e2e       # 48 scenarios in a real browser (start `pnpm play` first); E2E_GPU=1 uses the real graphics card
 ONLINE_URL=http://localhost:3000 pnpm test:online # two browsers play one peer-to-peer match: ping, prediction, bandwidth
 ```
 
@@ -160,6 +160,7 @@ How it works: [multiplayer.html](multiplayer.html); the netcode and its tests: [
 
 ```sh
 PARTY_URL=http://localhost:3000 node apps/web/e2e/party.mjs    # friends in a party: 2 to 7 real browsers, lobby to rematch
+LEAVE_URL=http://localhost:3000 pnpm test:leave                 # full screen, and quitting from every moment of a match
 DUEL_URL=http://localhost:3000 pnpm test:duel                   # the beat-me duel: played in full, shared, answered by a friend
 ONLINE_URL=http://localhost:3000 node apps/web/e2e/online.mjs   # two real browsers, 150 ms simulated ping
 ```

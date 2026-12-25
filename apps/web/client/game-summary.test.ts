@@ -1,7 +1,7 @@
 // LocalGame.finish: the end-of-match summary's MVP, result and stats, on a seeded match with the renderer stubbed.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
-import { createMatch, type Match, type PlayerSetup } from "@breachline/game";
+import { createMatch, type Match, type PlayerSetup } from "@tokkor/game";
 import { DEFAULTS } from "../lib/storage";
 import type { HudState } from "./game";
 

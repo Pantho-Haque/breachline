@@ -1,5 +1,5 @@
 {
-  "name": "breachline-web",
+  "name": "tokkor-web",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@breachline/game": "workspace:*",
+    "@tokkor/game": "workspace:*",
     "next": "^16.5.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
