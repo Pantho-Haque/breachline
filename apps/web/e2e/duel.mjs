@@ -249,6 +249,17 @@ const scenarios = {
       assert.equal((await p.evaluate(() => window.__copied)).length, share === "none" || share === "fail" ? 1 : 0, `${share}: copied`);
       const [file] = await Promise.all([p.waitForEvent("download"), p.getByRole("button", { name: "Save poster" }).click()]);
       assert.equal(file.suggestedFilename(), "breachline-poster.jpg");
+      if (share === "none") { // all five posters: each one shows, looks different, and is what gets saved
+        const seen = new Set();
+        for (const name of ["Match result", "Lost notice", "Marksheet", "Player card", "Breaking news"]) {
+          await p.getByRole("radio", { name }).click();
+          await p.getByRole("img", { name: `Poster: ${name}` }).waitFor();
+          await p.waitForTimeout(400);
+          seen.add(await p.locator(".duel-poster").evaluate((c) => c.toDataURL("image/jpeg", 0.5)));
+        }
+        assert.equal(seen.size, 5, "five different posters");
+        assert.ok(await p.locator(".duel-pick canvas").evaluateAll((cs) => cs.every((c) => c.getContext("2d").getImageData(80, 100, 1, 1).data[3] === 255)), "each has its small picture");
+      }
       await p.context().close();
     }));
   },
@@ -299,6 +310,14 @@ const scenarios = {
       assert.equal(await v.evaluate((el) => el.muted), false, "it plays with its sound on");
       return { who, ...got };
     };
+    // a poster instead of the video: what you see is what goes; then back to the video
+    await p.getByRole("radio", { name: "Lost notice" }).click();
+    await p.getByRole("img", { name: "Poster: Lost notice" }).waitFor();
+    await p.getByRole("button", { name: "Challenge a friend" }).click();
+    await p.waitForFunction(() => window.__shared.length);
+    assert.equal((await p.evaluate(() => window.__shared.splice(0)))[0].file.type, "image/jpeg", "the poster on show is what's sent");
+    await p.getByRole("radio", { name: "Video" }).click();
+    await v.waitFor();
     const first = await check();
     await p.getByRole("button", { name: "Challenge a friend" }).click();
     await p.waitForFunction(() => window.__shared.length);

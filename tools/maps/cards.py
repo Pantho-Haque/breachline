@@ -25,3 +25,10 @@ for name in ("kiln-card", "driftyard-card", "saltworks-card", "gulshan2-south-av
     r, g, b = im.split()
     im = Image.merge("RGB", (r.point(lambda v: int(8 + (v / 255) ** 1.35 * 232)), g.point(lambda v: int(12 + (v / 255) ** 1.4 * 186)), b.point(lambda v: int(26 + (v / 255) ** 1.3 * 160))))
     im.save(os.path.join(scenes, name.split("-")[0] + ".webp"), quality=72)
+
+# the same places by day, for the duel posters (client/poster.ts)
+for name in ("gulshan2-south-ave", "mirpur-circle", "uttara-a-main"):
+    im = Image.open(os.path.join(sys.argv[1], name + ".jpg")).convert("RGB")
+    im = im.resize((im.width * 1000 // im.height, 1000), Image.LANCZOS)
+    x = (im.width - 1200) // 2
+    ImageEnhance.Color(im.crop((x, 0, x + 1200, 1000))).enhance(1.12).save(os.path.join(scenes, name.split("-")[0] + "-day.webp"), quality=72)
