@@ -210,48 +210,11 @@ table.list th { color: var(--muted); font-weight: 600; font-size: 0.72rem; lette
 @keyframes glow { 50% { opacity: 0.55; transform: scale(1.08); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; } }
 
-/* menu */
-.home { position: fixed; inset: 0; overflow: hidden; display: grid; grid-template-columns: 124px minmax(320px, min(620px, 50vw)) 1fr; grid-template-rows: 100%; background: #080b10; }
-.home-bg { position: absolute; inset: 0; pointer-events: none; }
-.home-bg i:first-child { position: absolute; inset: -10% -200px -10% 0; background: repeating-linear-gradient(115deg, transparent 0 78px, rgba(255, 255, 255, 0.035) 78px 80px); animation: drift 14s linear infinite; will-change: transform; }
-.home-bg i:last-child { position: absolute; right: 2%; top: 8%; width: 62vh; height: 62vh; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--hero) 38%, transparent), transparent 68%); opacity: 0.35; animation: glow 7s ease-in-out infinite; transition: background 0.8s; }
-.home::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, #080b10 18%, rgba(8, 11, 16, 0.6) 46%, transparent 70%), linear-gradient(0deg, #080b10, transparent 30%); }
-.home-hero { position: absolute; right: 0; top: 0; width: 62%; height: 100%; animation: fade 1.2s both; }
-.home-tag { position: absolute; right: 5%; bottom: 13%; z-index: 1; text-align: right; font-family: var(--display); animation: slide-r 0.6s both; pointer-events: none; }
-.home-tag b { display: block; font-size: clamp(2rem, 5vw, 4rem); line-height: 0.9; letter-spacing: 0.06em; text-transform: uppercase; color: transparent; -webkit-text-stroke: 1px color-mix(in srgb, var(--hero) 75%, white); }
-.home-tag span { letter-spacing: 0.3em; text-transform: uppercase; font-size: 0.75rem; color: var(--hero); font-weight: 700; }
-.home-nav { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 28px 0; border-right: 1px solid var(--line); background: rgba(8, 11, 16, 0.75); }
-.home-mark { font: 900 1.4rem var(--display); letter-spacing: 0.04em; margin-bottom: 26px; }
-.home-mark span, .home-logo .accent { color: var(--accent); }
-.home-tab { all: unset; cursor: pointer; box-sizing: border-box; width: 100%; padding: 12px 10px; text-align: center; font: 700 0.8rem / 1.25 var(--display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); border-right: 2px solid transparent; transition: color 0.15s, border-color 0.15s; }
-.home-tab:hover, .home-tab:focus-visible { color: var(--text); }
-.home-tab[aria-pressed="true"] { color: var(--text); border-right-color: var(--accent); }
-.home-main { position: relative; z-index: 2; align-self: center; padding: 32px clamp(20px, 3vw, 48px); max-height: 100%; min-height: 0; overflow: auto; } /* its grid row (the window less the footer), not 100vh: taller content scrolls instead of running under the footer */
-.home-in { animation: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
-.home-logo { margin: 6px 0 min(14px, 1.6vh); font: 900 clamp(2.2rem, min(5.4vw, 8.5vh), 5.2rem) / 0.9 var(--display); letter-spacing: 0.04em; display: flex; flex-wrap: wrap; }
-.home-logo > span { white-space: nowrap; }
-.home-logo span span { display: inline-block; animation: rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 .seg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .seg button { all: unset; cursor: pointer; padding: 0.45em 0.9em; color: var(--muted); text-transform: capitalize; font-size: 0.9rem; }
 .seg button + button { border-left: 1px solid var(--line); }
 .seg button[aria-checked="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
 .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.home-play { all: unset; cursor: pointer; position: relative; display: inline-flex; flex-direction: column; padding: 16px 64px 14px 28px; background: var(--accent); color: var(--accent-ink); clip-path: polygon(0 0, 100% 0, calc(100% - 22px) 100%, 0 100%); transition: transform 0.15s; }
-.home-play > span { font: 900 2.2rem / 1 var(--display); letter-spacing: 0.18em; text-transform: uppercase; }
-.home-play small { font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; font-size: 0.72rem; opacity: 0.75; }
-.home-play:hover { transform: translateX(6px); }
-.home-play:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
-.home-play:active { transform: translateX(6px) scale(0.98); }
-.home-record { display: flex; gap: 16px; color: var(--muted); font-size: 0.8rem; }
-.home-record b { color: var(--text); font-size: 1.1rem; margin-right: 4px; }
-.home-card { background: #10151d; border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 22px; }
-.home-card h2 { margin: 0 0 12px; font: 900 1.8rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; }
-.home-settings { max-height: calc(100dvh - 120px); overflow: auto; }
-.home-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.home-stats span { padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; }
-.home-stats b { display: block; font: 900 1.6rem var(--display); }
-.home-stats small { color: var(--muted); letter-spacing: 0.14em; text-transform: uppercase; font-size: 0.68rem; }
-@media (max-width: 760px) { .home { grid-template-columns: 1fr; position: relative; min-height: 100vh; } .home-nav { grid-row: auto; flex-direction: row; justify-content: center; padding: 10px; border-right: 0; border-bottom: 1px solid var(--line); } .home-mark { margin: 0 12px 0 0; } .home-tab { width: auto; border-right: 0; border-bottom: 2px solid transparent; } .home-tab[aria-pressed="true"] { border-bottom-color: var(--accent); } .home-hero { width: 100%; opacity: 0.35; } }
 
 /* agent select */
 .select { position: fixed; inset: 0; overflow: hidden; display: grid; grid-template-columns: 240px 1fr minmax(300px, 380px); grid-template-rows: auto 1fr auto; gap: 0 24px; padding: 18px 28px 22px; background: #080b10; }
@@ -343,124 +306,15 @@ table.list th { color: var(--muted); font-weight: 600; font-size: 0.72rem; lette
 .fallback pre { margin: 0 0 10px; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px 12px; font: 0.8rem ui-monospace, Menlo, monospace; color: var(--muted); background: var(--surface-1); border: 1px solid var(--line); border-left: 3px solid var(--bad); border-radius: var(--r-md); }
 
 /* keyboard focus for controls that reset their styles (all: unset) or clip their box (clip-path eats outlines) */
-.home-tab:focus-visible { color: var(--text); outline: 2px solid var(--accent); outline-offset: -4px; }
-.home-play:focus-visible, .sel-lock:focus-visible { box-shadow: inset 0 0 0 3px #fff; }
+.sel-lock:focus-visible { box-shadow: inset 0 0 0 3px #fff; }
 .sel-tile:focus-visible, .sel-abilities .ap-row:focus-visible { outline: 2px solid var(--hero, var(--accent)); outline-offset: 2px; }
 
-/* Play hub (app/page.tsx): who you are, then vs bots (mode tiles, difficulty, Play), then online with friends */
-/* the player card: top right over the hero on wide screens, a compact row above the logo otherwise */
-.home-card-me { display: flex; gap: 10px 18px; align-items: center; flex-wrap: wrap; margin: 0 0 min(14px, 1.6vh); }
-.home-card-me .field { grid-auto-flow: column; align-items: center; gap: 8px; }
-.home-card-me input { width: 150px; }
-@media (min-width: 1100px) {
-  .home-card-me { position: fixed; top: 22px; right: 28px; z-index: 3; width: 280px; margin: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 6px; background: rgba(10, 13, 18, 0.72); backdrop-filter: blur(6px); }
-  .home-card-me input { flex: 1; width: auto; }
-}
-.home-level { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: center; min-width: 210px; }
-.home-level > b { grid-row: span 2; display: grid; place-items: center; width: 40px; height: 40px; border: 2px solid var(--accent); border-radius: 50%; font: 900 1.1rem var(--display); color: var(--accent); }
-.home-level span { font: 700 0.72rem var(--display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
-.home-level i { display: block; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
-.home-level em { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
-.home-bonus { grid-column: 2; color: var(--atk); font-weight: 700; font-size: 0.74rem; }
-.home-sec { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
-.home-sec > span { font: 800 0.8rem var(--display); letter-spacing: 0.18em; text-transform: uppercase; }
-.home-sec > small { color: var(--muted); font-size: 0.78rem; }
-.home-sec .seg { margin-left: auto; }
+/* the map picker (components/MapTiles.tsx) */
 .home-maps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: min(14px, 1.6vh); }
 .home-maps button { all: unset; cursor: pointer; box-sizing: border-box; height: 62px; padding: 0 9px 6px; display: flex; align-items: flex-end; font-size: 0.82rem; font-weight: 700; white-space: nowrap; overflow: hidden; color: var(--text); text-shadow: 0 1px 3px #000; border: 1px solid var(--line); border-radius: 4px; background: rgba(255, 255, 255, 0.04) center / cover; }
 .home-maps button:first-child { grid-column: span 2; } /* Random */
 .home-maps button:hover { border-color: var(--line-strong); color: var(--text); }
 .home-maps button[aria-checked="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent); }
 .home-maps button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.home-modes { margin-bottom: 18px; max-width: 600px; }
-/* the guided training: a bordered call to action until finished, then a quiet link-sized row */
-.home-train { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 2px; max-width: 600px; width: 100%; margin-bottom: 16px; padding: 10px 14px; border: 1px solid var(--accent); border-left-width: 3px; border-radius: 4px; background: color-mix(in srgb, var(--accent) 10%, transparent); transition: background 0.15s; }
-.home-train b { font: 800 0.95rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
-.home-train small { color: var(--muted); font-size: 0.8rem; }
-.home-train:hover, .home-train:focus-visible { background: color-mix(in srgb, var(--accent) 18%, transparent); }
-.home-train:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.home-train.done { padding: 6px 12px; border-color: var(--line); background: transparent; }
-.home-train.done b { font-size: 0.78rem; color: var(--text, #e8ecf2); }
-.home-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
-.home-tile { all: unset; cursor: pointer; box-sizing: border-box; display: grid; gap: 4px; align-content: start; min-height: clamp(64px, 9vh, 88px); padding: 12px; border: 1px solid var(--line); border-radius: 6px; background: rgba(10, 13, 18, 0.55); transition: border-color 0.15s, background 0.15s, transform 0.15s; }
-.home-tile b { font: 800 0.86rem / 1.2 var(--display); letter-spacing: 0.03em; text-transform: uppercase; }
-.home-tile small { color: var(--muted); font-size: 0.74rem; line-height: 1.3; }
-.home-tile:hover { border-color: var(--line-strong); transform: translateY(-1px); }
-.home-tile[aria-checked="true"] { border-color: var(--accent); background: rgba(59, 224, 170, 0.1); box-shadow: inset 0 -3px 0 var(--accent); }
-.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.home-online-box { max-width: 600px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 6px; background: rgba(10, 13, 18, 0.55); margin-bottom: 18px; }
-.home-online-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.home-online-row input { width: 9ch; font: 800 1.05rem var(--display); letter-spacing: 0.22em; text-transform: uppercase; padding: 7px 10px; background: rgba(0, 0, 0, 0.35); color: var(--text); border: 1px solid var(--line); border-radius: 4px; }
-.home-btn { all: unset; cursor: pointer; padding: 9px 20px; background: var(--accent); color: var(--accent-ink); font: 800 0.82rem var(--display); letter-spacing: 0.14em; text-transform: uppercase; border-radius: 3px; }
-.home-btn.alt { background: rgba(255, 255, 255, 0.12); color: var(--text); }
-.home-btn:disabled { opacity: 0.4; cursor: default; }
-.home-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-@media (max-width: 760px) { .home-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
-/* short screens (1024×640, 1366×768 with browser bars): the play hub tightens so it fits without scrolling (the
-   party box and record line sat below the fold at 640 px) */
-@media (max-height: 780px) and (min-width: 761px) {
-  .home-main { padding-top: 18px; padding-bottom: 12px; }
-  .home-logo { font-size: clamp(2.4rem, 4.4vw, 3.6rem); margin: 2px 0 8px; }
-  .home-card-me { margin: 8px 0 10px; }
-  .home-train { margin-bottom: 10px; padding: 7px 12px; }
-  .home-modes { margin-bottom: 10px; }
-  .home-sec { margin-bottom: 6px; }
-  .home-tiles { margin-bottom: 10px; }
-  .home-tile { min-height: 72px; padding: 9px 10px; }
-  .home-play { padding: 12px 56px 10px 24px; }
-  .home-play > span { font-size: 1.8rem; }
-  .home-online-box { padding: 10px 14px; margin-bottom: 10px; }
-  .home-maps button { height: 38px; padding: 0 8px 3px; }
-}
-/* very short (1024×640 with browser bars): the tagline and the training's subtitle go, the menu still fits */
-@media (max-height: 680px) and (min-width: 761px) {
-  .home-main { padding-top: 10px; padding-bottom: 8px; }
-  .home-main > .eyebrow, .home-train small { display: none; }
-  .home-starts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-width: 600px; } /* training and duel side by side */
-}
-
-/* phones: only what thumbs can play (the duel); 3v3 needs a keyboard for its abilities */
-@media (pointer: coarse) { .home-modes, .home-online-box, .home-starts > button { display: none; } }
-.home-note { max-width: 46ch; margin: 0; color: var(--muted); font-size: 0.85rem; }
-
-/* The menu on a phone. Upright: the hero on top, the logo and one big button under your thumb, the tabs along the bottom. */
-@media (max-width: 760px) and (min-height: 501px) {
-  .home { position: fixed; min-height: 0; grid-template: minmax(0, 1fr) auto / 100%; }
-  .home::after { background: linear-gradient(0deg, #080b10 34%, rgba(8, 11, 16, 0.75) 48%, transparent 66%); }
-  .home-hero { height: 64%; opacity: 1; }
-  .home-tag { right: 16px; bottom: auto; top: calc(14px + env(safe-area-inset-top)); }
-  .home-tag b { font-size: 1.5rem; } .home-tag > :first-child { display: none; }
-  .home-nav { grid-row: 2; align-items: stretch; gap: 0; padding: 0 4px env(safe-area-inset-bottom); border: 0; border-top: 1px solid var(--line); background: #0b0f15; }
-  .home-mark { display: none; }
-  .home-tab { flex: 1 1 0; display: grid; place-items: center; min-height: 58px; padding: 6px 2px; margin: 0 !important; font-size: 0.75rem; letter-spacing: 0.06em; border: 0; border-top: 2px solid transparent; }
-  .home-tab[aria-pressed="true"] { border-top-color: var(--accent); }
-  .home-main { grid-row: 1; align-self: end; width: 100%; padding: 16px 20px 20px; display: flex; flex-direction: column; }
-  .home-main > * { flex: none; }
-  .home-main .home-logo { font-size: min(15.5vw, 5rem); margin: 0 0 14px; }
-  .home-starts { order: 1; } .home-note { order: 2; } .home-main .home-modes { order: 3; } .home-main .home-online-box { order: 4; }
-  .home-main .home-card-me { order: 5; margin: 14px 0 0; padding-top: 14px; border-top: 1px solid var(--line); justify-content: space-between; }
-  .home-card-me .field { flex: 1 1 100%; grid-template-columns: auto 1fr; } .home-card-me input { width: 100%; font-size: 16px; } /* under 16 px, iPhones zoom the page in on focus */
-  .home-settings { max-height: none; }
-}
-@media (pointer: coarse) {
-  html, body { font-size: 16.5px; } /* every size is in rem: nothing on a phone is under 11 px */
-  .home-starts .home-play { box-sizing: border-box; display: flex; width: 100%; max-width: 460px; margin-bottom: 12px; padding: 16px 28px 15px; }
-  .home-play small { font-size: 0.82rem; letter-spacing: 0.02em; text-transform: none; opacity: 1; }
-  .home-tab { min-height: 44px; }
-}
-/* held sideways: a slim menu, everything on one screen */
-@media (max-height: 500px) and (min-width: 561px) {
-  .home { grid-template: 100% / calc(104px + env(safe-area-inset-left)) minmax(0, 400px) 1fr; }
-  .home-nav { grid-row: auto; flex-direction: column; align-items: center; gap: 0; padding: 8px 0 8px env(safe-area-inset-left); border: 0; border-right: 1px solid var(--line); }
-  .home-mark { display: block; margin: 4px 0 8px; font-size: 1.15rem; }
-  .home-tab { flex: none; width: 100%; min-height: 44px; padding: 8px 4px; font-size: 0.75rem; letter-spacing: 0.08em; border: 0; }
-  .home-main { grid-row: auto; align-self: center; display: flex; flex-direction: column; padding: 10px 20px; }
-  .home-main > * { flex: none; }
-  .home-main .home-logo { font-size: 2.8rem; margin: 0 0 10px; }
-  .home-starts { order: 1; display: block; } .home-note { order: 2; }
-  .home-main .home-card-me { order: 5; margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--line); }
-  .home-hero { height: 100%; width: 58%; }
-  .home-tag { top: auto; bottom: calc(16px + env(safe-area-inset-bottom)); right: calc(16px + env(safe-area-inset-right)); } .home-tag b { font-size: 1.8rem; } .home-tag > :first-child { display: none; }
-}
-@media (max-height: 500px) and (pointer: coarse) { .home-record { display: none; } }
+@media (pointer: coarse) { html, body { font-size: 16.5px; } } /* every size is in rem: nothing on a phone is under 11 px */

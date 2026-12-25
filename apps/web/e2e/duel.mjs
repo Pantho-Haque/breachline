@@ -17,7 +17,8 @@ const browser = await chromium.launch({
 });
 
 /** Headless Chrome refuses pointer lock with GPU graphics on: a stand-in with the same events. `share`: what the share sheet does. */
-const INIT = ({ share, profile }) => {
+const INIT = ({ share, profile, intro }) => {
+  if (!intro) try { sessionStorage.blIntro = 1; } catch { /* a blank page */ } // straight to the menu
   let locked = null;
   const change = () => queueMicrotask(() => document.dispatchEvent(new Event("pointerlockchange")));
   Object.defineProperty(Document.prototype, "pointerLockElement", { configurable: true, get: () => locked });
@@ -94,7 +95,7 @@ const scenarios = {
       const play = p.getByRole("link", { name: phone ? /Play/ : /Beat me/ });
       await play.waitFor();
       await good("Home");
-      const b = await play.boundingBox();
+      const b = await p.locator(".home-play").boundingBox();
       assert.ok(b.height < 130 && b.y + b.height <= h, `${what}: the play button is a button, not a page (${Math.round(b.width)}×${Math.round(b.height)})`);
       if (phone) { await side(); await good("Home held sideways"); assert.ok(await play.evaluate((e) => e.getBoundingClientRect().bottom <= innerHeight)); await up(); }
       await play.click();
@@ -441,16 +442,40 @@ const scenarios = {
     assert.match((await p.evaluate(() => window.__shared))[0].text, new RegExp(`n=Nadia&h=\\w+&p=${score.replace(",", "")}`));
   },
 
+  async "opening: the logo plays once, breaks open onto the menu, and any key skips it"() {
+    const p = await person("opening", { intro: true }), shown = () => p.locator(".intro").evaluate((e) => getComputedStyle(e).display !== "none" && getComputedStyle(e).visibility === "visible");
+    await p.goto(BASE, { waitUntil: "commit" });
+    assert.ok(await shown(), "it plays when you arrive");
+    await p.waitForFunction(() => getComputedStyle(document.querySelector(".intro")).visibility === "hidden", null, { timeout: 4000 });
+    const b = await p.locator(".home-play").boundingBox();
+    assert.ok(await p.evaluate(({ x, y, width, height }) => !!document.elementFromPoint(x + width / 2, y + height / 2).closest(".home-play"), b), "nothing is left over the Play button");
+    await p.reload();
+    assert.equal(await shown(), false, "not again in the same tab");
+    const q = await person("opening, skipped", { intro: true });
+    await q.goto(BASE);
+    await q.waitForFunction(() => Object.keys(document.querySelector(".home")).some((k) => k.startsWith("__react"))); // the page is live
+    await q.keyboard.press("Space");
+    assert.equal(await q.locator(".intro").evaluate((e) => getComputedStyle(e).display), "none", "a key skips it");
+    const r = await person("opening, less motion", { intro: true }, { viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
+    await r.goto(BASE);
+    assert.equal(await r.locator(".intro").evaluate((e) => getComputedStyle(e).display), "none", "never for people who asked for less motion");
+  },
+
   async "home: the duel and the party both fit without scrolling"() {
     const p = await person("home");
     for (const [width, height] of [[1440, 900], [1366, 768], [1280, 720], [1024, 640]]) {
       await p.setViewportSize({ width, height });
       await p.goto(BASE);
-      for (const el of [p.getByRole("link", { name: /Beat me/ }), p.getByRole("button", { name: /Create a party/i })]) {
+      for (const el of [p.locator(".home-play"), p.getByRole("link", { name: /Beat me/ }), p.getByRole("button", { name: /Create a party/i })]) {
         await el.waitFor();
         await p.waitForTimeout(900); // the entrance animation
         const b = await el.boundingBox();
         assert.ok(b.y >= 0 && b.y + b.height <= height, `${await el.innerText()} is on screen at ${width}×${height} (bottom ${Math.round(b.y + b.height)})`);
+      }
+      await p.getByRole("button", { name: "Change match" }).click(); // the match panel: every choice, and Play, on screen
+      for (const el of [p.getByRole("radio", { name: "Easy" }), p.getByRole("radio", { name: "Uttara" }), p.locator(".home-play")]) {
+        const b = await el.boundingBox();
+        assert.ok(b.y >= 56 && b.y + b.height <= height, `the match panel fits at ${width}×${height}`);
       }
     }
   },

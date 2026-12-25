@@ -45,6 +45,7 @@ const beat = setInterval(() => { try { const n = new Date(); utimesSync(LOCK, n,
 
 // ---------- page instrumentation (runs before any page script) ----------
 const INIT = () => {
+  try { sessionStorage.blIntro = 1; } catch { /* a blank page */ } // straight to the menu
   // pointer lock: granted at once, like a desktop browser after a click
   let locked = null;
   Object.defineProperty(Document.prototype, "pointerLockElement", { configurable: true, get() { return locked; } });
@@ -167,6 +168,7 @@ async function main() {
     await sound.click();
     assert.equal(await sound.getAttribute("aria-checked"), "false");
     await expectText(sound, "Sound off");
+    await page.getByRole("button", { name: "Change match" }).click();
     await page.getByRole("radio", { name: "hard" }).click();
     await page.locator(".home-card-me input").fill("Rook9");
     await page.locator(".home-tab", { hasText: "Settings" }).click();
@@ -174,6 +176,7 @@ async function main() {
     await page.reload();
     await page.locator(".home-logo").waitFor();
     assert.equal(await sound.getAttribute("aria-checked"), "false", "sound off survives reload");
+    await page.getByRole("button", { name: "Change match" }).click();
     assert.equal(await page.getByRole("radio", { name: "hard" }).getAttribute("aria-checked"), "true", "difficulty survives reload");
     assert.equal(await page.locator(".home-card-me input").inputValue(), "Rook9", "callsign survives reload");
     const saved = await bl(page, () => JSON.parse(localStorage.getItem("breachline:v1:settings")));

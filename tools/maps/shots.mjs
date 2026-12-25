@@ -1,6 +1,6 @@
 // Player's-eye pictures of a map in the real renderer, to judge its look: node tools/maps/shots.mjs <id> <outDir>
 //   Needs the dev server (E2E_URL, default http://localhost:3200) and E2E_CHROME. Views: [name, row, col, yaw°, pitch°, eye m];
-//   yaw 0 looks north (up the grid), 90 west. SHOT="r,c,yaw,pitch,eye" takes one custom view.
+//   yaw 0 looks north (up the grid), 90 west. SHOT="r,c,yaw,pitch,eye" takes one custom view. SIZE=1920x1080 for large ones.
 import { mkdirSync, writeFileSync } from "node:fs";
 const { chromium } = await import(process.env.E2E_PLAYWRIGHT ?? new URL("../../apps/web/node_modules/playwright-core/index.mjs", import.meta.url).href);
 const VIEWS = {
@@ -13,7 +13,8 @@ const [id, out] = process.argv.slice(2);
 const views = process.env.SHOT ? [["custom", ...process.env.SHOT.split(",").map(Number)]] : VIEWS[id];
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.E2E_CHROME, args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
-const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const [width, height] = (process.env.SIZE ?? "1280x720").split("x").map(Number);
+const page = await browser.newPage({ viewport: { width, height } });
 page.on("pageerror", (e) => console.log("pageerror", e.message));
 page.on("console", (m) => m.type() === "error" && console.log("console", m.text().slice(0, 300)));
 await page.goto(`${process.env.E2E_URL ?? "http://localhost:3200"}/play?map=${id}&hero=kestrel&allies=ember,murk&enemies=lumen,anvil,mend&difficulty=normal&mode=standard`);

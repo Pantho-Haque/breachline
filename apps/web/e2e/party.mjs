@@ -39,6 +39,7 @@ class Relay {
 
 // ---------- players ----------
 const INIT = () => {
+  try { sessionStorage.blIntro = 1; } catch { /* a blank page */ } // straight to the menu
   let locked = null; // pointer lock granted at once, like a desktop browser after a click
   Object.defineProperty(Document.prototype, "pointerLockElement", { configurable: true, get() { return locked; } });
   const change = () => queueMicrotask(() => document.dispatchEvent(new Event("pointerlockchange")));

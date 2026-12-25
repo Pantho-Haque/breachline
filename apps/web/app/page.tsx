@@ -6,13 +6,16 @@ import { useEffect, useState } from "react";
 import { HEROES, MAPS, MODES, heroById, type Difficulty, type Mode } from "@breachline/game";
 import { Portrait } from "@/components/Portrait";
 import { SettingsPanel } from "@/components/SettingsPanel";
-import { MapTiles } from "@/components/MapTiles";
+import { MapTiles, mapLabel } from "@/components/MapTiles";
+import { Intro } from "@/components/Intro";
+import { Logo } from "@/components/Logo";
 import { DEFAULTS, load, pickMap, save, type MatchRecord, type Profile, type Settings, type Stats } from "@/lib/storage";
 import { music, uiHandlers, uiSound } from "@/client/music";
 import { setMuted } from "@/client/audio";
 import { levelOf, today } from "@/lib/progress";
 import { STEPS } from "@/client/tutorial";
 import { MasteryList } from "@/components/Mastery";
+import "./home.css";
 
 // Three.js stays out of the first paint; the hero fades in once the models are loaded (and cached for the match).
 const HeroStage = dynamic(() => import("@/components/HeroStage").then((m) => m.HeroStage), { ssr: false });
@@ -20,6 +23,9 @@ const HeroStage = dynamic(() => import("@/components/HeroStage").then((m) => m.H
 type Tab = "play" | "career" | "settings";
 const TABS: [Tab, string][] = [["play", "Play"], ["career", "Career"], ["settings", "Settings"]];
 const mapName = (id: string) => (MAPS as Record<string, { name: string }>)[id]?.name ?? id;
+
+/** The heroes standing at the edge of a card. */
+const Art = ({ heroes }: { heroes: string[] }) => <span className="home-art" aria-hidden="true">{heroes.map((h) => <img key={h} src={`/portraits/${h}-card.webp`} alt="" />)}</span>;
 
 export default function Menu() {
   const router = useRouter();
@@ -31,6 +37,7 @@ export default function Menu() {
   const [mastery, setMastery] = useState<Record<string, number>>({});
   const [touch, setTouch] = useState(false);
   const [showcase, setShowcase] = useState(0);
+  const [setup, setSetup] = useState(false); // choosing the mode, the bots and the map
   const [code, setCode] = useState(""); // a friend's party code, joined straight from here
   useEffect(() => {
     const p = load("profile");
@@ -55,95 +62,114 @@ export default function Menu() {
   const hero = HEROES[showcase]!;
   const lvl = levelOf(stats.xp);
 
-  return (
-    <main className="home" style={{ ["--hero" as string]: hero.color }} {...uiHandlers}>
-      <div className="home-bg" aria-hidden="true"><i /><i /></div>
-      <HeroStage hero={hero.id} className="home-hero" />
-      <div className="home-tag" key={hero.id} aria-hidden="true"><Portrait hero={hero.id} size={44} /><b>{hero.name}</b><span>{hero.role}</span></div>
+  const mode = MODES[profile.mode] ?? MODES.standard;
+  const scene = !touch && Object.hasOwn(MAPS, profile.map) ? profile.map : "mirpur"; // Random and the duel: Dhaka
+  const kd = stats.deaths ? (stats.kills / stats.deaths).toFixed(2) : stats.kills;
+  const play = () => {
+    const pick = profile.mode !== "deathmatch"; // the others go through hero select; deathmatch goes straight in with the last hero
+    if (!pick) music.fadeOut();
+    router.push(pick ? "/select" : `/play?${new URLSearchParams({ mode: profile.mode, hero: profile.hero, difficulty: profile.difficulty, map: pickMap(profile) })}`);
+  };
+  const join = () => router.push(`/online?code=${code}&join=1`);
 
-      <nav className="home-nav" aria-label="Menu">
-        <div className="home-mark">B<span>L</span></div>
-        {TABS.map(([id, label]) => (
-          <button key={id} type="button" className="home-tab" aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>
-        ))}
-        <button type="button" className="home-tab" onClick={() => router.push("/how-to-play")}>How to Play</button>
-        <button type="button" className="home-tab" role="switch" aria-checked={settings.menuSound} style={{ marginTop: "auto" }} title="All game sound: menu music, blips and matches (volumes in Settings)"
+  return (
+    <main className="home" data-tab={tab} style={{ ["--hero" as string]: hero.color }} {...uiHandlers}>
+      <div className="home-scene" key={scene} style={{ backgroundImage: `url(/ui/scenes/${scene}.webp)` }} aria-hidden="true" />
+      <HeroStage hero={hero.id} className="home-hero" />
+      <div className="home-tag" key={hero.id} aria-hidden="true"><b>{hero.name}</b><span>{hero.role}</span></div>
+
+      <header className="home-top">
+        <h1 className="home-logo" aria-label="Breachline"><Logo /></h1>
+        <nav className="home-nav" aria-label="Menu">
+          {TABS.map(([id, label]) => (
+            <button key={id} type="button" className="home-tab" aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>
+          ))}
+          <button type="button" className="home-tab" onClick={() => router.push("/how-to-play")}>How to Play</button>
+        </nav>
+        <button type="button" className="home-sound" role="switch" aria-checked={settings.menuSound} title="All game sound: menu music, blips and matches (volumes in Settings)"
           onClick={() => updateSettings({ ...settings, menuSound: !settings.menuSound })}>{settings.menuSound ? "Sound on" : "Sound off"}</button>
-      </nav>
+        {/* who you are: callsign, account level and today's first-win bonus */}
+        <aside className="home-card-me" aria-label="You">
+          <b className="home-ring" style={{ ["--xp" as string]: lvl.into / lvl.need }} role="img" aria-label={`Level ${lvl.level}`} title={`Level ${lvl.level}: ${lvl.into.toLocaleString("en")} / ${lvl.need.toLocaleString("en")} XP to level ${lvl.level + 1}`}>{lvl.level}</b>
+          <input aria-label="Callsign" title="Your name in matches: click to change it" value={profile.name} maxLength={16} onChange={(e) => updateProfile({ ...profile, name: e.target.value })} />
+          <div className="home-record">
+            {stats.matches > 0 && <><span><b>{stats.matches}</b> matches</span><span><b>{stats.wins}</b> wins</span><span><b>{kd}</b> K/D</span></>}
+            {stats.winDay !== today() && <em title="Your first win today gives double XP">{stats.matches ? "2× XP" : "First win today: double XP"}</em>}
+          </div>
+        </aside>
+      </header>
 
       <section className="home-main" key={tab}>
         {tab === "play" && (
           <>
-            {/* who you are: callsign, account level and today's first-win bonus */}
-            <aside className="home-card-me home-in" style={{ animationDelay: "300ms" }} aria-label="You">
-              <label className="field">Callsign
-                <input value={profile.name} maxLength={16} onChange={(e) => updateProfile({ ...profile, name: e.target.value })} />
-              </label>
-              <div className="home-level" title={`${lvl.into.toLocaleString("en")} / ${lvl.need.toLocaleString("en")} XP to level ${lvl.level + 1}`}>
-                <b>{lvl.level}</b>
-                <div><span>Level {lvl.level}</span><i><em style={{ width: `${(lvl.into / lvl.need) * 100}%` }} /></i></div>
-                {stats.winDay !== today() && <small className="home-bonus">First win today: double XP</small>}
+            {touch ? (
+              // a phone plays the duel; 3v3 needs a keyboard for its abilities
+              <section className="home-next home-in" aria-label="Duel">
+                <p className="home-kicker">75-second duel in Dhaka</p>
+                <h2 className="home-title" lang="bn">পাড়ার লড়াই</h2>
+                <p className="home-blurb">Get a funny video of your best kill and dare a friend to beat you.</p>
+                <Link className="home-play" href="/duel"><span>Play</span></Link>
+                <p className="home-note">Full 3v3 matches need a laptop or desktop.</p>
+              </section>
+            ) : (
+              <section className="home-next home-in" aria-label="Play against bots">
+                {setup ? (
+                  <div className="home-setup">
+                    <div className="home-sec"><h2>Your match</h2><div className="seg" role="radiogroup" aria-label="Bot difficulty">
+                      {(["easy", "normal", "hard"] as Difficulty[]).map((d) => (
+                        <button key={d} type="button" role="radio" aria-checked={profile.difficulty === d} onClick={() => updateProfile({ ...profile, difficulty: d })}>{d}</button>
+                      ))}
+                    </div></div>
+                    <div className="home-tiles" role="radiogroup" aria-label="Mode">
+                      {(Object.keys(MODES) as Mode[]).map((m) => (
+                        <button key={m} type="button" role="radio" className="home-tile" aria-checked={profile.mode === m} onClick={() => updateProfile({ ...profile, mode: m })}>
+                          <b>{MODES[m].name}</b><small>{MODES[m].blurb}</small>
+                        </button>
+                      ))}
+                    </div>
+                    <MapTiles value={profile.map} onPick={(id) => updateProfile({ ...profile, map: id })} />
+                  </div>
+                ) : (
+                  <>
+                    <p className="home-kicker">{mode.name}{profile.mode !== "practice" && ` · ${profile.difficulty} bots`}</p>
+                    <h2 className="home-title">{mapLabel(profile.map)}</h2>
+                    <p className="home-blurb">{mode.blurb}</p>
+                  </>
+                )}
+                <div className="home-go">
+                  <button type="button" className="home-play" onClick={play}><span>Play</span></button>
+                  <button type="button" className="home-change" aria-expanded={setup} onClick={() => setSetup(!setup)}>{setup ? "Done" : "Change match"}</button>
+                </div>
+              </section>
+            )}
+
+            {/* the other ways to play, one card each; the training comes first until it's finished */}
+            {!touch && !setup && (
+              <div className="home-cards">
+                <Link className="home-pick home-duel home-in" href="/duel">
+                  <Art heroes={["ember"]} />
+                  <b>Beat me <span lang="bn">পাড়ার লড়াই</span></b>
+                  <small>75 seconds in Dhaka, a funny video of your best kill, and a link that dares a friend</small>
+                </Link>
+                {/* online: a party with friends, peer to peer (one of you hosts) */}
+                <section className="home-pick home-in" aria-label="Play online with friends">
+                  <Art heroes={["lumen", "anvil"]} />
+                  <b>With friends</b>
+                  <small>Three a side online, bots fill in</small>
+                  <div className="home-online-row">
+                    <button type="button" className="home-btn" onClick={() => router.push("/online?create=1")}>Create a party</button>
+                    <input aria-label="Party code" placeholder="CODE" value={code} maxLength={6} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} onKeyDown={(e) => e.key === "Enter" && code.length === 6 && join()} />
+                    <button type="button" className="home-btn alt" disabled={code.length !== 6} onClick={join}>Join</button>
+                  </div>
+                </section>
+                <button type="button" className={`home-pick home-train home-in${profile.trained ? " done" : ""}`}
+                  onClick={() => { music.fadeOut(); router.push(`/play?${new URLSearchParams({ mode: "practice", tutorial: "1", hero: profile.hero, map: "kiln" })}`); }}>
+                  <Art heroes={["mend"]} />
+                  <b>{profile.trained ? "Training" : "New here? Start the training"}</b>
+                  <small>{profile.trained ? "Replay the basics on the range" : `${STEPS.length} short steps: move, shoot, aim, abilities. About 3 minutes`}</small>
+                </button>
               </div>
-              <div className="home-record">
-                <span><b>{stats.matches}</b> matches</span>
-                <span><b>{stats.wins}</b> wins</span>
-                <span><b>{stats.deaths ? (stats.kills / stats.deaths).toFixed(2) : stats.kills}</b> K/D</span>
-              </div>
-            </aside>
-            <div className="eyebrow home-in" style={{ animationDelay: "0ms" }}>3v3 · tactical · heroes</div>
-            <h1 className="home-logo" aria-label="Breachline">
-              <span>{[..."BREACH"].map((c, i) => <span key={i} style={{ animationDelay: `${60 + i * 45}ms` }}>{c}</span>)}</span>
-              <span className="accent">{[..."LINE"].map((c, i) => <span key={i} style={{ animationDelay: `${330 + i * 45}ms` }}>{c}</span>)}</span>
-            </h1>
-
-            <div className="home-starts">
-              {/* the guided training: offered first until you've finished it, then a small replay link */}
-              <button type="button" className={`home-train home-in${profile.trained ? " done" : ""}`} style={{ animationDelay: "340ms" }}
-                onClick={() => { music.fadeOut(); router.push(`/play?${new URLSearchParams({ mode: "practice", tutorial: "1", hero: profile.hero, map: "kiln" })}`); }}>
-                <b>{profile.trained ? "Training" : "New here? Start the training"}</b>
-                <small>{profile.trained ? "Replay the basics on the range" : `${STEPS.length} short steps on the range: move, shoot, aim, abilities · about 3 minutes`}</small>
-              </button>
-              {/* the duel: the one thing a phone plays, so there it is the big button */}
-              <Link className={touch ? "home-play" : "home-train"} href="/duel">
-                {touch ? <span>Play</span> : <b>Beat me <span lang="bn">· পাড়ার লড়াই</span></b>}
-                <small>{touch ? <><span lang="bn">পাড়ার লড়াই</span> · 75-second duel in Dhaka</> : "75 seconds in Dhaka, a funny video of your best kill, and a link that dares a friend"}</small>
-              </Link>
-            </div>
-
-            {touch && <p className="home-note">Get a funny video of your best kill and dare a friend. Full 3v3 matches need a laptop or desktop.</p>}
-
-            {/* vs bots: pick a mode tile, then Play (hero select, loading, the match) */}
-            <section className="home-modes home-in" style={{ animationDelay: "380ms" }} aria-label="Play against bots">
-              <div className="home-sec"><span>Vs bots</span><div className="seg" role="radiogroup" aria-label="Bot difficulty">
-                {(["easy", "normal", "hard"] as Difficulty[]).map((d) => (
-                  <button key={d} type="button" role="radio" aria-checked={profile.difficulty === d} onClick={() => updateProfile({ ...profile, difficulty: d })}>{d}</button>
-                ))}
-              </div></div>
-              <div className="home-tiles" role="radiogroup" aria-label="Mode">
-                {(Object.keys(MODES) as Mode[]).map((m) => (
-                  <button key={m} type="button" role="radio" className="home-tile" aria-checked={profile.mode === m} onClick={() => updateProfile({ ...profile, mode: m })}>
-                    <b>{MODES[m].name}</b><small>{MODES[m].blurb}</small>
-                  </button>
-                ))}
-              </div>
-              {/* Standard, fast and practice (pick any agent to explore) go through hero select; deathmatch goes straight in with the last hero. */}
-              <MapTiles value={profile.map} onPick={(id) => updateProfile({ ...profile, map: id })} />
-              <button type="button" className="home-play" onClick={() => { const pick = profile.mode !== "deathmatch"; if (!pick) music.fadeOut(); router.push(pick ? "/select" : `/play?${new URLSearchParams({ mode: profile.mode, hero: profile.hero, difficulty: profile.difficulty, map: pickMap(profile) })}`); }}>
-                <span>Play</span><small>{MODES[profile.mode]?.name} vs {profile.difficulty} bots · {profile.map === "random" ? "random map" : mapName(profile.map)}</small>
-              </button>
-            </section>
-
-            {/* online: a party with friends, peer to peer (one of you hosts) */}
-            <section className="home-online-box home-in" style={{ animationDelay: "460ms" }} aria-label="Play online with friends">
-              <div className="home-sec"><span>Online with friends</span><small>up to six · three a side · bots fill in</small></div>
-              <div className="home-online-row">
-                <button type="button" className="home-btn" onClick={() => router.push("/online?create=1")}>Create a party</button>
-                <span className="muted">or</span>
-                <input aria-label="Party code" placeholder="CODE" value={code} maxLength={6} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} onKeyDown={(e) => e.key === "Enter" && code.length === 6 && router.push(`/online?code=${code}&join=1`)} />
-                <button type="button" className="home-btn alt" disabled={code.length !== 6} onClick={() => router.push(`/online?code=${code}&join=1`)}>Join</button>
-              </div>
-            </section>
-
+            )}
           </>
         )}
 
@@ -154,7 +180,7 @@ export default function Menu() {
               <span><b>{stats.matches}</b><small>matches</small></span>
               <span><b>{stats.wins}</b><small>wins</small></span>
               <span><b>{stats.losses}</b><small>losses</small></span>
-              <span><b>{stats.deaths ? (stats.kills / stats.deaths).toFixed(2) : stats.kills}</b><small>K/D</small></span>
+              <span><b>{kd}</b><small>K/D</small></span>
               <span><b>{stats.kills ? Math.round((stats.headshots / stats.kills) * 100) : 0}%</b><small>HS kills</small></span>
               <span><b>{stats.shots ? Math.round((stats.hits / stats.shots) * 100) : 0}%</b><small>accuracy</small></span>
             </div>
@@ -181,7 +207,7 @@ export default function Menu() {
           </div>
         )}
       </section>
-
+      <Intro />
     </main>
   );
 }

@@ -78,7 +78,7 @@ An agent a bot teammate already took still opens for a look ("Taken by Rook"); o
 | P | practice range: pick another agent (also the **Change agent** button on the ability card), watch each ability's demo, refill / ult toggles | | |
 
 Sound is synthesized live (no audio files): menu music starts on your first click or key; the **Sound on/off** switch at
-the bottom of the menu rail is the master mute (music, blips and matches; remembered), and Settings has the music volume and
+the top of the menu is the master mute (music, blips and matches; remembered), and Settings has the music volume and
 the spoken announcer toggle. Leaving a match cuts its sound at once (queued lines, the plant beep, speech).
 
 **Sides and objective.** You attack first (hero select says so): carry the Charge to site A or B and hold **F** for 3.5 s
