@@ -3,10 +3,10 @@ import {
   BotController, ECONOMY, HEROES, MAPS, MOVE, NET, TIMINGS, WEAPONS, buy, createMatch, currentWeapon, heroById, idleInput, placementOf, sell, sideOf, siteAt, step, zoomsOf,
   type AbilityKey, type AbilityKind, type Difficulty, type GameEvent, type InputCommand, type Match, type Player, type Side, type Team,
 } from "@tokkor/game";
-import { CALLS, MODES, ORB_TIME, TAG_SLOW, eyeOf, foes, freeMode, los, practiceHero, requestGun, resetPractice, type Mode, type ReportLine, type Vec } from "@tokkor/game";
+import { CALLS, MODES, dirFrom, hitPose, ORB_TIME, TAG_SLOW, eyeOf, foes, freeMode, los, practiceHero, requestGun, resetPractice, spreadOf, type Mode, type ReportLine, type Vec } from "@tokkor/game";
 import { CommWheel, MapPing } from "./comms";
 import { nowS, type OnlineLink } from "./online";
-import { HELP, SLOW, drift, onTarget, onBody } from "./aim";
+import { HELP, SLOW, drift, onTarget } from "./aim";
 import { Film } from "./clip";
 import { DUEL_SECONDS, duelScore, type Duel } from "../lib/duel"; // relative: the unit tests load this file without the @ alias
 import { callsign, load, recordMatch, save, type Settings } from "@/lib/storage";
@@ -218,6 +218,7 @@ export class LocalGame {
     if (opts.tutorial && !opts.online && this.m.mode === "practice") this.tutorial = new Tutorial(this.me.hero);
     this.sound = new Sound(opts.settings.volume, opts.settings.voice);
     this.renderer = new Renderer(canvas, this.m.map, assets, this.local, opts.settings);
+    if (!opts.online) this.m.seen = this.renderer.seen; // online the host decides, and it has no screen
     if (opts.mode === "deathmatch") this.renderer.sites.hide();
     if (opts.duel) this.film = new Film(canvas);
     this.controls = new Controls(canvas, opts.settings, {
@@ -301,7 +302,8 @@ export class LocalGame {
     const help = HELP[this.opts.settings.touch.help];
     c.grip = hit ? 1 - (1 - SLOW) * help : 1;
     // a beat on target first, like a person
-    this.onIt = hit && this.opts.settings.touch.autoFire && onBody(hit) ? this.onIt + dt : 0;
+    const d = dirFrom(c.yaw + me.recoilY, c.pitch + me.recoilP); // where a bullet would go
+    this.onIt = hit && this.opts.settings.touch.autoFire && m.players.some((p) => p.alive && foes(m, me, p) && hitPose(p, eye, d, hit.dist + 1)) ? this.onIt + dt : 0;
     c.auto = this.onIt > 0.12;
     if (hit && c.engaged) { const { yaw, pitch } = c.swipe; c.yaw += drift(hit.dYaw, dt, help, yaw); c.pitch += drift(hit.dPitch, dt, help, pitch); }
   }
@@ -405,7 +407,7 @@ export class LocalGame {
     // the placement ghost, from this frame's aim (what the click will send): the rules' own placementOf
     const ctl = this.controls; // death (sync), a lost mouse (Esc) and a phase change (handle) drop the aim
     this.renderer.preview(ctl.aiming && own ? placementOf(m, { ...me, yaw: ctl.yaw, pitch: ctl.pitch }, ctl.aiming, undefined, ctl.turn) : null);
-    this.renderer.render(m, view, dt, this.poseOf);
+    this.renderer.render(m, view, dt, this.poseOf, !!orbiting);
     if (this.film && !this.paused && this.begun) this.filming(t, dt);
     // the scope overlay has its own reticle; show it the frame the scope goes up, not on the next HUD tick
     const hideCross = aim.scoped || orbiting ? "hidden" : "";
@@ -422,9 +424,9 @@ export class LocalGame {
     const stoke = Math.round(Math.max(0, Math.min(1, target.buffs.haste - m.time)) * 10) / 10;
     if (stoke !== this.stokeK && this.dom.stoke) { this.stokeK = stoke; this.dom.stoke.style.opacity = String(stoke); }
     const w = currentWeapon(target);
-    const moving = Math.hypot(target.vel.x, target.vel.z) / 5.4;
-    const gap = 6 + (w ? (w.spread + w.moveSpread * moving) * 600 : 0) + (m.time - target.lastShot < 0.15 ? 6 : 0);
-    const gapPx = Math.round(Math.min(40, gap));
+    // the gap is the real spread: a shot lands inside the ring its four lines touch
+    const focal = this.canvas.clientHeight / 2 / Math.tan((this.renderer.camera.fov * Math.PI) / 360);
+    const gapPx = Math.round(Math.min(120, Math.max(4, w ? spreadOf(m, target, w) * focal : 0)));
     if (gapPx !== this.gapPx) { this.gapPx = gapPx; this.dom.crosshair.style.setProperty("--gap", `${gapPx}px`); }
 
     if (m.over && !this.recorded) this.finish();

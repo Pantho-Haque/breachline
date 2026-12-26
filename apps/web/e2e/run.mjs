@@ -769,6 +769,54 @@ async function main() {
     await page.locator(".pn-rend-why, .hud").first().waitFor();
   });
 
+  await scenario("shots, just beside the body miss, on it hit, and it reacts the way the shot was going", async (page) => {
+    await match(page, { map: "mirpur" });
+    await clickToPlay(page);
+    await toCombat(page);
+    await bl(page, () => {
+      const g = window.__bl, m = g.m, me = g.me, foe = m.players.find((q) => q.team !== me.team), s = g.controls.sample.bind(g.controls);
+      g.bots.think = () => ({}); m.phaseT = 1e6; m.clock = 1e6;
+      for (const q of m.players) if (q !== me && q !== foe) { q.pos.x = 2; q.pos.z = 2; }
+      foe.pos.x = me.pos.x; foe.pos.z = me.pos.z - 5; foe.pos.y = 0; foe.yaw = Math.PI; foe.vel.x = foe.vel.z = 0; foe.armor = 0; me.slot = "sidearm";
+      g.controls.sample = () => ({ ...s(), slot: "sidearm", fire: window.__fire, yaw: g.controls.yaw, pitch: g.controls.pitch });
+      window.__foe = foe; window.__ev = [];
+      const on = g.renderer.onEvents.bind(g.renderer);
+      g.renderer.onEvents = (mm, ev, v) => { window.__ev.push(...ev.filter((e) => ["shot", "hit"].includes(e.t)).map((e) => JSON.parse(JSON.stringify(e)))); on(mm, ev, v); };
+    });
+    await sim(page, 1.2); // standing still, gun up
+    /** Aims `off` metres right of the body's right-hand edge as drawn, at height y, and fires once. */
+    const shoot = async (off, y) => {
+      await bl(page, ([off, y]) => {
+        const g = window.__bl, e = g.view.eye, foe = window.__foe, ray = (x) => { const L = Math.hypot(x, y - e.y, 5); return { x: x / L, y: (y - e.y) / L, z: -5 / L }; };
+        let edge = 1; while (edge > -1 && !g.m.seen.hit(foe, e, ray(edge), 50)) edge -= 0.005;
+        const x = off === null ? foe.pos.x - e.x : edge + off;
+        g.controls.yaw = Math.atan2(-x, 5); g.controls.pitch = Math.atan2(y - e.y, Math.hypot(x, 5));
+        window.__ev.length = 0; window.__fire = true;
+      }, [off, y]);
+      await until(page, () => window.__ev.some((e) => e.t === "shot"));
+      await bl(page, () => { window.__fire = false; });
+      return bl(page, () => window.__ev);
+    };
+    for (const y of [1.55, 1.25, 0.4]) {
+      assert.deepEqual((await shoot(0.06, y)).map((e) => [e.t, e.hit]), [["shot", false]], `6 cm beside the body at ${y} m misses`);
+      await sim(page, 0.8);
+    }
+    assert.equal(await bl(page, () => window.__foe.hp), 100);
+    const lean = () => bl(page, () => { const a = window.__bl.renderer.avatars.get(window.__foe.id), V = a.root.position.constructor; return a.hit.bones[2].getWorldPosition(new V()).z; });
+    const before = await lean(), ev = await shoot(-0.06, 1.25), hit = ev.find((e) => e.t === "hit"), shot = ev.find((e) => e.t === "shot");
+    assert.ok(shot.hit && hit?.wound, "6 cm inside the same edge hits");
+    assert.deepEqual(hit.wound.at, shot.to, "the tracer ends in the wound");
+    assert.ok(hit.wound.d.z < -0.9 && [1, 2].includes(hit.wound.part));
+    await sim(page, 0.03);
+    assert.ok(before - (await lean()) > 0.01, "the upper body is thrown back, away from the shooter");
+    await sim(page, 0.9);
+    await bl(page, () => { window.__foe.hp = 1; });
+    await shoot(null, 1.2);
+    await sim(page, 2.5);
+    const fell = await bl(page, () => { const a = window.__bl.renderer.avatars.get(window.__foe.id), V = a.root.position.constructor, h = a.hit.bones[2].getWorldPosition(new V()); return { alive: window.__foe.alive, away: window.__foe.pos.z - h.z, y: h.y }; });
+    assert.ok(!fell.alive && fell.away > 0.3 && fell.y < 0.5, `it falls away from the shooter ${JSON.stringify(fell)}`);
+  });
+
   await scenario("plant/defuse animation: kneels with both hands on the Charge, first person holds it", async (page, note) => {
     await match(page);
     const programs = await bl(page, () => window.__bl.renderer.renderer.info.programs.length);

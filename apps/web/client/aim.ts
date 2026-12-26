@@ -26,6 +26,3 @@ export function onTarget(yaw: number, pitch: number, eye: Vec, targets: readonly
 export const drift = (err: number, dt: number, help = 1, swipe = 0) => Math.abs(swipe) > 3 && swipe * err < 0 ? 0 : Math.sign(err) * Math.min(Math.abs(err) * Math.min(1, PULL * help * dt), MAX * help * dt);
 /** Settings → Aim help. */
 export const HELP = { off: 0, normal: 1, strong: 1.8 } as const;
-
-/** Automatic fire: is the crosshair on the body (about 0.6 m wide, 1.3 m tall around the chest)? */
-export const onBody = (h: { dYaw: number; dPitch: number; dist: number }) => Math.abs(h.dYaw) < Math.atan(0.3 / h.dist) && Math.abs(h.dPitch) < Math.atan(0.65 / h.dist);

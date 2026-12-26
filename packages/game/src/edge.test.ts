@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ARMOR, BotController, CELL, ECONOMY, TIMINGS, WEAPONS, addUlt, buy, createMatch, damage, heroById, idleInput, playerById,
-  recoilOf, sell, sideOf, snapshot, step, teamOf, type InputCommand, type Match, type Player, type PlayerSetup, type Side,
+  hitPose, recoilOf, sell, sideOf, snapshot, step, teamOf, type InputCommand, type Match, type Player, type PlayerSetup, type Side,
 } from "./index";
 
 const DT = 1 / 30;
@@ -259,8 +259,10 @@ describe("damage", () => {
       const [a, , , d] = m.players;
       m.players.forEach((q, i) => { q.pos = { x: 300 + i * 10, y: 0, z: 300 }; });
       a!.pos = { x: 10, y: 0, z: 100 }; a!.yaw = 0;
-      // crouched eye (1.05 m) meets the body box; its front face is 0.27 m before the body's centre
-      d!.pos = { x: 10, y: 0, z: 100 - (dist + 0.27) };
+      // the crouched eye (1.05 m) meets the body `front` metres before its centre
+      d!.pos = { x: 10, y: 0, z: 90 };
+      const front = 10 - hitPose(d!, { x: 10, y: 1.05, z: 100 }, { x: 0, y: 0, z: -1 }, 50)!.t;
+      d!.pos = { x: 10, y: 0, z: 100 - (dist + front) };
       step(m, DT, { [a!.id]: { ...idleInput(0, 0, "sidearm"), crouch: true, fire: true } });
       return 100 - d!.hp;
     };
@@ -335,7 +337,7 @@ describe("recoil", () => {
     m.players.slice(1).forEach((q, i) => { q.pos = { x: 300 + i * 10, y: 0, z: 300 }; }); // nobody to hit
     const fire = { [p.id]: { ...idleInput(p.yaw, 0, "primary"), fire: true } };
     tick(m, 0.5, fire);
-    const first = recoilOf(w, 0);
+    const first = recoilOf(w, 1); // a shot goes where the view points, then kicks it for the next one
     tick(m, 0.5, { [p.id]: idleInput(p.yaw, 0, "primary") });
     expect(p.spray).toBeGreaterThan(3);
     step(m, DT, fire);
@@ -433,5 +435,65 @@ describe("untrusted ability keys", () => {
       expect(() => step(m, 1 / 60, { a: { ability: key } } as never)).not.toThrow();
     }
     expect(m.players.every((p) => Number.isFinite(p.pos.x) && Number.isFinite(p.pos.z))).toBe(true);
+  });
+});
+
+describe("shots land where they look", () => {
+  const field = () => {
+    const m = createMatch({ players: six() });
+    toCombat(m); m.map = { ...m.map, boxes: [] };
+    m.players.forEach((q, i) => { q.pos = { x: 300 + i * 10, y: 0, z: 300 }; });
+    const a = m.players[0]!, d = m.players[3]!;
+    a.pos = { x: 10, y: 0, z: 100 }; a.yaw = 0; d.pos = { x: 10, y: 0, z: 90 };
+    return { m, a, d };
+  };
+  const ray = (x: number, y: number) => [{ x: 10 + x, y, z: 100 }, { x: 0, y: 0, z: -1 }] as const;
+
+  it("beside the body, over the head and between the legs miss; the body, head and legs hit", () => {
+    const { d } = field();
+    d.yaw = Math.PI; // facing the shooter
+    const part = (x: number, y: number) => hitPose(d, ...ray(x, y), 200)?.part;
+    expect([part(-0.07, 1.62), part(0, 1.2), part(-0.12, 0.5)]).toEqual([0, 1, 2]);
+    for (const [x, y] of [[0.45, 1.2], [-0.45, 1.2], [0.25, 1.62], [-0.35, 1.62], [0, 1.8], [0, 0.3], [0.3, 0.5]] as const) expect(part(x, y), `${x}, ${y}`).toBeUndefined();
+  });
+
+  it("turns with the body", () => {
+    const { d } = field();
+    const width = () => { let n = 0; for (let x = -0.8; x < 0.8; x += 0.01) if (hitPose(d, ...ray(x, 1.38), 200)) n++; return n; };
+    d.yaw = Math.PI; const front = width();
+    d.yaw = Math.PI / 2; expect(width()).toBeGreaterThan(front + 10); // side on, the arms holding the gun reach out
+  });
+
+  it("what is on screen decides, and the shot starts at the drawn eye", () => {
+    const { m, a, d } = field(), eye = { x: 10, y: 1.4, z: 100.2 };
+    m.seen = { eye: () => eye, hit: () => null, cover: (_b, _o, _d, t) => t };
+    step(m, DT, { [a.id]: { ...idleInput(0, 0, "sidearm"), fire: true } });
+    const shot = m.events.find((e) => e.t === "shot")!;
+    expect(shot).toMatchObject({ from: eye, hit: false });
+    expect(d.hp).toBe(100);
+  });
+
+  it("tells the hurt player's body where it was struck and from where", () => {
+    const { m, a, d } = field();
+    step(m, DT, { [a.id]: { ...idleInput(0, -0.03, "sidearm"), fire: true } });
+    const shot = m.events.find((e) => e.t === "shot")!, hit = m.events.find((e) => e.t === "hit")!;
+    if (shot.t !== "shot" || hit.t !== "hit") throw new Error();
+    expect(hit.id).toBe(d.id);
+    expect(hit.wound!.at).toEqual(shot.to);
+    expect(hit.wound!.d.z).toBeLessThan(-0.9);
+  });
+
+  it("a second shot flies where the first one's kick left the view", () => {
+    const { m, a } = field(), fire = { [a.id]: { ...idleInput(0, 0, "primary"), fire: true } };
+    a.primary = "lancer"; a.ammo.lancer = { mag: 25, reserve: 75 };
+    const shoot = () => { m.events = []; for (let i = 0; i < 30 && !m.events.some((e) => e.t === "shot"); i++) step(m, DT, fire); };
+    shoot();
+    const shown = a.recoilP;
+    expect(shown).toBeGreaterThan(0);
+    shoot();
+    const s = m.events.find((e) => e.t === "shot")!;
+    if (s.t !== "shot") throw new Error();
+    const pitch = Math.asin((s.to.y - s.from.y) / Math.hypot(s.to.x - s.from.x, s.to.y - s.from.y, s.to.z - s.from.z));
+    expect(Math.abs(pitch - shown)).toBeLessThan(0.006);
   });
 });

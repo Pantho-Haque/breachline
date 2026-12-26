@@ -1,7 +1,9 @@
 // Three.js view of a Match. Reads match state; never changes it.
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { HEROES, TALONS, WEAPONS, heroById, type Gesture, type GameEvent, type GameMap, type Match, type Player, type Vec } from "@tokkor/game";
+import { HEROES, TALONS, WEAPONS, heroById, type Gesture, type GameEvent, type GameMap, type Match, type Player, type Seen, type Vec, type Wound } from "@tokkor/game";
+import { Solid } from "./solid";
+import { bodyOf, hitBody, type Body, type Part } from "./body";
 import type { Assets, ClipName } from "./assets";
 import { GRIP_SHIFT, KNIFE_LEFT_WRIST, SUPPRESSED, adsPose, sightGlass, VIEW_BODY, VIEW_CHARGE, VIEW_ELBOW, VIEW_MOTION, VIEW_POSE, VIEW_REACH, VIEW_SCALE, gripPose, grips, gunMesh, handRig, holdClip, holdKind, measureHolds, viewArms, type GripPose, type HandRig, type Holds } from "./guns";
 import { blobShadow, buildWorld } from "./world";
@@ -33,7 +35,10 @@ interface Avatar {
   tagMaps: [THREE.Texture, THREE.Texture] | null;
   lastFire: number;
   knifeAt: number;
-  hitAt: number;
+  /** What a shot is tested against: the skin as posed (body.ts). */
+  body: Body;
+  /** Struck: when, how strongly, and the way the body is thrown (flinch()); `bones` are put back before the next pose. */
+  hit: { at: number; k0: number; force: number; part: Part; d: THREE.Vector3; twist: number; turn: number; bones: THREE.Object3D[]; rest: THREE.Quaternion[]; bent: boolean };
   death: ClipName;
   /** Kestrel's cloak: its bone chain top → bottom and each bone's length (world metres); hung by hangCloak(). */
   cloak: { bones: THREE.Object3D[]; lens: number[] } | null;
@@ -294,6 +299,8 @@ export class Renderer {
    */
   async warm(m: Match) {
     await this.worldReady;
+    const shown = this.scene.children.filter((o) => o.userData.solid) as THREE.Mesh[];
+    if (shown.length) this.fx.solid = this.solid = new Solid(shown);
     // Bake the shadow map now: the map's model has arrived, and no avatar or gun exists yet, so only the map is in it.
     this.renderer.shadowMap.needsUpdate = true;
     this.renderer.render(this.scene, this.camera);
@@ -353,6 +360,7 @@ export class Renderer {
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map(tint) : tint(mesh.material);
       mesh.castShadow = false; // shadow map is static; blobShadow() stands in
     });
+    const body = bodyOf(model); // before the outline adds its own skinned meshes
     if (enemy) outline(model, team.enemy, this.outlinePx);
     const root = new THREE.Group();
     root.add(model);
@@ -395,13 +403,27 @@ export class Renderer {
     this.scene.add(root);
     let hash = 0;
     for (const ch of p.id) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-    a = { root, clips: this.assets.clipsFor(p.hero), mixer: new THREE.AnimationMixer(model), actions: new Map(), current: null, over: null, gun, marker, glow, tags, tagMaps, lastFire: -9, knifeAt: -9, hitAt: -9, death: DEATHS[hash % DEATHS.length]!, cloak: cloakChain(model),
+    a = { root, clips: this.assets.clipsFor(p.hero), mixer: new THREE.AnimationMixer(model), actions: new Map(), current: null, over: null, gun, marker, glow, tags, tagMaps, lastFire: -9, knifeAt: -9, body, hit: flinchBones(model), death: DEATHS[hash % DEATHS.length]!, cloak: cloakChain(model),
       work: workBones(model), workW: 0, workKind: "plant", workL: new THREE.Vector3(), workR: new THREE.Vector3(), hands, props: new Map(), castAt: -1 };
     this.avatars.set(p.id, a);
     if (hand) gun.userData.holds = measureHolds(hand, a.mixer, a.clips);
     return a;
   }
   localTeam: number | null = null;
+  /** The rules' eyes on the screen (Match.seen): shots start where the camera is and meet the bodies as last drawn. */
+  readonly seen: Seen = {
+    cover: (b, o, d, t) => (this.solid ? this.solid.meets(b, o, d, t) : t),
+    eye: (p) => (p.id === this.eyeOwner && this.camera.position.distanceTo(SEEN.set(p.pos.x, p.pos.y + 1.4, p.pos.z)) < 1.2 ? { x: this.camera.position.x, y: this.camera.position.y, z: this.camera.position.z } : null),
+    hit: (q, o, d, maxT) => {
+      const a = this.avatars.get(q.id);
+      if (!a || SEEN.setFromMatrixPosition(a.root.matrixWorld).distanceTo(q.pos as THREE.Vector3) > 1) return undefined; // not drawn yet, or moved since (a new round)
+      const x = o.x - SEEN.x, y = o.y - SEEN.y - 0.9, z = o.z - SEEN.z, t = -(x * d.x + y * d.y + z * d.z);
+      return Math.hypot(x + d.x * t, y + d.y * t, z + d.z * t) > 1.6 ? null : hitBody(a.body, o, d, maxT, this.drawn);
+    },
+  };
+  private solid: Solid | null = null; // a map model's own shape (the plain maps are drawn as their boxes)
+  private drawn = 0; // pictures so far
+  private eyeOwner = ""; // whose eyes the camera is at ("" while it looks from elsewhere)
   private ffa = false; // deathmatch: everyone else is an enemy
   /** Practice range agent swap: drop this player's avatar; the next frame builds it with the new hero. */
   forgetAvatar(id: string) { const a = this.avatars.get(id); if (a) { a.root.removeFromParent(); this.avatars.delete(id); } }
@@ -472,7 +494,7 @@ export class Renderer {
 
   /**
    * After the clip (kneel-idle): planting, the body kneels just behind the spot (the rules put the Charge at the
-   * planter's feet; the hitbox stays there) and both hands carry it down and press it in; defusing, the body turns to
+   * planter's feet; the rules' position stays there) and both hands carry it down and press it in; defusing, the body turns to
    * the Charge and the hands work on it, tapping in time with the defuse ticks. The spine leans over it, further the
    * further away it is. `k` is the progress, null while the pose fades out (the hands keep their last targets).
    */
@@ -483,8 +505,8 @@ export class Renderer {
       a.root.rotation.y += Math.atan2(Math.sin(d), Math.cos(d)) * w;
     }
     const ry = a.root.rotation.y, fx = Math.sin(ry), fz = Math.cos(ry); // the body's forward; right is (-fz, fx)
-    // ponytail: render-only shuffles (the hitbox stays at the player's position; it's a standing one while kneeling
-    // anyway): planting, behind the spot; defusing from up to 1.6 m (bots use it from 1.2), up to 35 cm closer.
+    // ponytail: render-only shuffles (the player's position stays; shots meet the body as
+    // drawn): planting, behind the spot; defusing from up to 1.6 m (bots use it from 1.2), up to 35 cm closer.
     if (!defuse) a.root.position.add(WK_A.set(-fx * PLANT_HOLD.back + fz * PLANT_HOLD.left, 0, -fz * PLANT_HOLD.back - fx * PLANT_HOLD.left).multiplyScalar(w));
     else a.root.position.add(WK_A.set(fx, 0, fz).multiplyScalar(THREE.MathUtils.clamp(Math.hypot(c.x - at.x, c.z - at.z) - 0.6, 0, 0.35) * w));
     a.root.updateMatrixWorld(true);
@@ -593,7 +615,7 @@ export class Renderer {
             const k = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / Math.tan(THREE.MathUtils.degToRad(VM_FOV / 2));
             from = this.camera.localToWorld(p.set(p.x * k, p.y * k, p.z));
           } else if (a?.root.visible && a.hands) from = a.hands[1].getWorldPosition(SHOT_FROM);
-          this.fx.shot(from, e.to, e.hit, e.id, e.id === viewer, m.time, e.weapon);
+          this.fx.shot(from, e, e.id === viewer, m.time);
           continue;
         }
         if (e.id === viewer) {
@@ -616,10 +638,11 @@ export class Renderer {
           const gun = a.gun.children[0];
           from = gun.localToWorld(SHOT_FROM.copy(gun.userData.muzzle as THREE.Vector3));
         }
-        this.fx.shot(from, e.to, e.hit, e.id, e.id === viewer, m.time, e.weapon);
+        this.fx.shot(from, e, e.id === viewer, m.time);
       } else if (e.t === "hit") {
         const a = this.avatars.get(e.id);
-        if (a) a.hitAt = m.time;
+        const p = m.players.find((q) => q.id === e.id);
+        if (a && p && e.wound) struck(a, p, e.wound, e.dmg, m.time);
       } else if (e.t === "flash") this.fx.flash(e.pos);
       else if (e.t === "burst") this.fx.burst(e.kind, e.pos, e.radius, e.part, e.to);
       else if (e.t === "broken") this.fx.broken(e.pos);
@@ -982,7 +1005,9 @@ export class Renderer {
     this.viewmodel.add(this.vmShown);
   }
 
-  render(m: Match, view: { eye: Vec; yaw: number; pitch: number; target: string; scoped: boolean; zoom?: number }, dt: number, pose: (p: Player) => Vec & { yaw: number }) {
+  render(m: Match, view: { eye: Vec; yaw: number; pitch: number; target: string; scoped: boolean; zoom?: number }, dt: number, pose: (p: Player) => Vec & { yaw: number }, orbiting = false) {
+    this.drawn++;
+    this.eyeOwner = orbiting ? "" : view.target;
     this.clock += dt;
     const viewer = m.players.find((p) => p.id === view.target);
     if (this.localTeam === null) this.localTeam = m.players.find((p) => p.id === this.localId)?.team ?? 0;
@@ -1001,9 +1026,12 @@ export class Renderer {
       const at = pose(p);
       a.root.position.set(at.x, at.y, at.z);
       a.root.rotation.y = at.yaw + Math.PI;
+      if (!p.alive && Math.abs(p.diedAt - a.hit.at) < 0.05) a.root.rotation.y += a.hit.turn * THREE.MathUtils.smoothstep(now - p.diedAt, 0, 0.35); // the shot spins it as it drops
       const name = this.pickClip(m, p, a);
       this.play(a, name, clipSpeed, this.overlay(m, p, a));
+      if (a.hit.bent) { a.hit.bones.forEach((b, i) => b.quaternion.copy(a.hit.rest[i]!)); a.hit.bent = false; } // the mixer skips a bone whose pose didn't change
       a.mixer.update(dt);
+      if (p.alive && a.root.visible) flinch(a, now);
       const work = chargeWork(m, p);
       a.workW = THREE.MathUtils.clamp(a.workW + (work ? dt : -dt) * 5, 0, 1);
       if (work) a.workKind = work;
@@ -1301,6 +1329,51 @@ function turnWorld(bone: THREE.Object3D, axis: THREE.Vector3, angle: number) {
 const TPS = newSample(), TP_L = new THREE.Vector3(), TP_A = new THREE.Vector3(), TP_F = new THREE.Vector3(); // third person reload scratch
 /** How much the left hand is at anchor `x` in a reload sample (0..1). */
 const anchorW = (s: Sample, x: Anchor) => (s.handA === x ? 1 - s.handE : 0) + (s.handB === x ? s.handE : 0);
+const SEEN = new THREE.Vector3(), FL = new THREE.Vector3();
+function flinchBones(model: THREE.Object3D): Avatar["hit"] {
+  const at = (name: RegExp) => { let f: THREE.Object3D | undefined; model.traverse((o) => { if (!f && (o as THREE.Bone).isBone && name.test(o.name)) f = o; }); return f; };
+  const bones = [/Spine1$/, /Spine2$/, /Head$/, /LeftUpLeg$/, /RightUpLeg$/].map(at);
+  const all = bones.every(Boolean) ? (bones as THREE.Object3D[]) : [];
+  return { at: -9, k0: 0, force: 0, part: 1, d: new THREE.Vector3(), twist: 0, turn: 0, bones: all, rest: all.map(() => new THREE.Quaternion()), bent: false };
+}
+/** How far into a flinch: snaps in over 40 ms, settles over about a quarter of a second. */
+export const flinchAt = (age: number, k0 = 0) => (age < 0 ? 0 : age < 0.04 ? k0 + (1 - k0) * (age / 0.04) : age > 0.6 ? 0 : Math.exp(-9 * (age - 0.04)));
+
+/** A shot landed: note which way it throws the body, and pick the fall that matches if this was the last one. */
+function struck(a: Avatar, p: Player, w: Wound, dmg: number, now: number) {
+  const h = a.hit, l = Math.hypot(w.d.x, w.d.z) || 1, dx = w.d.x / l, dz = w.d.z / l;
+  h.k0 = flinchAt(now - h.at, h.k0) * h.force; h.at = now; h.part = w.part;
+  h.force = Math.min(1, 0.45 + dmg / 90); h.k0 = Math.min(1, h.k0 / h.force);
+  h.d.set(dx, 0, dz);
+  h.twist = THREE.MathUtils.clamp(((w.at.z - p.pos.z) * dx - (w.at.x - p.pos.x) * dz) / 0.2, -1, 1); // off centre: that shoulder is thrown back
+  ({ clip: a.death, turn: h.turn } = fallFor(Math.atan2(-dx, -dz) - p.yaw));
+}
+/** Which way each death clip drops the head, as a turn (radians, left positive) from the way the body faces: measured. */
+const FALLS: [ClipName, number][] = [["death-backward", 2.75], ["death-back", 0.2], ["death-right", 1.29]];
+/** The fall for a shot going `way` (a turn from the way the body faces), and how far the body spins to drop along it. */
+export function fallFor(way: number): { clip: ClipName; turn: number } {
+  let clip: ClipName = "death-backward", turn = Infinity;
+  for (const [c, f] of FALLS) { const t = Math.atan2(Math.sin(way - f), Math.cos(way - f)); if (Math.abs(t) < Math.abs(turn)) { clip = c; turn = t; } }
+  return { clip, turn: THREE.MathUtils.clamp(turn, -1.2, 1.2) };
+}
+/** Throws the struck part along the shot, over whatever the body is doing. */
+function flinch(a: Avatar, now: number) {
+  const h = a.hit, k = flinchAt(now - h.at, h.k0) * h.force;
+  if (k < 0.01 || !h.bones.length) return;
+  h.bones.forEach((b, i) => h.rest[i]!.copy(b.quaternion)); h.bent = true;
+  a.root.updateMatrixWorld(true);
+  const [s1, s2, head, left, right] = h.bones as [THREE.Object3D, THREE.Object3D, THREE.Object3D, THREE.Object3D, THREE.Object3D];
+  FL.crossVectors(UP, h.d); // turning about this moves what is above along the shot
+  if (h.part === 2) {
+    const side = SEEN.setFromMatrixPosition(left.matrixWorld).sub(a.root.position).cross(h.d).y * h.twist > 0 ? left : right;
+    turnWorld(side, FL, -0.3 * k); turnWorld(s1, FL, -0.12 * k);
+  } else {
+    const lean = h.part === 0 ? 0.08 : 0.15;
+    turnWorld(s1, FL, lean * k); turnWorld(s2, FL, lean * k);
+    if (h.part === 1) turnWorld(s2, UP, h.twist * 0.3 * k);
+    turnWorld(head, FL, (h.part === 0 ? 0.55 : -0.12) * k); // a body shot leaves the head behind
+  }
+}
 function workBones(model: THREE.Object3D) {
   const b: Record<string, THREE.Object3D> = {};
   model.traverse((o) => { const m = /(Spine1|Spine2|(Left|Right)(Arm|ForeArm|Hand))$/.exec(o.name); if (m) b[m[1]!] ??= o; });

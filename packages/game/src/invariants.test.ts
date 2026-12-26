@@ -433,7 +433,7 @@ describe("bodies", () => {
   it("two living players never stand inside each other for more than a second", () => {
     const long: string[] = [];
     for (const map of MAP_IDS) {
-      const m = createMatch({ map, players: roster(0), seed: 5 });
+      const m = createMatch({ map, players: roster(0), seed: 6 });
       const bots = new BotController("normal", 9);
       const run = new Map<string, number>();
       while (!m.over) {

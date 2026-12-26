@@ -11,10 +11,11 @@ interface Stats {
   uses: Record<string, number>; casts: number; refused: number; released: number;
 }
 
-/** 20 seeded hard bot matches, cycling the maps, with everything the bot tests check. */
+/** 20 seeded hard bot matches (up to 20 more until every ability has been seen: Sunstroke comes up about once in 20), cycling the maps, with everything the bot tests check. */
 function run(): Stats {
   const s: Stats = { rounds: 0, plants: 0, defuses: 0, detonations: 0, blastKills: 0, midDefuseBlasts: 0, teamRounds: 0, saves: 0, brokeRounds: 0, longestStreak: 0, cells: 0, uses: {}, casts: 0, refused: 0, released: 0 };
-  for (let i = 0; i < 20; i++) {
+  const unseen = () => HEROES.some((h) => (Object.keys(h.abilities) as (keyof typeof h.abilities)[]).some((k) => !s.uses[`${h.id} ${k} ${h.abilities[k].name}`]));
+  for (let i = 0; i < 20 || (i < 40 && unseen()); i++) {
     const seed = i + 1, m: Match = createMatch({ players: roster(), map: MAP_IDS[i % 3]!, seed, mode: "standard" }), bots = new BotController("hard", seed);
     const dt = 1 / 30;
     let last: Team | null = null, streak = 0, defusing = 0; // open "defusing" on/off pairs

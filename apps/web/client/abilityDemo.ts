@@ -544,7 +544,7 @@ export class AbilityDemo {
           const k = Math.floor((age - lock) / TURRET.every);
           if (this.once(`s${k}`, lock + k * TURRET.every, age)) {
             this.w.set(e.pos.x, 0.4, e.pos.z);
-            this.fx.shot(this.w, { x: d0.root.position.x + (Math.random() - 0.5) * 0.3, y: 1 + Math.random() * 0.5, z: d0.root.position.z + (Math.random() - 0.5) * 0.3 }, true, "turret", false, now);
+            this.fx.shot(this.w, { from: this.w, to: { x: d0.root.position.x + (Math.random() - 0.5) * 0.3, y: 1 + Math.random() * 0.5, z: d0.root.position.z + (Math.random() - 0.5) * 0.3 }, hit: true, id: "turret", weapon: "" }, false, now);
             if (k % 3 === 0) this.pose(d0, "hit", true);
           }
         }
@@ -552,7 +552,7 @@ export class AbilityDemo {
           const k = Math.floor((age - lock - 0.4) / 0.18);
           if (this.once(`h${k}`, lock + 0.4 + k * 0.18, age) && (e.hp ?? 0) > 0) {
             this.w.set(d1.root.position.x, 1.45, d1.root.position.z);
-            this.fx.shot(this.w, { x: e.pos.x, y: 0.55, z: e.pos.z }, true, "d1", false, now);
+            this.fx.shot(this.w, { from: this.w, to: { x: e.pos.x, y: 0.55, z: e.pos.z }, hit: true, id: "d1", weapon: "" }, false, now);
             e.hp = Math.max(0, (e.hp ?? TURRET.hp) - 38);
             if (e.hp <= 0) { this.fx.broken(e.pos); this.effects.splice(this.effects.indexOf(e), 1); }
           }
@@ -664,7 +664,7 @@ export class AbilityDemo {
           if (age > at) left--;
           if (!d || !this.once(`t${b}`, at, age)) continue;
           if (this.hand) this.hand.getWorldPosition(this.from); else this.from.set(home.x, 1.4, home.z);
-          this.fx.shot(this.from, { x: d.root.position.x, y: 1.3, z: d.root.position.z }, true, "hero", false, now, "talons");
+          this.fx.shot(this.from, { from: this.from, to: { x: d.root.position.x, y: 1.3, z: d.root.position.z }, hit: true, id: "hero", weapon: "talons" }, false, now);
           this.pose(d, b === 1 ? "death-front" : "hit", true);
         }
         if (age > 0.7 + TALONS.every) left = TALONS.blades - (age > 0.7 + 2 * TALONS.every ? 1 : 0) - (age > 0.7 + 3 * TALONS.every ? 1 : 0); // the kill refilled them

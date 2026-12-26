@@ -60,7 +60,28 @@ Measured on a computer acting as a phone, files already downloaded: START to rea
 
 Not known yet: how smoothly six heroes run on the Poco M2.
 
+## Round 8: shots land where they look
+
+Checked for every hero in ten poses and three directions, every 2 cm (against bots):
+
+| | Before | Now |
+|---|---|---|
+| Hit area that was empty air (standing / running) | 37% / 40% | 0% |
+| Visible body a bullet passed through | 15–45% | 1% at most |
+| Furthest miss that still counted | 47 cm | 2 cm, the size of the ruler |
+| Bullets stopped by nothing beside a rickshaw or stall (Mirpur) | 7.3% | 0.2% |
+
+- [x] A shot is tested against the body as it is drawn, triangle by triangle, and starts where the camera is
+- [x] On the Dhaka maps a bullet flies through a visible gap in a rickshaw or stall, and marks sit on the drawn surface
+- [x] A bullet goes where the crosshair points; its kick then moves the view. The gap in the crosshair is the real spread
+- [x] The struck part jerks along the shot, blood leaves the wound, and a body falls the way the bullet was going
+- [x] Automatic fire waits for the real body, not a box around it
+- [ ] Online the host has no screen, so it uses one average body per pose: about 15–20% air and 13–22% missed (it was a fixed box)
+- [ ] The backpack of the Delivery Bhai counts as body, so he is a little wider than the others
+
 ## Next
+
+- [ ] Two rare habits of bots, older than this round: two defenders standing in each other at a Charge in a corner (1 in about 100 matches), and two bots 40 m apart that wait behind cover and never shoot
 
 - [ ] Try all of the above on the real phone: tilt (direction and speed), vibration, automatic fire, installing, no internet, and 3v3 (speed above all)
 - [ ] Time the first visit on a real slow mobile connection. The six heroes are now half of the download (4.4 MB)

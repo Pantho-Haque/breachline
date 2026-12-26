@@ -578,6 +578,7 @@ function model(scene: THREE.Scene, url: string, settings: Settings, manager: THR
         mesh.receiveShadow = true;
         mesh.updateMatrix();
         mesh.matrixAutoUpdate = false;
+        mesh.userData.solid = true; // bullets meet it (solid.ts)
         scene.add(mesh);
         return;
       }
@@ -596,6 +597,7 @@ function model(scene: THREE.Scene, url: string, settings: Settings, manager: THR
       }
       const mesh = new THREE.Mesh(g, material(s as Surface, settings.preset, manager));
       mesh.castShadow = s !== "paint";
+      mesh.userData.solid = s !== "paint";
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
       scene.add(mesh);

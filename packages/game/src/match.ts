@@ -122,9 +122,20 @@ export interface Charge {
 
 export type Phase = "buy" | "combat" | "planted" | "end" | "over";
 
+/** Where a shot met a body: the point, the way it was going, and the part (0 head, 1 body, 2 legs). */
+export interface Wound { at: Vec; d: Vec; part: 0 | 1 | 2 }
+/** Offline client: shots start at the eye and are tested against the bodies as they were last drawn (render.ts). */
+export interface Seen {
+  eye(p: Player): Vec | null;
+  /** undefined: that body isn't drawn, use the rules' own shape. */
+  hit(q: Player, o: Vec, d: Vec, maxT: number): { part: 0 | 1 | 2; t: number } | null | undefined;
+  /** Where a ray that enters `b` at `t` meets what is drawn there; null: through a gap (a rickshaw is not a solid block). */
+  cover(b: Box, o: Vec, d: Vec, t: number): number | null;
+}
+
 export type GameEvent =
   | { t: "shot"; id: string; weapon: string; from: Vec; to: Vec; hit: boolean }
-  | { t: "hit"; id: string; by: string | null; dmg: number; head: boolean }
+  | { t: "hit"; id: string; by: string | null; dmg: number; head: boolean; wound?: Wound } // wound: bullets, blades and knives only
   | { t: "kill"; killer: string | null; victim: string; weapon: string; head: boolean }
   | { t: "ability"; id: string; key: AbilityKey; kind: AbilityKind; pos: Vec }
   | { t: "flash"; pos: Vec }
@@ -167,11 +178,13 @@ export interface Match {
   practice?: { refill: boolean; ult: boolean };
   /** Online server: where every body was over the last LAG_COMP s, for rewinding to what a shooter saw (net.ts). */
   lagComp?: LagFrame[];
+  /** Offline client only: what is on screen decides a hit (see Seen). */
+  seen?: Seen;
   /** Online client: predicting your own player (predictPlayer). Nothing is done to anyone else or the world. */
   predict?: boolean;
 }
 /** Every body's position at one tick (lag compensation). */
-export interface LagFrame { t: number; at: Record<string, { x: number; y: number; z: number; c: boolean }> }
+export interface LagFrame { t: number; at: Record<string, { x: number; y: number; z: number; c: boolean; yaw: number; vx: number; vz: number }> }
 /** How far back a shot may be judged (s). At 150 ms ping what the shooter saw is ~300 ms old by the time the
  *  server applies the shot (half the ping, the interpolation delay, the input queue), so 0.4 s covers that with room;
  *  a longer cap would let a high-ping player shoot people who are already behind cover. */
@@ -187,7 +200,41 @@ export const dirFrom = (yaw: number, pitch: number): Vec => ({ x: -Math.sin(yaw)
 export const eyeOf = (p: Player): Vec => ({ x: p.pos.x, y: p.pos.y + (p.crouching ? MOVE.crouchEye : MOVE.eye), z: p.pos.z });
 export const heightOf = (p: Player) => (p.crouching ? MOVE.crouchHeight : MOVE.height);
 export const chestOf = (p: Player): Vec => ({ x: p.pos.x, y: p.pos.y + heightOf(p) * 0.7, z: p.pos.z });
-export const headOf = (p: Player): Vec => ({ x: p.pos.x, y: p.pos.y + heightOf(p) - 0.14, z: p.pos.z });
+/** The middle of the head, which leans ahead of the feet: more at a run. */
+export const headOf = (p: Player): Vec => {
+  const [x, y, z] = poseOf(p) as [number, number, number], s = Math.sin(p.yaw), c = Math.cos(p.yaw), r = x / 100, f = z / 100 + 0.03;
+  return { x: p.pos.x + c * r - s * f, y: p.pos.y + y / 100 + 0.11, z: p.pos.z - s * r - c * f };
+};
+/**
+ * The body without a renderer (the online host, tests): joints per stance, averaged over the six heroes' animations.
+ * cm to the player's right, up, ahead: head, chest, hips, left arm / elbow / hand, right the same, left hip / knee /
+ * foot, right the same.
+ */
+const POSES = {
+  stand: [7, 150, 7, -1, 129, -2, 0, 95, 0, -9, 142, 18, -5, 130, 39, 9, 142, 56, 18, 143, -10, 33, 127, 3, 22, 137, 22, -8, 90, 8, -12, 53, 23, -15, 9, 22, 9, 89, -7, 16, 50, -5, 6, 11, -21],
+  run: [13, 138, 19, 1, 120, 7, 0, 87, 0, -2, 129, 30, -7, 109, 44, 14, 112, 56, 24, 126, 3, 36, 105, 4, 30, 109, 27, -9, 80, 6, -4, 49, 28, -7, 16, 9, 9, 84, -7, 16, 50, 9, 9, 17, -9],
+  back: [8, 145, 8, 0, 125, -3, 0, 91, 0, -10, 139, 17, -3, 130, 40, 11, 138, 58, 20, 138, -9, 34, 122, 5, 22, 133, 24, -10, 86, 6, -6, 50, 19, -7, 13, 1, 10, 85, -5, 13, 49, 6, 3, 13, -11],
+  strafe: [-5, 149, 8, 1, 127, -1, 2, 93, -1, -15, 144, -10, -28, 127, 3, -20, 140, 23, 10, 139, 20, 5, 127, 41, -6, 143, 57, -5, 88, -9, -9, 50, -7, 8, 13, -10, 8, 89, 9, -4, 53, 20, 1, 11, 14],
+  crouch: [14, 93, 21, 5, 79, 3, 0, 49, 0, -5, 86, 25, -1, 76, 48, 13, 85, 67, 27, 88, 4, 37, 68, 15, 28, 81, 34, -7, 45, 9, 2, 51, 48, -3, 11, 31, 10, 43, -4, 33, 19, 19, 11, 18, -18],
+  crouchWalk: [13, 135, 28, 6, 118, 13, 0, 87, 0, -5, 122, 32, -15, 100, 29, -3, 88, 47, 26, 125, 13, 36, 102, 9, 26, 100, 32, -11, 83, 3, -6, 45, 15, -6, 14, -14, 9, 81, -6, 13, 51, 21, 10, 13, 7],
+  kneel: [2, 112, 4, 2, 88, -1, 0, 54, 0, -15, 99, 9, -18, 88, 31, -5, 105, 44, 19, 105, -7, 20, 103, 18, 9, 109, 40, -11, 50, 3, -4, 51, 43, -16, 11, 31, 10, 48, -4, 15, 9, 5, 16, 23, -36],
+  jump: [25, 155, 3, 11, 135, 0, 0, 103, 0, 9, 153, 18, 14, 136, 35, 30, 140, 54, 30, 140, -12, 42, 121, 0, 41, 136, 20, -3, 98, 11, 9, 63, 26, -10, 26, 16, 1, 98, -11, 33, 75, -18, 5, 43, -24],
+};
+function poseOf(p: Player): number[] {
+  if (p.acting) return POSES.kneel;
+  if (!p.onGround) return POSES.jump;
+  const s = Math.sin(p.yaw), c = Math.cos(p.yaw), f = -p.vel.x * s - p.vel.z * c, r = p.vel.x * c - p.vel.z * s;
+  const moving = Math.hypot(f, r) > 0.4;
+  if (p.crouching) return moving ? POSES.crouchWalk : POSES.crouch;
+  if (!moving) return POSES.stand;
+  return Math.abs(r) > Math.abs(f) ? (r > 0 ? POSES.strafe : POSES.stand) : // to the left the body keeps its standing turn
+    f > 0 ? POSES.run : POSES.back;
+}
+/** [part, joint, joint, radius in cm] */
+const LIMBS: [0 | 1 | 2, number, number, number][] = [
+  [1, 1, 2, 16], [1, 3, 6, 11], [1, 3, 4, 7.5], [1, 4, 5, 6.5], [1, 6, 7, 7.5], [1, 7, 8, 6.5],
+  [2, 9, 10, 10.5], [2, 10, 11, 8], [2, 12, 13, 10.5], [2, 13, 14, 8],
+];
 const add = (a: Vec, d: Vec, t: number): Vec => ({ x: a.x + d.x * t, y: a.y + d.y * t, z: a.z + d.z * t });
 const dist2d = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.z - b.z);
 const copy = (v: Vec): Vec => ({ x: v.x, y: v.y, z: v.z });
@@ -421,7 +468,7 @@ export function stepPlayer(m: Match, p: Player, inp: InputCommand, dt: number) {
 /** Lag compensation: this tick's bodies, kept for LAG_COMP s. */
 function recordLag(m: Match) {
   const at: LagFrame["at"] = {};
-  for (const p of m.players) at[p.id] = { x: p.pos.x, y: p.pos.y, z: p.pos.z, c: p.crouching };
+  for (const p of m.players) at[p.id] = { x: p.pos.x, y: p.pos.y, z: p.pos.z, c: p.crouching, yaw: p.yaw, vx: p.vel.x, vz: p.vel.z };
   const f = m.lagComp!;
   f.push({ t: m.time, at });
   while (f.length > 2 && f[0]!.t < m.time - LAG_COMP - 0.05) f.shift();
@@ -430,7 +477,7 @@ function recordLag(m: Match) {
 /**
  * Runs `fn` (the shooter's tick) with every other body moved back to where it was at `view` (clamped to the last
  * LAG_COMP s, interpolated between ticks), then puts them back: shots, knife swings and aimed abilities land on what
- * the shooter saw on their screen. Only positions and crouching are rewound; nobody comes back to life.
+ * the shooter saw on their screen. Only positions and stances are rewound; nobody comes back to life.
  */
 export function rewound(m: Match, shooter: Player, view: number, fn: () => void) {
   const f = m.lagComp;
@@ -439,16 +486,17 @@ export function rewound(m: Match, shooter: Player, view: number, fn: () => void)
   let i = f.length - 1;
   while (i > 0 && f[i]!.t > t) i--;
   const a = f[i]!, b = f[Math.min(f.length - 1, i + 1)]!, k = b.t > a.t ? clamp((t - a.t) / (b.t - a.t), 0, 1) : 0;
-  const saved: { p: Player; x: number; y: number; z: number; c: boolean }[] = [];
+  const saved: { p: Player; x: number; y: number; z: number; c: boolean; yaw: number; vx: number; vz: number }[] = [];
   for (const q of m.players) {
     const qa = a.at[q.id], qb = b.at[q.id];
     if (q === shooter || !qa || !qb || !q.alive) continue;
-    saved.push({ p: q, x: q.pos.x, y: q.pos.y, z: q.pos.z, c: q.crouching });
+    saved.push({ p: q, x: q.pos.x, y: q.pos.y, z: q.pos.z, c: q.crouching, yaw: q.yaw, vx: q.vel.x, vz: q.vel.z });
     q.pos.x = qa.x + (qb.x - qa.x) * k; q.pos.y = qa.y + (qb.y - qa.y) * k; q.pos.z = qa.z + (qb.z - qa.z) * k;
-    q.crouching = k < 0.5 ? qa.c : qb.c;
+    const near = k < 0.5 ? qa : qb; // its stance and the way it faced
+    q.crouching = near.c; q.yaw = near.yaw; q.vel.x = near.vx; q.vel.z = near.vz;
   }
   try { fn(); } finally {
-    for (const s of saved) { s.p.pos.x = s.x; s.p.pos.y = s.y; s.p.pos.z = s.z; s.p.crouching = s.c; }
+    for (const s of saved) { s.p.pos.x = s.x; s.p.pos.y = s.y; s.p.pos.z = s.z; s.p.crouching = s.c; s.p.yaw = s.yaw; s.p.vel.x = s.vx; s.p.vel.z = s.vz; }
   }
 }
 
@@ -626,17 +674,31 @@ function startReload(m: Match, p: Player, w: Weapon) {
   m.events.push({ t: "reload", id: p.id });
 }
 
+/** How far (radians) a shot fired now can stray from the crosshair. The crosshair's gap shows the same number. */
+export function spreadOf(m: Match, p: Player, w: Weapon) {
+  // Movement inaccuracy ramps in above 27.5% of run speed (the genre's deadzone): stop, or counter-strafe down to a
+  // crawl, and the shot is as accurate as standing still. Running is the full penalty.
+  const moving = clamp((Math.hypot(p.vel.x, p.vel.z) / MOVE.run - MOVE.accurate) / (1 - MOVE.accurate), 0, 1);
+  let spread = w.spread + w.moveSpread * moving + (p.onGround ? 0 : 0.06);
+  if (p.crouching) spread *= 0.75;
+  if ((p.spray === 0 || m.time - p.lastShot > 0.35) && moving < 0.15) spread *= 0.3; // a first shot
+  if (p.ads) spread *= ADS.spread;
+  else if (w.scoped) spread += ADS.hipSniper; // snipers are for the scope
+  return p.buffs.concussed > m.time ? spread * 3 : spread;
+}
+const wound = (o: Vec, d: Vec, hit: { part: 0 | 1 | 2; t: number }): Wound => ({ at: add(o, d, hit.t), d, part: hit.part });
+
 function fire(m: Match, p: Player, w: Weapon | null, boxes: Box[]) {
   const now = m.time;
   if (p.reloadUntil) p.burstLeft = 0; // a reload ends a burst
   if (now < p.nextFire || p.reloadUntil) return;
-  const o = eyeOf(p);
+  const o = m.seen?.eye(p) ?? eyeOf(p);
   const practice = m.phase === "buy"; // test shots: same recoil and spread, but free and harmless
   if (!w) { // knife
     p.nextFire = now + 1 / KNIFE.rate; p.safeUntil = 0;
     const d = dirFrom(p.yaw, p.pitch);
     const hit = practice ? null : hitPlayers(m, p, o, d, KNIFE.range);
-    if (hit) damage(m, hit.target, KNIFE.damage[hit.part]!, p, "knife", hit.part === 0);
+    if (hit) damage(m, hit.target, KNIFE.damage[hit.part]!, p, "knife", hit.part === 0, wound(o, d, hit));
     m.events.push({ t: "shot", id: p.id, weapon: "knife", from: o, to: add(o, d, KNIFE.range), hit: !!hit });
     return;
   }
@@ -647,32 +709,25 @@ function fire(m: Match, p: Player, w: Weapon | null, boxes: Box[]) {
   if (w.burst) { if (p.burstLeft <= 0) p.burstLeft = w.burst; }
   else if (!w.auto && p.prevFire) return;
   if (now - p.lastShot > 0.35) p.spray = 0;
+  const spread = spreadOf(m, p, w);
   if (!practice) { a.mag--; p.shots++; }
   p.safeUntil = 0;
   p.nextFire = now + 1 / (w.rate * (p.buffs.furnace > now ? 1.15 : 1));
   if (w.burst && --p.burstLeft <= 0) { p.burstLeft = 0; p.nextFire = now + 0.25; }
   p.lastShot = now;
-  const [rp, ry] = recoilOf(w, p.spray);
-  p.recoilP = rp; p.recoilY = ry;
+  // The bullet goes where the view (and its crosshair) points now; its kick then moves the view for the next one.
+  const rp = p.recoilP, ry = p.recoilY;
   p.spray++;
-  // Movement inaccuracy ramps in above 27.5% of run speed (the genre's deadzone): stop, or counter-strafe down to a
-  // crawl, and the shot is as accurate as standing still. Running is the full penalty.
-  const moving = clamp((Math.hypot(p.vel.x, p.vel.z) / MOVE.run - MOVE.accurate) / (1 - MOVE.accurate), 0, 1);
-  let spread = w.spread + w.moveSpread * moving + (p.onGround ? 0 : 0.06);
-  if (p.crouching) spread *= 0.75;
-  if (p.spray === 1 && moving < 0.15) spread *= 0.3;
-  if (p.ads) spread *= ADS.spread;
-  else if (w.scoped) spread += ADS.hipSniper; // snipers are for the scope
-  if (p.buffs.concussed > now) spread *= 3;
+  [p.recoilP, p.recoilY] = recoilOf(w, p.spray);
   let landed = false; // hits count once per trigger pull (like shots), not per pellet: accuracy can't pass 100%
   for (let i = 0; i < (w.pellets ?? 1); i++) {
     const ang = rand(m) * Math.PI * 2, r = Math.sqrt(rand(m)) * spread;
     const d = dirFrom(p.yaw + ry + Math.cos(ang) * r, p.pitch + rp + Math.sin(ang) * r);
-    const ray = traceBullet(boxes, o, d, w);
+    const ray = traceBullet(boxes, o, d, w, m.seen);
     const hit = practice ? null : hitPlayers(m, p, o, d, ray.stop);
     if (hit) {
       const dmg = w.damage[hit.part]! * (hit.t > w.falloff[0] ? w.falloff[1] : 1) * ray.through(hit.t);
-      damage(m, hit.target, dmg, p, w.id, hit.part === 0);
+      damage(m, hit.target, dmg, p, w.id, hit.part === 0, wound(o, d, hit));
       landed = true;
     }
     if (!practice && !m.predict && ray.first?.box.kind === "ability" && (!hit || hit.t > ray.first.t)) {
@@ -691,11 +746,17 @@ export const PENETRATION: Record<Weapon["cls"], number> = { Sidearm: 0.3, SMG: 0
 const HARDNESS: Record<Box["kind"], number> = { ability: 1, low: 1.5, high: 2, wall: Infinity }; // 5 m walls stop everything
 const MIN_PEN = 0.15; // weaker than this and the bullet stops inside the cover
 
+/** How far along a ray a box stops it (or Infinity): cover by what is drawn there, when there is a screen. */
+function coverAt(b: Box, o: Vec, d: Vec, seen?: Seen) {
+  const t = rayBox(o, d, b);
+  return seen && t < Infinity && (b.kind === "low" || b.kind === "high") ? seen.cover(b, o, d, t) ?? Infinity : t;
+}
+
 /** A bullet's path: where it stops, the first box it meets, and the damage share left at distance t. */
-export function traceBullet(boxes: Box[], o: Vec, d: Vec, w: Weapon) {
+export function traceBullet(boxes: Box[], o: Vec, d: Vec, w: Weapon, seen?: Seen) {
   const pen = PENETRATION[w.cls];
   const crossed: { t: number; box: Box }[] = [];
-  for (const box of boxes) { const t = rayBox(o, d, box); if (t < w.range) crossed.push({ t, box }); }
+  for (const box of boxes) { const t = coverAt(box, o, d, seen); if (t < w.range) crossed.push({ t, box }); }
   crossed.sort((a, b) => a.t - b.t);
   // the floor stops everything (aimed down through low cover, a bullet ran on underground to its full range)
   let mult = 1, stop = d.y < -1e-6 ? Math.min(w.range, -o.y / d.y) : w.range;
@@ -709,35 +770,44 @@ export function traceBullet(boxes: Box[], o: Vec, d: Vec, w: Weapon) {
   return { stop, first: crossed[0] ?? null, through };
 }
 
-/** Nearest enemy hit along a ray before maxT: head sphere, body box, leg box. */
+/** Nearest enemy hit along a ray before maxT: the body as drawn when there is a screen, else the stance's capsules. */
 export function hitPlayers(m: Match, shooter: Player, o: Vec, d: Vec, maxT: number) {
   let best: { target: Player; part: 0 | 1 | 2; t: number } | null = null;
   for (const q of m.players) {
     if (!q.alive || !foes(m, q, shooter)) continue;
-    const h = heightOf(q), knee = q.pos.y + h * 0.47;
-    const parts: [0 | 1 | 2, number][] = [
-      [0, raySphere(o, d, headOf(q), 0.15)],
-      [1, rayAabb(o, d, q.pos.x - 0.27, knee, q.pos.z - 0.27, q.pos.x + 0.27, q.pos.y + h - 0.29, q.pos.z + 0.27)],
-      [2, rayAabb(o, d, q.pos.x - 0.2, q.pos.y, q.pos.z - 0.2, q.pos.x + 0.2, knee, q.pos.z + 0.2)],
-    ];
-    for (const [part, t] of parts) if (t < (best?.t ?? maxT)) best = { target: q, part, t };
+    const near: number = best?.t ?? maxT, drawn = m.seen?.hit(q, o, d, near);
+    const hit = drawn === undefined ? hitPose(q, o, d, near) : drawn;
+    if (hit) best = { target: q, part: hit.part, t: hit.t };
   }
   return best;
 }
 
-function rayAabb(o: Vec, d: Vec, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) {
-  let t0 = 0, t1 = Infinity;
-  for (const [oo, dd, a, b] of [[o.x, d.x, x0, x1], [o.y, d.y, y0, y1], [o.z, d.z, z0, z1]] as const) {
-    const inv = 1 / (dd || 1e-12);
-    let ta = (a - oo) * inv, tb = (b - oo) * inv;
-    if (ta > tb) [ta, tb] = [tb, ta];
-    t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
-    if (t0 > t1) return Infinity;
-  }
-  return t0;
+/** The ray against `q`'s capsules, turned the way it faces. */
+export function hitPose(q: Player, o: Vec, d: Vec, maxT: number): { part: 0 | 1 | 2; t: number } | null {
+  const x = o.x - q.pos.x, z = o.z - q.pos.z, along = -(x * d.x + (o.y - q.pos.y - 0.9) * d.y + z * d.z);
+  if (Math.hypot(x + d.x * along, o.y - q.pos.y - 0.9 + d.y * along, z + d.z * along) > 1.3) return null; // nowhere near
+  const s = Math.sin(q.yaw), c = Math.cos(q.yaw), P = poseOf(q);
+  const O = { x: (x * c - z * s) * 100, y: (o.y - q.pos.y) * 100, z: (-x * s - z * c) * 100 }, D = { x: d.x * c - d.z * s, y: d.y, z: -d.x * s - d.z * c };
+  const joint = (i: number): Vec => ({ x: P[i * 3]!, y: P[i * 3 + 1]!, z: P[i * 3 + 2]! });
+  const head = joint(0); head.y += 11; head.z += 3;
+  let best: { part: 0 | 1 | 2; t: number } | null = null, near = maxT * 100;
+  const take = (part: 0 | 1 | 2, t: number) => { if (t < near) { near = t; best = { part, t: t / 100 }; } };
+  take(0, raySphere(O, D, head, 13));
+  for (const [part, a, b, r] of LIMBS) take(part, rayCapsule(O, D, joint(a), joint(b), r));
+  return best;
 }
 
-export function damage(m: Match, target: Player, amount: number, by: Player | null, weapon: string, head: boolean) {
+/** Distance along the unit ray to a capsule a-b of radius r, or Infinity. */
+function rayCapsule(o: Vec, d: Vec, a: Vec, b: Vec, r: number) {
+  const bx = b.x - a.x, by = b.y - a.y, bz = b.z - a.z, ox = o.x - a.x, oy = o.y - a.y, oz = o.z - a.z;
+  const bb = bx * bx + by * by + bz * bz, bd = bx * d.x + by * d.y + bz * d.z, bo = bx * ox + by * oy + bz * oz;
+  const od = ox * d.x + oy * d.y + oz * d.z, oo = ox * ox + oy * oy + oz * oz;
+  const A = bb - bd * bd, B = bb * od - bo * bd, C = bb * oo - bo * bo - r * r * bb, h = B * B - A * C;
+  if (A > 1e-9 && h >= 0) { const t = (-B - Math.sqrt(h)) / A, y = bo + t * bd; if (y > 0 && y < bb && t >= 0) return t; }
+  return Math.min(raySphere(o, d, a, r), raySphere(o, d, b, r));
+}
+
+export function damage(m: Match, target: Player, amount: number, by: Player | null, weapon: string, head: boolean, wound?: Wound) {
   if (!target.alive || m.predict || target.safeUntil > m.time) return;
   if (target.buffs.exposed > m.time) amount *= EXPOSED; // Moth: +25 % damage taken
   let d = amount;
@@ -748,7 +818,7 @@ export function damage(m: Match, target: Player, amount: number, by: Player | nu
   if (by) { by.damage += amount; if (by.id !== target.id && !target.damagers.includes(by.id)) target.damagers.push(by.id); }
   if (by && foes(m, by, target)) report(by, target, amount + Math.min(0, target.hp), target.hp <= 0, weapon, head);
   if (by && (WEAPONS[weapon] || weapon === "knife")) target.buffs.slow = Math.max(target.buffs.slow, m.time + TAG_SLOW); // tagged: shots slow you
-  m.events.push({ t: "hit", id: target.id, by: by?.id ?? null, dmg: Math.round(amount), head });
+  m.events.push({ t: "hit", id: target.id, by: by?.id ?? null, dmg: Math.round(amount), head, ...(wound && { wound }) });
   if (target.hp > 0) return;
   if (m.charge.defuser === target.id) stopDefuse(m, target);
   target.hp = 0; target.alive = false; target.deaths++; target.acting = false; target.plant = 0; target.defuse = 0;
@@ -1188,19 +1258,19 @@ function revive(m: Match, q: Player, hp: number) {
 function fireSpecial(m: Match, p: Player, boxes: Box[]) {
   const s = p.special!, now = m.time;
   if (now < s.next - TICK_EPS || s.left <= 0) return;
-  const o = eyeOf(p);
+  const o = m.seen?.eye(p) ?? eyeOf(p);
   if (s.kind === "talons") {
     const moving = clamp(Math.hypot(p.vel.x, p.vel.z) / MOVE.run, 0, 1);
     const spread = (moving > 0.1 ? 0.02 * moving : 0) + (p.onGround ? 0 : 0.03);
     const ang = rand(m) * Math.PI * 2, r = spread ? Math.sqrt(rand(m)) * spread : 0;
     const d = dirFrom(p.yaw + Math.cos(ang) * r, p.pitch + Math.sin(ang) * r);
-    const stop = nearestBox(o, d, boxes, 80).t;
+    const stop = boxes.reduce((t, b) => Math.min(t, coverAt(b, o, d, m.seen)), 80);
     s.left--; s.next = now + TALONS.every;
     const hit = hitPlayers(m, p, o, d, stop);
     shootDevices(m, p, o, d, hit ? hit.t : stop, TALONS.damage[1]);
     m.events.push({ t: "shot", id: p.id, weapon: "talons", from: o, to: add(o, d, hit ? hit.t : stop), hit: !!hit });
     p.shots++;
-    if (hit) { p.hits++; damage(m, hit.target, TALONS.damage[hit.part], p, "talons", hit.part === 0); }
+    if (hit) { p.hits++; damage(m, hit.target, TALONS.damage[hit.part], p, "talons", hit.part === 0, wound(o, d, hit)); }
     return;
   }
   const d = dirFrom(p.yaw, p.pitch);
@@ -1476,7 +1546,7 @@ function updateTurret(m: Match, e: Effect, owner: Player, boxes: Box[]) {
   const stop = nearestBox(turretO, d, boxes, e.radius + 2).t;
   const hit = hitPlayers(m, owner, turretO, d, stop);
   m.events.push({ t: "shot", id: `fx${e.id}`, weapon: "turret", from: copy(turretO), to: add(turretO, d, hit ? hit.t : stop), hit: !!hit });
-  if (hit) damage(m, hit.target, e.amount, owner, "turret", false);
+  if (hit) damage(m, hit.target, e.amount, owner, "turret", false, wound(turretO, d, hit));
 }
 
 function updateCharge(m: Match, dt: number, inputs: Record<string, InputCommand>) {

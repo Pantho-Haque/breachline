@@ -6,6 +6,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { HEROES, LANCE, TURRET, flightAt, rayBox, type AbilityKind, type Box, type Effect, type GameMap, type Player, type Vec } from "@tokkor/game";
 import { FLIGHT_PROP, animateProp, propMesh, propWarmGroup, type PropLook } from "./props";
 import { SUPPRESSED } from "./guns";
+import type { Solid } from "./solid";
 import type { Settings } from "@/lib/storage";
 
 type Preset = Settings["preset"];
@@ -483,29 +484,38 @@ export class Fx {
   }
 
   /** A shot from `from` to `to`: tracer, muzzle flash (once per shooter per step), and sparks, dust and a mark on a miss. Talon Fan blades fly green, with no muzzle. */
-  shot(from: THREE.Vector3, to: Vec, hit: boolean, shooter: string, own: boolean, now: number, weapon = "") {
+  shot(from: THREE.Vector3, e: { id: string; weapon: string; from: Vec; to: Vec; hit: boolean }, own: boolean, now: number) {
+    const { to, hit, weapon, id: shooter } = e;
     const talon = weapon === "talons";
     if (talon) { this.throwBlade(from, to, hit); return; }
-    this.tracers.add(from, to, own ? 0.7 : 1, talon);
+    // marks lie on the bullet's own line, from the eye: the muzzle's crosses cover the bullet cleared
+    this.tracers.add(from, this.impact(e.from, to, hit, false), own ? 0.7 : 1, talon);
     if (this.flashedAt[shooter] !== now) {
       this.flashedAt[shooter] = now;
       const can = SUPPRESSED.has(weapon) ? 0.3 : 1; // a suppressor all but hides the flash
       this.glow.emit(from.x, from.y, from.z, 0, 0, 0, 0.05, (own ? 0.22 : 0.45) * can, this.c.setRGB(3, 1.9, 0.8), 1);
     }
-    this.impact(from, to, hit, false);
   }
 
   /** Where a shot ends: blood-red sparks on a body; sparks, dust and a mark on a surface. A bullet that went through
-   *  cover first (rules: traceBullet) leaves its entry hole and a puff there too. */
-  private impact(from: Vec, to: Vec, hit: boolean, talon: boolean) {
+   *  cover first (rules: traceBullet) leaves its entry hole and a puff there too. Returns where it was seen to land. */
+  private impact(from: Vec, to: Vec, hit: boolean, talon: boolean): Vec {
     const n = this.n, c = this.c;
     if (!talon) this.entry(from, to);
     if (hit) {
-      for (let i = 0; i < (talon ? 10 : 4); i++) this.glow.emit(to.x, to.y, to.z, rnd(2), rnd(2) + 1, rnd(2), 0.12, 0.05, c.setRGB(2.2, 0.5, 0.35), 1, 0, 6);
+      // out of the wound, back towards the shooter; a dark puff hangs where the bullet struck
+      n.set(from.x - to.x, from.y - to.y, from.z - to.z).normalize();
+      for (let i = 0; i < 9; i++) { const s = 1 + Math.random() * 2.2; this.glow.emit(to.x, to.y, to.z, n.x * s + rnd(1.3), n.y * s + rnd(1.3) + 0.8, n.z * s + rnd(1.3), 0.14 + Math.random() * 0.12, 0.045, c.setRGB(2.4, 0.35, 0.25), 1, 0, 9); }
+      this.dust.emit(to.x + n.x * 0.04, to.y + n.y * 0.04, to.z + n.z * 0.04, n.x * 0.4, 0.15, n.z * 0.4, 0.35, 0.14, c.setRGB(0.4, 0.03, 0.03), 0.6, 1.4, 0, 3, 0.04);
       if (talon) for (let i = 0; i < 6; i++) this.glow.emit(to.x, to.y, to.z, rnd(3), rnd(3) + 1, rnd(3), 0.18, 0.04, c.setRGB(0.6, 2.6, 1.7), 1, 0, 6);
-      return;
+      return to;
     }
-    const kind = surfaceAt(this.map, to, n);
+    const kind = surfaceAt(this.map, to, n) ?? this.inside(to);
+    if (this.solid && kind) { // onto the drawn surface: a shop's front stands out from its box, online a rickshaw's box is thicker than the rickshaw
+      const len = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) || 1, d = { x: (to.x - from.x) / len, y: (to.y - from.y) / len, z: (to.z - from.z) / len };
+      const t = this.solid.cast(from, d, Math.max(0, len - 0.6), kind === "floor" ? len : len + 2.5);
+      if (t !== null) { n.copy(this.solid.normal); to = { x: from.x + d.x * t, y: from.y + d.y * t, z: from.z + d.z * t }; }
+    }
     if (!kind) { n.set(-(to.x - from.x), -(to.y - from.y), -(to.z - from.z)).normalize(); }
     const mat = kind ? this.surfaces[kind] : STONE;
     // metal throws a shower of sparks, stone a few, wood none (it splinters)
@@ -528,6 +538,15 @@ export class Fx {
       }
       this.mark(to, n, mat);
     }
+    return to;
+  }
+
+  /** A map model's drawn shape, when it has one (Renderer.warm). */
+  solid: Solid | null = null;
+  /** The kind of cover whose box holds `p`: a bullet that landed on something drawn inside it. */
+  private inside(p: Vec) {
+    const b = this.solid && this.map.boxes.find((b) => p.x > b.min[0] && p.x < b.max[0] && p.y < b.max[1] && p.z > b.min[2] && p.z < b.max[2]);
+    return b && b.kind !== "ability" ? b.kind : null;
   }
 
   /** The first cover a shot crossed short of where it ended: its hole and a puff of the cover's material. */
@@ -536,11 +555,12 @@ export class Fx {
     if (len < 0.1) return;
     d.divideScalar(len);
     let best = len - 0.08, box: Box | null = null;
-    for (const b of this.map.boxes) { if (b.kind === "ability") continue; const t = rayBox(from, d, b); if (t > 0.05 && t < best) { best = t; box = b; } }
+    for (const b of this.map.boxes) { if (b.kind === "ability") continue; let t = rayBox(from, d, b); if (this.solid && t < best) t = this.solid.meets(b, from, d, t) ?? Infinity; if (t > 0.05 && t < best) { best = t; box = b; } }
     if (!box) return;
     const p = { x: from.x + d.x * best, y: from.y + d.y * best, z: from.z + d.z * best }, n = this.n;
-    const kind = surfaceAt(this.map, p, n);
+    const kind = surfaceAt(this.map, p, n) ?? this.inside(p);
     if (!kind) return;
+    if (this.solid?.meets(box, from, d, rayBox(from, d, box)) != null) n.copy(this.solid.normal);
     const mat = this.surfaces[kind];
     this.c.setRGB(mat === WOOD ? 0.46 : mat === METAL ? 0.35 : 0.44, mat === WOOD ? 0.33 : mat === METAL ? 0.36 : 0.42, mat === WOOD ? 0.19 : mat === METAL ? 0.36 : 0.38);
     this.dust.emit(p.x + n.x * 0.1, p.y + n.y * 0.1, p.z + n.z * 0.1, n.x * 0.5, n.y * 0.5 + 0.25, n.z * 0.5, 0.7, 0.18, this.c, 0.5, 1.6, 0, 3, 0.04);

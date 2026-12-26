@@ -4,6 +4,7 @@ Newest first. Dates are the day the work was committed, or decided. Add a row fo
 
 | Date | Decision | Why | More |
 |---|---|---|---|
+| 2026-12-26 | Against bots, the drawn body and the drawn cover decide a hit. Online the host uses average body shapes | A player must be able to trust the crosshair; the host has no screen, and letting a guest decide its own hits would allow cheating | [improvements.md](improvements.md) |
 | 2026-12-26 | 3v3 against bots works on a phone (replaces the 25 December row that sent phones away); live matches with friends still need a computer | It only lacked buttons and pages that fit | [improvements.md](improvements.md) |
 | 2026-12-26 | Phone players choose how to shoot (button or automatic), aim (thumb or tilt), and where the buttons are. Automatic fire and tilt start off | One right thumb has to do everything; the big phone shooters all offer this | [improvements.md](improvements.md) |
 | 2026-12-26 | Crouch on a phone is one tap, not a hold | The thumb that holds it cannot aim or shoot | [improvements.md](improvements.md) |

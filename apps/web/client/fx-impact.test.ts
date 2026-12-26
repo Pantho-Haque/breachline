@@ -21,7 +21,7 @@ function holes(fx: InstanceType<typeof Fx>) {
   return Array.from({ length: marks.count }, (_, i) => cell.getX(i));
 }
 const shoot = (fx: InstanceType<typeof Fx>, from: [number, number, number], to: [number, number, number]) =>
-  fx.shot(new THREE.Vector3(...from), { x: to[0], y: to[1], z: to[2] }, false, "s", false, 0, "lancer");
+  fx.shot(new THREE.Vector3(...from), { from: { x: from[0], y: from[1], z: from[2] }, to: { x: to[0], y: to[1], z: to[2] }, hit: false, id: "s", weapon: "lancer" }, false, 0);
 
 describe("bullet holes by surface", () => {
   it("Kiln: brick walls are stone, crates wood, sheds metal, the floor stone", () => {
@@ -47,7 +47,7 @@ describe("bullet holes by surface", () => {
   });
   it("a hit on a player leaves no hole of its own; an unknown map falls back to Kiln's materials", () => {
     const fx = new Fx(new THREE.Scene(), room("somewhere"), "medium");
-    fx.shot(new THREE.Vector3(5, 1.5, 7), { x: 5, y: 1.5, z: 5 }, true, "s", false, 0, "lancer");
+    fx.shot(new THREE.Vector3(5, 1.5, 7), { from: { x: 5, y: 1.5, z: 7 }, to: { x: 5, y: 1.5, z: 5 }, hit: true, id: "s", weapon: "lancer" }, false, 0);
     shoot(fx, [7, 0.8, 7], [7, 0.8, 6]);
     expect(holes(fx)).toEqual([1]);
   });

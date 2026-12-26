@@ -69,7 +69,7 @@ function play(hero: string, key: AbilityKey, secs = 3) {
       if (e.t === "burst") fx.burst(e.kind, e.pos, e.radius, e.part, e.to);
       else if (e.t === "broken") fx.broken(e.pos);
       else if (e.t === "flash") fx.flash(e.pos);
-      else if (e.t === "shot") fx.shot(new THREE.Vector3(e.from.x, e.from.y, e.from.z), e.to, e.hit, e.id, false, m.time, e.weapon);
+      else if (e.t === "shot") fx.shot(new THREE.Vector3(e.from.x, e.from.y, e.from.z), e, false, m.time);
       else if (e.t === "cast" && e.stage === "release" && CAST_FX.has(e.kind)) {
         const who = m.players.find((q) => q.id === ((e.kind === "heal" || e.kind === "shield") && e.target ? e.target : e.id))!;
         fx.castFx(e.kind, e.kind === "wall" ? e.pos : who.pos, who.yaw);

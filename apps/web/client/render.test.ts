@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
-import { Renderer, cloakChain, hangCloak, makeOrb, teamMaterial } from "./render";
+import { Renderer, cloakChain, fallFor, flinchAt, hangCloak, makeOrb, teamMaterial } from "./render";
 import { groundFit, stripRootMotion } from "./assets";
 import { ALLY, ENEMY } from "../lib/team";
 
@@ -170,5 +170,21 @@ describe("adaptive resolution", () => {
   it("a phone whose processor is the slow part gets its sharp picture back, and never goes blurrier than 1.25", () => {
     const { pr, low } = phone(() => 1 / 40);
     expect(low).toBeGreaterThanOrEqual(1.25); expect(pr).toBe(2);
+  });
+});
+
+describe("struck bodies", () => {
+  it("fall the way the shot was going", () => {
+    // `way`: the shot's direction, as a turn from where the body faces (π: from the front, 0: in the back)
+    expect(fallFor(Math.PI)).toMatchObject({ clip: "death-backward" });
+    expect(fallFor(0)).toMatchObject({ clip: "death-back" });
+    expect(fallFor(Math.PI / 2)).toMatchObject({ clip: "death-right" }); // from its right, falling left
+    for (let w = -3; w < 3; w += 0.1) { const { turn } = fallFor(w); expect(Math.abs(turn)).toBeLessThanOrEqual(1.2); }
+  });
+  it("flinch at once, settle within half a second, and don't restart from rest when hit again", () => {
+    expect(flinchAt(0)).toBe(0);
+    expect(flinchAt(0.04)).toBeCloseTo(1);
+    expect(flinchAt(0.5)).toBeLessThan(0.03);
+    expect(flinchAt(0, 0.6)).toBe(0.6);
   });
 });

@@ -284,18 +284,17 @@ const scenarios = {
       window.__aim = setInterval(() => {
         const me = g.me, to = g.m.players.filter((q) => q !== me && q.alive).map((q) => ({ q, d: Math.hypot(q.pos.x - me.pos.x, q.pos.z - me.pos.z) })).sort((a, b) => a.d - b.d)[0];
         if (!to) return;
-        me.hp = 100; g.controls.yaw = Math.atan2(me.pos.x - to.q.pos.x, me.pos.z - to.q.pos.z); g.controls.pitch = Math.atan2(to.q.pos.y + 1.2 - (me.pos.y + 1.62), to.d);
+        me.hp = 100; g.controls.yaw = Math.atan2(me.pos.x - to.q.pos.x, me.pos.z - to.q.pos.z) - me.recoilY; g.controls.pitch = Math.atan2(to.q.pos.y + 1.2 - (me.pos.y + 1.62), to.d) - me.recoilP; // pulls down like a player
       }, 16);
     });
     const end = Date.now() + 60_000;
-    await p.keyboard.down("KeyW");
     for (let i = 0; !(await p.evaluate(() => window.__bl.film.best)); i++) {
-      await p.mouse.down(); await p.waitForTimeout(260); await p.mouse.up();
-      await p.keyboard.press(["KeyA", "KeyD", "Space"][i % 3], { delay: 180 });
+      // run, then stop to shoot: a bullet fired at a run goes wide
+      await p.keyboard.down("KeyW"); await p.keyboard.press(["KeyA", "KeyD", "Space"][i % 3], { delay: 180 }); await p.waitForTimeout(250); await p.keyboard.up("KeyW");
+      await p.waitForTimeout(150); await p.mouse.down(); await p.waitForTimeout(400); await p.mouse.up();
       if (i % 12 === 11) await p.keyboard.press("KeyR");
       assert.ok(Date.now() < end, "a kill within a minute");
     }
-    await p.keyboard.up("KeyW");
     await p.waitForTimeout(Number(process.env.DUEL_PLAY ?? 0) * 1000);
     await p.evaluate(() => { clearInterval(window.__aim); window.__bl.m.clock = 0.05; });
     const v = p.locator(".duel-over video");
@@ -616,6 +615,7 @@ const scenarios = {
       await seen(p.getByRole("button", { name: "3v3 against bots" }), "the 3v3 button"); await p.getByRole("button", { name: "3v3 against bots" }).tap();
       await p.waitForTimeout(500); await p.getByRole("radio", { name: /^Standard/ }).tap(); await p.getByRole("radio", { name: /Mirpur/ }).tap();
       await seen(p.locator(".home-play"), "Play"); await shot("setup"); await p.locator(".home-play").tap();
+      await p.evaluate(() => { const r = Math.random; Math.random = () => 0.9 + r() * 0.1; }); // the bot teammates choose late, not the hero this test wants first
       await p.waitForURL(/\/select/); await p.waitForTimeout(800);
       for (const n of ["Delivery Bhai", "Darwan Chacha", "Ammu"]) { const l = p.locator(".sel-tile", { hasText: n }); await seen(l, n); assert.ok((await l.boundingBox()).height < 104, `${n}: a short card`); }
       await p.locator(".sel-tile", { hasText: "Bus Helper" }).tap(); await seen(p.locator(".sel-lock"), "Lock in"); await p.waitForTimeout(500); await shot("hero"); await p.locator(".sel-lock").tap();
