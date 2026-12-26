@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { MODES, TIMINGS, createMatch, sideOf, step, type InputCommand, type Match, type Mode, type PlayerSetup } from "@tokkor/game";
 import { keyLabel, objectiveOf } from "./objective";
 
-const six = (): PlayerSetup[] => ["me", "b1", "b2", "b3", "b4", "b5"].map((id, i) => ({ id, name: id, team: i < 3 ? 0 : 1, hero: ["kestrel", "ember", "murk", "lumen", "anvil", "mend"][i]!, bot: i > 0 }));
+const six = (): PlayerSetup[] => ["me", "b1", "b2", "b3", "b4", "b5"].map((id, i) => ({ id, name: id, team: i < 3 ? 0 : 1, hero: ["rider", "mama", "helper", "news", "guard", "ammu"][i]!, bot: i > 0 }));
 const cam = new THREE.PerspectiveCamera();
 /** A match in combat; "me" attacks (team 0, round 1) unless `defend`. */
 function match(opts: { defend?: boolean; mode?: Mode; phase?: Match["phase"] } = {}) {

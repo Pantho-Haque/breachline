@@ -6,7 +6,7 @@ import { snapshot } from "./snapshot";
 import { RoomCore, type ServerMsg } from "./room";
 import { ClientCore } from "./client";
 
-const six = () => createMatch({ map: "kiln", seed: 4, players: [0, 1, 2, 3, 4, 5].map((i) => ({ id: `p${i}`, name: `P${i}`, team: (i < 3 ? 0 : 1) as 0 | 1, hero: ["kestrel", "anvil", "murk", "ember", "lumen", "mend"][i]!, bot: true })) });
+const six = () => createMatch({ map: "kiln", seed: 4, players: [0, 1, 2, 3, 4, 5].map((i) => ({ id: `p${i}`, name: `P${i}`, team: (i < 3 ? 0 : 1) as 0 | 1, hero: ["rider", "guard", "helper", "mama", "news", "ammu"][i]!, bot: true })) });
 const cmd = (seq: number, mx = 0): Cmd => ({ ...idleInput(0, 0), mx, seq });
 
 describe("InputQueue (server)", () => {

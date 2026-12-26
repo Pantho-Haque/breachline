@@ -4,6 +4,13 @@ Newest first. Dates are the day the work was committed, or decided. Add a row fo
 
 | Date | Decision | Why | More |
 |---|---|---|---|
+| 2026-12-26 | The hero ids are the characters' own names (`rider`, `mama`, `helper`, `news`, `guard`, `ammu`). Old saves and duel links still open (`heroId()` in `data.ts`) | The old names belonged to the first cast; keeping both was confusing | [characters.md](characters.md) |
+| 2026-12-26 | Heroes differ in height (1.65 to 1.90 m) and build. A shorter hero is a smaller target; the camera height is the same for all | Six different people was the point. The spread is kept small so that nobody becomes the only right choice | [characters.md](characters.md) |
+| 2026-12-26 | An enemy is marked by a fine line round the silhouette only. No red tint, no glow over the body | The tint painted whole heads and hats red at a distance. The line is the same width at 5 m and 45 m | [improvements.md](improvements.md) |
+| 2026-12-26 | The people watching never look at a shooter, and a kill is cheered all over the map | Otherwise the crowd would tell you where the enemy is | [dhaka-maps.md](dhaka-maps.md) |
+| 2026-12-26 | Traffic, trains and crows are only drawn: they never stop a bullet, hide a player or enter the rules. No bus crosses the arena | A moving thing in a fight would decide duels by luck, and online every screen would need the same bus | [dhaka-maps.md](dhaka-maps.md) |
+| 2026-12-26 | Mirpur's two spawn walls became railings (still a solid 5 m wall in the rules) | From inside the arena the streets outside could not be seen at all | [dhaka-maps.md](dhaka-maps.md) |
+| 2026-12-26 | Street sound is far below a footstep, and stops while anyone else can be heard walking | Hearing enemies matters more than mood | [improvements.md](improvements.md) |
 | 2026-12-26 | Against bots, the drawn body and the drawn cover decide a hit. Online the host uses average body shapes | A player must be able to trust the crosshair; the host has no screen, and letting a guest decide its own hits would allow cheating | [improvements.md](improvements.md) |
 | 2026-12-26 | 3v3 against bots works on a phone (replaces the 25 December row that sent phones away); live matches with friends still need a computer | It only lacked buttons and pages that fit | [improvements.md](improvements.md) |
 | 2026-12-26 | Phone players choose how to shoot (button or automatic), aim (thumb or tilt), and where the buttons are. Automatic fire and tilt start off | One right thumb has to do everything; the big phone shooters all offer this | [improvements.md](improvements.md) |
@@ -15,7 +22,7 @@ Newest first. Dates are the day the work was committed, or decided. Add a row fo
 | 2026-12-25 | No blur behind the boxes in a match on phones | It cost a third of the speed | [phone-test.md](phone-test.md) |
 | 2026-12-25 | Pictures and voices carry a version in their address | Returning players kept seeing the old heroes | [phone-test.md](phone-test.md) |
 | 2026-12-25 | You choose your hero on the duel page; 3v3 pages on a phone say they need a computer | A phone could not choose, and those pages did not fit | [phone-test.md](phone-test.md) |
-| 2026-12-25 | The six Bangladeshi characters are in the game. The hero ids (`kestrel`, `ember`, …) stay | Saves, duel links and online play use the ids; only names, models, portraits and voices changed | [characters.md](characters.md) |
+| 2026-12-25 | The six Bangladeshi characters are in the game. The hero ids (`kestrel`, `ember`, …) stay (changed the next day) | Saves, duel links and online play use the ids; only names, models, portraits and voices changed | [characters.md](characters.md) |
 | 2026-12-25 | One voice at a time: heroes and the announcer share a turn, and kill lines are at least 8 seconds apart | Six talkers at once is noise, and round calls must stay clear | `apps/web/client/audio.ts` |
 | 2026-12-25 | The round announcer speaks Bangla, in the news reader's voice. The English recordings moved to `archive/` | Old voices stay in the repository but out of the build | [characters.md](characters.md) |
 | 2026-12-25 | Four characters go in with drawn faces; their photo-real ones follow in January | The picture limit resets about 2027-01-01, and swapping a face is one command | [characters.md](characters.md) |

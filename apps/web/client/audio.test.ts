@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { BotController, HEROES, MODES, TIMINGS, createMatch, idleInput, step, type AbilityKind, type GameEvent, type PlayerSetup } from "@tokkor/game";
 import { Announcer, FUSE_WHINE, Sound, blastHearing, setMuted, type Cue, type Sfx } from "./audio";
 
-const six = (): PlayerSetup[] => ["me", "b1", "b2", "b3", "b4", "b5"].map((id, i) => ({ id, name: id, team: i < 3 ? 0 : 1, hero: ["kestrel", "ember", "murk", "lumen", "anvil", "mend"][i]!, bot: true }));
+const six = (): PlayerSetup[] => ["me", "b1", "b2", "b3", "b4", "b5"].map((id, i) => ({ id, name: id, team: i < 3 ? 0 : 1, hero: ["rider", "mama", "helper", "news", "guard", "ammu"][i]!, bot: true }));
 
 /** Plays a bots-only match ("me" is a bot too) and logs every cue with the round it fired in. */
 function play(mode: "standard" | "fast" | "practice", seconds = 1000) {
@@ -64,6 +64,8 @@ const param = (name: string) => ({
   setValueAtTime: (v: number) => trace.push(`${name}=${v}`),
   linearRampToValueAtTime: (v: number, t: number) => trace.push(`${name}~${v}@${t.toFixed(3)}`),
   exponentialRampToValueAtTime: (v: number, t: number) => trace.push(`${name}^${v}@${t.toFixed(3)}`),
+  setTargetAtTime: (v: number, t: number) => trace.push(`${name}>${v}@${t.toFixed(3)}`),
+  cancelScheduledValues: () => trace.push(`${name}!`),
 });
 const node = <T extends object>(extra: T) => ({ connect: (n: unknown) => n, disconnect: () => trace.push("unhook"), start: () => {}, stop: () => {}, ...extra });
 class FakeContext {
@@ -110,6 +112,16 @@ describe("synthesized sounds", () => {
     expect(record(() => sound.ability("smoke"))).not.toBe(record(() => sound.ability("flash")));
   });
 
+  it("the street outside goes silent the moment somebody else can be heard walking, and only then", () => {
+    const s = new Sound(1, false), ear = { x: 0, y: 0, z: 0 };
+    s.unlock();
+    expect(record(() => s.street(ear, 0))).toContain("noise");
+    expect(record(() => s.street(ear, 0))).toBe(""); // one hum, not one a frame
+    expect(record(() => s.footstep(ear, 0, null))).not.toContain("g!"); // my own steps
+    expect(record(() => s.footstep(ear, 0, { x: 60, y: 0, z: 0 }))).toBe(""); // too far to hear
+    expect(record(() => s.footstep(ear, 0, { x: 27, y: 0, z: 0 }))).toMatch(/g! g>0@0\.000 g>1@2\.500/);
+  });
+
   it("leaving the match unhooks its output and nothing plays after", () => {
     const s = new Sound(1, false);
     s.unlock();
@@ -145,23 +157,23 @@ describe("synthesized sounds", () => {
     priv.ctx.createBufferSource = () => ({ buffer: null, connect: (n: unknown) => n, start: (t: number) => starts.push(t), stop: () => {} });
     priv.ctx.currentTime = 100;
     s.cue("roundWon");
-    await s.say("ember", "kill"); // the announcer is talking: too late to matter
+    await s.say("mama", "kill"); // the announcer is talking: too late to matter
     expect(starts).toHaveLength(1);
-    await s.say("ember", "win", 3); // worth waiting for
+    await s.say("mama", "win", 3); // worth waiting for
     expect(starts[1]).toBeGreaterThanOrEqual(starts[0]! + 0.9);
     priv.ctx.currentTime = 110;
-    await s.say("ember", "kill");
+    await s.say("mama", "kill");
     priv.ctx.currentTime = 114;
-    await s.say("ember", "kill"); // too soon after the last one
+    await s.say("mama", "kill"); // too soon after the last one
     expect(starts).toHaveLength(3);
     priv.ctx.currentTime = 120;
-    await s.say("ember", "ult", 1, here, 0, { x: 0, y: 0, z: 60 }); // out of earshot
+    await s.say("mama", "ult", 1, here, 0, { x: 0, y: 0, z: 60 }); // out of earshot
     await s.say("nobody", "ult");
     s.voice = false;
-    await s.say("ember", "ult");
+    await s.say("mama", "ult");
     expect(starts).toHaveLength(3);
     s.voice = true;
-    await s.say("ember", "ult", 1, here, 0, { x: 0, y: 0, z: 5 });
+    await s.say("mama", "ult", 1, here, 0, { x: 0, y: 0, z: 5 });
     expect(starts).toHaveLength(4);
     for (const c of ["roundWon", "matchPoint", "swapped"]) priv.lines.set(c, { duration: 0.9 });
     s.cue("roundWon"); s.cue("matchPoint"); s.cue("swapped"); // a hero talking delays the round calls, never drops them

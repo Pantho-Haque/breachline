@@ -2,7 +2,7 @@
 // one mechanic check per ability with its real numbers, flightAt, and what the snapshot carries.
 import { describe, expect, it } from "vitest";
 import {
-  BotController, HEROES, MOVE, STOKE_RUN, SUNSTROKE, TURRET, WEAPONS, createMatch, damage, flightAt, heroById, idleInput, los, parseMap, placementOf, playerById, sideOf, snapshot, solids, step,
+  BotController, HEROES, MOVE, STOKE_RUN, SUNSTROKE, TURRET, WEAPONS, createMatch, damage, flightAt, headOf, heroById, idleInput, los, parseMap, placementOf, playerById, sideOf, snapshot, solids, step,
   type AbilityKey, type Effect, type GameEvent, type InputCommand, type Match, type Player, type Vec,
 } from "./index";
 
@@ -29,10 +29,10 @@ const YAW = { px: -Math.PI / 2, nx: Math.PI / 2, pz: Math.PI, nz: 0 }; // facing
 const PARK: Vec[] = [{ x: 70, y: 0, z: 8 }, { x: 70, y: 0, z: 50 }, { x: 74, y: 0, z: 30 }];
 
 /** Caster "c" (team 0, attackers in round 1), mate "m", foes f0..f2 parked far away; combat, full kit, no buy phase. */
-function setup(hero: string, marks: Mark[] = [], mateHero = "anvil") {
+function setup(hero: string, marks: Mark[] = [], mateHero = "guard") {
   const m = createMatch({ map: "kiln", seed: 1, players: [
     { id: "c", name: "C", team: 0, hero, bot: false }, { id: "m", name: "M", team: 0, hero: mateHero, bot: false },
-    { id: "f0", name: "F0", team: 1, hero: "anvil", bot: false }, { id: "f1", name: "F1", team: 1, hero: "anvil", bot: false }, { id: "f2", name: "F2", team: 1, hero: "anvil", bot: false },
+    { id: "f0", name: "F0", team: 1, hero: "guard", bot: false }, { id: "f1", name: "F1", team: 1, hero: "guard", bot: false }, { id: "f2", name: "F2", team: 1, hero: "guard", bot: false },
   ] });
   m.map = arena(marks);
   m.phase = "combat"; m.phaseT = m.phaseTotal = 999;
@@ -122,7 +122,7 @@ describe("every ability: press → windup → release → recover → end", () =
   }
 
   it("a dead or detained caster's windup is cancelled (no refund, press-time effect gone)", () => {
-    const { m, c } = setup("murk");
+    const { m, c } = setup("helper");
     cast(m, c, "X", YAW.px, 0, 0.5);
     expect(mine(m, c, "shift")).toBeTruthy();
     m.events.length = 0;
@@ -134,7 +134,7 @@ describe("every ability: press → windup → release → recover → end", () =
   });
 
   it("refusals cost nothing: buy phase (X, Moth, Sunstroke, Lantern), no wall for a Rivet, no body for Second Spring", () => {
-    const buyPhase = createMatch({ map: "kiln", seed: 1, players: [{ id: "c", name: "C", team: 0, hero: "lumen", bot: false }, { id: "f", name: "F", team: 1, hero: "anvil", bot: false }] });
+    const buyPhase = createMatch({ map: "kiln", seed: 1, players: [{ id: "c", name: "C", team: 0, hero: "news", bot: false }, { id: "f", name: "F", team: 1, hero: "guard", bot: false }] });
     const l = buyPhase.players[0]!;
     l.ult = 7; l.charges = { C: 2, Q: 1, E: 1 };
     for (const k of ["X", "C", "Q", "E"] as const) {
@@ -144,11 +144,11 @@ describe("every ability: press → windup → release → recover → end", () =
       expect(buyPhase.events.find((e) => e.t === "refused"), k).toMatchObject({ id: "c", key: k, why: "buy" });
     }
     expect([l.ult, l.charges.C, l.charges.Q, l.charges.E]).toEqual([7, 2, 1, 1]);
-    const a = setup("anvil");
+    const a = setup("guard");
     const ev = cast(a.m, a.c, "C", YAW.px, -0.3, 0.1); // open floor ahead
     expect(ev.find((e) => e.t === "refused")).toMatchObject({ key: "C", why: "noSurface" });
     expect(a.c.charges.C).toBe(2);
-    const md = setup("mend");
+    const md = setup("ammu");
     expect(cast(md.m, md.c, "X", YAW.px, 0, 0.1).find((e) => e.t === "refused")).toMatchObject({ key: "X", why: "noTarget" });
     expect(md.c.ult).toBe(7);
   });
@@ -156,18 +156,18 @@ describe("every ability: press → windup → release → recover → end", () =
 
 // ---------- one mechanic check per ability ----------
 
-describe("Kestrel", () => {
+describe("Delivery Bhai", () => {
   it("Updraft: 9.5 m/s up lands you on 2.5 m cover a jump can't reach", () => {
-    const { m, c } = setup("kestrel", [[15, 20, "O"]]); // x 40–42, z 30–32
+    const { m, c } = setup("rider", [[15, 20, "O"]]); // x 40–42, z 30–32
     c.pos = { x: 39.5, y: 0, z: 31 };
     cast(m, c, "C", YAW.px, 0, 0.85, { mz: 1 });
     run(m, 0.5);
     expect(c.pos.y).toBeCloseTo(2.5, 5);
     expect(c.onGround).toBe(true);
-    const j = setup("kestrel", [[15, 20, "O"]]);
+    const j = setup("rider", [[15, 20, "O"]]);
     j.c.pos = { x: 39.5, y: 0, z: 31 };
     // from high cover it stops short of the 5 m walls; and no second Updraft in the air
-    const hc = setup("kestrel", [[15, 20, "O"]]);
+    const hc = setup("rider", [[15, 20, "O"]]);
     hc.c.pos = { x: 41, y: 2.5, z: 31 };
     let peak = 0;
     run(hc.m, 1 / 30, { c: aim(hc.c, YAW.px, 0, { ability: "C" }) });
@@ -184,7 +184,7 @@ describe("Kestrel", () => {
     // wall x 32–34, z 30–34; the enemy at (36, 34.5) faces back toward the caster's side
     const marks = block(15, 16, 16, 16);
     const blindOf = (mx: number) => {
-      const { m, c, f } = setup("kestrel", marks);
+      const { m, c, f } = setup("rider", marks);
       f[0].pos = { x: 36, y: 0, z: 34.5 }; f[0].yaw = YAW.nx;
       cast(m, c, "Q", YAW.px, 0, 0.8, { mx, walk: true }, { f0: aim(f[0], YAW.nx) });
       return { blind: f[0].buffs.blind > m.time, self: c.buffs.blind > m.time };
@@ -195,21 +195,21 @@ describe("Kestrel", () => {
 
   it("Tailwind: ≈ 7 m in 0.2 s along the move input, stopped by a box; two kills recharge it", () => {
     for (const dt of [1 / 30, 1 / 60]) {
-      const { m, c } = setup("kestrel");
+      const { m, c } = setup("rider");
       c.pos = { x: 20, y: 0, z: 40 };
       cast(m, c, "E", YAW.px, 0, 0.8, {}, {}, dt);
       expect(c.pos.x - 20).toBeGreaterThan(6.8);
       expect(c.pos.x - 20).toBeLessThan(7.6);
-      const s = setup("kestrel");
+      const s = setup("rider");
       s.c.pos = { x: 20, y: 0, z: 40 };
       cast(s.m, s.c, "E", YAW.px, 0, 0.8, { mx: 1 }, {}, dt); // strafing right (+z)
       expect(s.c.pos.z - 40).toBeGreaterThan(6.8);
     }
-    const w = setup("kestrel", block(19, 21, 12, 12)); // wall x 24–26
+    const w = setup("rider", block(19, 21, 12, 12)); // wall x 24–26
     w.c.pos = { x: 20, y: 0, z: 40 };
     cast(w.m, w.c, "E", YAW.px, 0, 0.8);
     expect(w.c.pos.x).toBeCloseTo(24 - MOVE.radius, 2);
-    const k = setup("kestrel");
+    const k = setup("rider");
     cast(k.m, k.c, "E", YAW.px, 0, 0.5);
     expect(k.c.charges.E).toBe(0);
     damage(k.m, k.f[0], 500, k.c, "lancer", false);
@@ -221,7 +221,7 @@ describe("Kestrel", () => {
   });
 
   it("Talon Fan: 150 / 55 / 45, one blade per 0.35 s, a kill refills, ends at 0 blades or 15 s", () => {
-    const { m, c, f } = setup("kestrel");
+    const { m, c, f } = setup("rider");
     c.pos = { x: 20, y: 0, z: 31 };
     f[0].pos = { x: 30, y: 0, z: 31 }; f[1].pos = { x: 30, y: 0, z: 37 };
     cast(m, c, "X", YAW.px, 0, 0.5);
@@ -235,23 +235,24 @@ describe("Kestrel", () => {
     ev = run(m, 0.36, { c: aim(c, Math.atan2(-10, -6), Math.atan2(0.4 - MOVE.eye, Math.hypot(10, 6)), { fire: true }) }); // leg
     expect(hits(ev, "f1").map((h) => h.dmg)).toEqual([45]);
     expect(c.special!.left).toBe(3);
-    ev = throwAt(f[0], 1.66); // head: a kill refills all five
+    const h = headOf(f[0]); // as tall as this hero is, and leaning the way it faces
+    ev = run(m, 0.36, { c: aim(c, Math.atan2(c.pos.x - h.x, c.pos.z - h.z), at(f[0], h.y), { fire: true }) }); // head: a kill refills all five
     expect(hits(ev, "f0").map((h) => h.dmg)).toEqual([150]);
     expect(f[0].alive).toBe(false);
     expect(c.special!.left).toBe(5);
     expect(ev.some((e) => e.t === "recharge" && e.key === "X")).toBe(true);
     run(m, 2, { c: aim(c, YAW.nx, 0, { fire: true }) }); // five throws at nothing
     expect(c.special).toBeNull();
-    const t = setup("kestrel");
+    const t = setup("rider");
     cast(t.m, t.c, "X", YAW.px, 0, 0.5);
     run(t.m, 15);
     expect(t.c.special).toBeNull();
   });
 });
 
-describe("Ember", () => {
+describe("Cha-er Mama", () => {
   it("Cinder Cluster: lands, then 55 at the centre falling to 15 at 5 m, then three bomblets of 25 in 1.5 m", () => {
-    const { m, c, f } = setup("ember");
+    const { m, c, f } = setup("mama");
     const ev0 = cast(m, c, "C", YAW.px, pitchTo(10), 0.35);
     const e = mine(m, c, "cluster")!;
     expect(e.bounce).toBe(true);
@@ -268,7 +269,7 @@ describe("Ember", () => {
   });
 
   it("Stoke: 6 s of +20 % run speed, 30 % faster reloads and swaps", () => {
-    const { m, c } = setup("ember");
+    const { m, c } = setup("mama");
     c.primary = "lancer"; c.ammo.lancer = { mag: 5, reserve: 75 }; c.slot = "primary";
     cast(m, c, "Q", YAW.px, 0, 0.45);
     expect(c.buffs.haste - m.time).toBeGreaterThan(5.5);
@@ -284,7 +285,7 @@ describe("Ember", () => {
   });
 
   it("Kindling: lands after its flight, then burns 30 a second inside 3 m for 6 s", () => {
-    const { m, c, f } = setup("ember");
+    const { m, c, f } = setup("mama");
     cast(m, c, "E", YAW.px, pitchTo(10), 0.4);
     const e = mine(m, c, "fire")!;
     expect(m.time).toBeLessThan(e.start);
@@ -298,7 +299,7 @@ describe("Ember", () => {
   });
 
   it("Furnace: faster fire; a kill sets 100 hp, a full magazine and +4 s; enemies see her through smoke", () => {
-    const { m, c, f } = setup("ember");
+    const { m, c, f } = setup("mama");
     c.primary = "lancer"; c.ammo.lancer = { mag: 3, reserve: 75 }; c.slot = "primary"; c.hp = 30;
     cast(m, c, "X", YAW.px, 0, 0.85);
     const until = c.buffs.furnace;
@@ -311,7 +312,7 @@ describe("Ember", () => {
     expect(c.nextFire - m.time).toBeCloseTo(1 / (WEAPONS.lancer!.rate * 1.15), 3);
     // a smoke between her and an enemy facing her: spotted only while the Furnace burns
     const seenThroughSmoke = (furnace: boolean) => {
-      const s = setup("ember");
+      const s = setup("mama");
       s.c.pos = { x: 20, y: 0, z: 31 }; s.f[0].pos = { x: 34, y: 0, z: 31 }; s.f[0].yaw = YAW.nx;
       s.m.effects.push({ id: 900, kind: "smoke", owner: "m", team: 0, pos: { x: 27, y: 0, z: 31 }, radius: 3.5, start: 0, until: 999, amount: 0 });
       if (furnace) s.c.buffs.furnace = 999;
@@ -323,9 +324,9 @@ describe("Ember", () => {
   });
 });
 
-describe("Murk", () => {
+describe("Bus Helper", () => {
   it("Drizzle: enemies inside move at half speed and can't jump", () => {
-    const { m, c, f } = setup("murk");
+    const { m, c, f } = setup("helper");
     cast(m, c, "C", YAW.px, pitchTo(10), 0.8);
     const e = mine(m, c, "slow")!;
     f[0].pos = { ...e.pos, y: 0 };
@@ -343,7 +344,7 @@ describe("Murk", () => {
   });
 
   it("Undertow: forms 0.8 s after landing, drags at 3.5 m/s; running out still nets ≈ 1.9 m/s", () => {
-    const { m, c, f } = setup("murk");
+    const { m, c, f } = setup("helper");
     cast(m, c, "Q", YAW.px, pitchTo(12), 0.3);
     const e = mine(m, c, "pull")!;
     run(m, e.start - m.time + 1e-6);
@@ -361,7 +362,7 @@ describe("Murk", () => {
   });
 
   it("Fog Bank: no line of sight through it once it's up (not during the windup)", () => {
-    const { m, c } = setup("murk");
+    const { m, c } = setup("helper");
     const a = { x: 20, y: 1.6, z: 40 }, b = { x: 40, y: 1.6, z: 40 };
     run(m, 1 / 30, { c: { ...aim(c, YAW.px, pitchTo(10)), ability: "E" } });
     expect(los(m, a, b)).toBe(true);
@@ -372,7 +373,7 @@ describe("Murk", () => {
   });
 
   it("Tide Shift: a 2 s rooted channel, then he is at the aimed spot", () => {
-    const { m, c } = setup("murk");
+    const { m, c } = setup("helper");
     const ev = cast(m, c, "X", YAW.px, -0.15, 2.2);
     const at = ev.find((e) => e.t === "burst" && e.kind === "shift") as { pos: Vec } | undefined;
     expect(at).toBeTruthy();
@@ -382,9 +383,9 @@ describe("Murk", () => {
   });
 });
 
-describe("Lumen", () => {
+describe("News Reader", () => {
   it("Moth: crawls to the nearest enemy and Exposes them (+25 % damage taken for 4 s)", () => {
-    const { m, c, f } = setup("lumen");
+    const { m, c, f } = setup("news");
     f[0].pos = { x: 33, y: 0, z: 31 };
     const ev = cast(m, c, "C", YAW.px, 0, 2.5);
     const contact = ev.find((e) => e.t === "burst" && e.kind === "moth");
@@ -396,7 +397,7 @@ describe("Lumen", () => {
   });
 
   it("Moth: one bullet shoots it out; with nobody within 20 m it fizzles", () => {
-    const { m, c, f } = setup("lumen");
+    const { m, c, f } = setup("news");
     f[0].pos = { x: 21, y: 0, z: 46 }; // 15 m to the side: the quarry, and the shooter
     cast(m, c, "C", YAW.px, 0, 0.75);
     const e = mine(m, c, "moth")!;
@@ -406,13 +407,13 @@ describe("Lumen", () => {
     const ev = run(m, 1 / 30, { f0: aim(f[0], yaw, pitch, { fire: true, slot: "sidearm" }) });
     expect(ev.find((x) => x.t === "broken")).toMatchObject({ kind: "moth" });
     expect(mine(m, c, "moth")).toBeUndefined();
-    const n = setup("lumen");
+    const n = setup("news");
     const ev2 = cast(n.m, n.c, "C", YAW.px, 0, 1);
     expect(ev2.find((x) => x.t === "broken")).toMatchObject({ kind: "moth" });
   });
 
   it("Sunstroke: passes through the first box only; 1 s later Concusses (spread ×3, no ADS, no jump)", () => {
-    const one = setup("lumen", block(15, 15, 12, 12)); // a 2 m wall x 24–26 in front
+    const one = setup("news", block(15, 15, 12, 12)); // a 2 m wall x 24–26 in front
     one.f[0].pos = { x: 36, y: 0, z: 31 };
     cast(one.m, one.c, "Q", YAW.px, 0, 0.36);
     const e = mine(one.m, one.c, "concuss")!;
@@ -422,13 +423,13 @@ describe("Lumen", () => {
     run(one.m, 0.3, { f0: aim(one.f[0], YAW.nx, 0, { jump: true, ads: 1 }) });
     expect(one.f[0].ads).toBe(0);
     expect(one.f[0].pos.y).toBe(0);
-    const two = setup("lumen", [...block(15, 15, 12, 12), ...block(15, 15, 15, 15)]); // and a second at x 30–32
+    const two = setup("news", [...block(15, 15, 12, 12), ...block(15, 15, 15, 15)]); // and a second at x 30–32
     cast(two.m, two.c, "Q", YAW.px, 0, 0.36);
     expect(mine(two.m, two.c, "concuss")!.pos.x).toBeCloseTo(30 - 0.4, 1);
   });
 
   it("Lantern: sticks where it hits; two pulses reveal only enemies with a clear line to it", () => {
-    const { m, c, f } = setup("lumen", [...block(15, 15, 17, 17), ...block(12, 12, 14, 14)]); // target wall x 34–36; a box at x 28–30, z 24–26
+    const { m, c, f } = setup("news", [...block(15, 15, 17, 17), ...block(12, 12, 14, 14)]); // target wall x 34–36; a box at x 28–30, z 24–26
     f[0].pos = { x: 30, y: 0, z: 36 }; // in the open, 6.5 m from the lantern
     f[1].pos = { x: 26, y: 0, z: 20 }; // 13.5 m away, behind the box
     const ev = cast(m, c, "E", YAW.px, 0, 2.5);
@@ -440,7 +441,7 @@ describe("Lumen", () => {
   });
 
   it("Solar Lance: three beams; each one 0.6 s after the shot hits everyone on its 60 m line, through walls", () => {
-    const { m, c, f } = setup("lumen", block(15, 15, 13, 13)); // wall x 26–28 between
+    const { m, c, f } = setup("news", block(15, 15, 13, 13)); // wall x 26–28 between
     c.pos = { x: 20, y: 0, z: 31 };
     f[0].pos = { x: 32, y: 0, z: 31 }; f[1].pos = { x: 44, y: 0, z: 31 }; f[2].pos = { x: 38, y: 0, z: 33 }; // two in line, one 2 m off
     cast(m, c, "X", YAW.px, 0, 0.45);
@@ -462,7 +463,7 @@ describe("placementOf: the aim preview and the cast agree", () => {
   const look = (p: Player, yaw: number, pitch: number) => { p.yaw = yaw; p.pitch = pitch; };
 
   it("Forge Wall: the cast puts down exactly the previewed box, locked in at the press", () => {
-    const { m, c } = setup("anvil");
+    const { m, c } = setup("guard");
     look(c, YAW.px + 0.2, pitchTo(6));
     const pl = placementOf(m, c, "E")!;
     expect(pl).toMatchObject({ kind: "wall", ok: true });
@@ -474,7 +475,7 @@ describe("placementOf: the aim preview and the cast agree", () => {
   });
 
   it("Forge Wall: lands where the crosshair meets the floor (it went out to the full 12 m, underground)", () => {
-    const { m, c } = setup("anvil");
+    const { m, c } = setup("guard");
     look(c, YAW.px, pitchTo(5));
     const pl = placementOf(m, c, "E")!;
     expect(pl.pos.x - c.pos.x).toBeCloseTo(5, 3);
@@ -484,7 +485,7 @@ describe("placementOf: the aim preview and the cast agree", () => {
   });
 
   it("Forge Wall: always across your view, centred on the aim point", () => {
-    const { m, c } = setup("anvil");
+    const { m, c } = setup("guard");
     for (const yaw of [0, 0.3, -0.7, 1.2, Math.PI / 2, 2, Math.PI, -2.5, -Math.PI / 2, 5]) {
       look(c, yaw, pitchTo(6));
       const pl = placementOf(m, c, "E")!, b = pl.box!;
@@ -499,7 +500,7 @@ describe("placementOf: the aim preview and the cast agree", () => {
   });
 
   it("Forge Wall: aimed at a crate top, it stands on the floor and still rises 3 m above the crate", () => {
-    const { m, c } = setup("anvil", [[15, 13, "o"]]); // a 1.1 m crate at x 26–28, z 30–32
+    const { m, c } = setup("guard", [[15, 13, "o"]]); // a 1.1 m crate at x 26–28, z 30–32
     look(c, YAW.px, -Math.atan2(MOVE.eye - 1.1, 6));
     const pl = placementOf(m, c, "E")!;
     expect(pl.box!.min[1]).toBe(0);
@@ -508,7 +509,7 @@ describe("placementOf: the aim preview and the cast agree", () => {
   });
 
   it("buy phase: placements stay inside your spawn", () => {
-    const { m, c } = setup("anvil");
+    const { m, c } = setup("guard");
     const z = m.map.spawnZone[sideOf(m, c.team)];
     m.phase = "buy";
     c.pos = { x: (z.x0 + z.x1) / 2, y: 0, z: (z.z0 + z.z1) / 2 };
@@ -519,22 +520,22 @@ describe("placementOf: the aim preview and the cast agree", () => {
   });
 
   it("Rivet with no facing wall is not ok (and the press is refused); a gun is no placement", () => {
-    const { m, c } = setup("anvil");
+    const { m, c } = setup("guard");
     look(c, YAW.px, -0.3);
     expect(placementOf(m, c, "C")).toMatchObject({ kind: "trap", ok: false });
     const ev = cast(m, c, "C", YAW.px, -0.3);
     expect(ev.find((e) => e.t === "refused")).toMatchObject({ why: "noSurface" });
     expect(placementOf(m, c, "Q")).toMatchObject({ kind: "turret", ok: true });
-    c.hero = "kestrel";
+    c.hero = "rider";
     expect(placementOf(m, c, "E")).toBeNull();
   });
 });
 
-describe("Anvil", () => {
+describe("Darwan Chacha", () => {
   const corridor = [...block(15, 15, 8, 8), ...block(15, 15, 13, 13)]; // walls x 16–18 and x 26–28 facing each other
 
   it("Rivet: a wire from the aimed wall to the facing one; the first enemy across is Tethered 2 s and pinged", () => {
-    const { m, c, f } = setup("anvil", corridor);
+    const { m, c, f } = setup("guard", corridor);
     cast(m, c, "C", YAW.nx, -0.3, 1);
     const e = mine(m, c, "trap")!;
     expect(e.pos).toMatchObject({ y: 0.35 });
@@ -553,7 +554,7 @@ describe("Anvil", () => {
   });
 
   it("Rivet: 20 hp, a bullet on a rivet head shoots it out", () => {
-    const { m, c, f } = setup("anvil", corridor);
+    const { m, c, f } = setup("guard", corridor);
     cast(m, c, "C", YAW.nx, -0.3, 1);
     const e = mine(m, c, "trap")!;
     f[0].pos = { x: 22, y: 0, z: 36 };
@@ -565,7 +566,7 @@ describe("Anvil", () => {
   });
 
   it("Sentry: lands, locks on for 0.5 s, then 7 a shot; 100° arc; needs line of sight", () => {
-    const { m, c, f } = setup("anvil", block(10, 10, 14, 14)); // a box at x 28–30, z 20–22
+    const { m, c, f } = setup("guard", block(10, 10, 14, 14)); // a box at x 28–30, z 20–22
     c.pos = { x: 20, y: 0, z: 40 };
     f[0].pos = { x: 34, y: 0, z: 40 }; // straight ahead
     f[1].pos = { x: 6, y: 0, z: 40 }; // behind it
@@ -587,7 +588,7 @@ describe("Anvil", () => {
   });
 
   it("Sentry: no shot before the 0.5 s lock-on", () => {
-    const { m, c, f } = setup("anvil");
+    const { m, c, f } = setup("guard");
     c.pos = { x: 20, y: 0, z: 40 }; f[0].pos = { x: 34, y: 0, z: 40 };
     cast(m, c, "Q", YAW.px, -0.5);
     let lockAt = -1, shotAt = -1;
@@ -603,7 +604,7 @@ describe("Anvil", () => {
   });
 
   it("Forge Wall: the 600 hp box is only solid 0.3 s after the release", () => {
-    const { m, c } = setup("anvil");
+    const { m, c } = setup("guard");
     cast(m, c, "E", YAW.px, pitchTo(6));
     while (!mine(m, c, "wall")) run(m, 1 / 30);
     const e = mine(m, c, "wall")!;
@@ -618,10 +619,10 @@ describe("Anvil", () => {
   it("Lockdown: shot down in its 4 s wind-up, nothing; else enemies within 12 m can't fire, cast or plant for 5 s", () => {
     // the caster is a defender (team 1); the victims attack, one carrying the Charge onto site A
     const mk = () => {
-      const s = setup("anvil");
+      const s = setup("guard");
       const [anvil, victim] = [s.f[0], s.c];
-      anvil.hero = "anvil"; anvil.ult = 8; anvil.pos = { x: 40, y: 0, z: 30 };
-      victim.hero = "lumen"; victim.ult = 7; victim.pos = { x: 50, y: 0, z: 30 };
+      anvil.hero = "guard"; anvil.ult = 8; anvil.pos = { x: 40, y: 0, z: 30 };
+      victim.hero = "news"; victim.ult = 7; victim.pos = { x: 50, y: 0, z: 30 };
       victim.primary = "kite"; victim.ammo.kite = { mag: 7, reserve: 21 }; victim.slot = "primary";
       return { ...s, anvil, victim };
     };
@@ -652,10 +653,10 @@ describe("Anvil", () => {
   });
 });
 
-describe("Mend", () => {
+describe("Ammu", () => {
   it("Thornbed: 6 per metre running, 2 walking, nothing crouched", () => {
     const perMetre = (more: Partial<InputCommand>) => {
-      const { m, c, f } = setup("mend");
+      const { m, c, f } = setup("ammu");
       cast(m, c, "C", YAW.px, pitchTo(12), 0.8);
       const e = mine(m, c, "thorns")!;
       f[0].pos = { x: e.pos.x - 3, y: 0, z: e.pos.z };
@@ -673,7 +674,7 @@ describe("Mend", () => {
   });
 
   it("Graft and Salve: the aimed ally, else yourself; a self-heal is halved", () => {
-    const { m, c, mate } = setup("mend");
+    const { m, c, mate } = setup("ammu");
     mate.pos = { x: 28, y: 0, z: 31 }; mate.hp = 30;
     const ev = cast(m, c, "Q", YAW.px, Math.atan2(mate.pos.y + MOVE.height * 0.7 - MOVE.eye, 7), 0.5);
     expect(ev.find((e) => e.t === "cast")).toMatchObject({ target: "m" });
@@ -681,7 +682,7 @@ describe("Mend", () => {
     expect(mate.buffs.overshieldUntil - m.time).toBeGreaterThan(9.5);
     cast(m, c, "E", YAW.px, Math.atan2(mate.pos.y + MOVE.height * 0.7 - MOVE.eye, 7), 3.4);
     expect(Math.abs(mate.hp - 90)).toBeLessThan(1); // 60 over 3 s (± a tick)
-    const s = setup("mend");
+    const s = setup("ammu");
     s.c.hp = 30;
     cast(s.m, s.c, "E", YAW.nx, 0.5, 3.4);
     expect(Math.abs(s.c.hp - 60)).toBeLessThan(1); // halved on yourself
@@ -690,7 +691,7 @@ describe("Mend", () => {
   });
 
   it("Second Spring: a 1.5 s channel stands the body up (60 hp, no armor, its rifle back), once a round", () => {
-    const { m, c, mate } = setup("mend");
+    const { m, c, mate } = setup("ammu");
     mate.primary = "lancer"; mate.ammo.lancer = { mag: 11, reserve: 30 }; mate.armor = 50;
     mate.pos = { x: 23, y: 0, z: 31 }; // 2 m in front of her (facing +x)
     damage(m, mate, 500, null, "charge", false);
@@ -740,9 +741,9 @@ describe("flightAt", () => {
 
 describe("snapshot (protocol 2)", () => {
   it("carries casts, specials, statuses and the effect fields the client draws; stays small", () => {
-    const { m, c, f } = setup("ember");
+    const { m, c, f } = setup("mama");
     cast(m, c, "C", YAW.px, pitchTo(10), 0.6); // released and recovered: a cluster in flight
-    cast(m, f[1], "Q", YAW.px, 0, 0); // f1 (Anvil) mid-windup
+    cast(m, f[1], "Q", YAW.px, 0, 0); // f1 (Darwan Chacha) mid-windup
     f[0].buffs.exposed = m.time + 2; f[0].buffs.overshield = 50; f[0].buffs.overshieldUntil = m.time + 5;
     const s = snapshot(m, "c");
     const pc = s.players.find((p) => p.id === "c")!, p1 = s.players.find((p) => p.id === "f1")!, p0 = s.players.find((p) => p.id === "f0")!;
@@ -763,7 +764,7 @@ describe("snapshot (protocol 2)", () => {
   });
 
   it("an enemy sees your windup and statuses (public), never your money", () => {
-    const { m, c } = setup("murk");
+    const { m, c } = setup("helper");
     cast(m, c, "X", YAW.px, 0, 0.5);
     const seen = snapshot(m, "f0").players.find((p) => p.id === "c")!;
     expect(seen.cast).toMatchObject({ kind: "shift" });
@@ -775,7 +776,7 @@ describe("snapshot (protocol 2)", () => {
 // ---------- playtest fixes: what players said didn't work ----------
 describe("playtest fixes", () => {
   it("Drizzle slows a practice-range dummy (its strafe used to push harder when slowed) and stops its jump", () => {
-    const m = createMatch({ players: [{ id: "c", name: "C", team: 0, hero: "murk", bot: false }], mode: "practice" });
+    const m = createMatch({ players: [{ id: "c", name: "C", team: 0, hero: "helper", bot: false }], mode: "practice" });
     const d = m.players.find((p) => p.dummy?.strafe)!;
     const peak = (secs: number) => { let v = 0; for (let t = 0; t < secs; t += 1 / 30) { step(m, 1 / 30, {}); v = Math.max(v, Math.hypot(d.vel.x, d.vel.z)); } return v; };
     const free = peak(4);
@@ -790,8 +791,8 @@ describe("playtest fixes", () => {
 
   it("Drizzle slows bots too (they run on the same rules)", () => {
     const m = createMatch({ map: "kiln", seed: 3, players: [
-      { id: "a0", name: "A0", team: 0, hero: "kestrel", bot: true }, { id: "a1", name: "A1", team: 0, hero: "ember", bot: true },
-      { id: "d0", name: "D0", team: 1, hero: "murk", bot: true }, { id: "d1", name: "D1", team: 1, hero: "anvil", bot: true },
+      { id: "a0", name: "A0", team: 0, hero: "rider", bot: true }, { id: "a1", name: "A1", team: 0, hero: "mama", bot: true },
+      { id: "d0", name: "D0", team: 1, hero: "helper", bot: true }, { id: "d1", name: "D1", team: 1, hero: "guard", bot: true },
     ] });
     m.phase = "combat"; m.phaseT = 99;
     const bots = new BotController("normal");
@@ -811,7 +812,7 @@ describe("playtest fixes", () => {
   });
 
   it("Sunstroke: aimed at the floor it lands where the crosshair meets it (not 15 m out); the preview ring is the cast", () => {
-    const { m, c, f } = setup("lumen");
+    const { m, c, f } = setup("news");
     c.yaw = YAW.px; c.pitch = pitchTo(6);
     const pl = placementOf(m, c, "Q")!;
     expect(pl).toMatchObject({ kind: "concuss", ok: true, radius: 3 });
@@ -826,7 +827,7 @@ describe("playtest fixes", () => {
   });
 
   it("Forge Wall: a quarter turn (right click while aiming) puts it along your view; the cast uses the turned box", () => {
-    const { m, c } = setup("anvil");
+    const { m, c } = setup("guard");
     c.yaw = YAW.px; c.pitch = pitchTo(6);
     const flat = placementOf(m, c, "E")!, turned = placementOf(m, c, "E", undefined, 1)!;
     const span = (b: NonNullable<typeof flat.box>) => [b.max[0] - b.min[0], b.max[2] - b.min[2]];
@@ -842,7 +843,7 @@ describe("playtest fixes", () => {
   });
 
   it(`Sentry: unfolds for ${TURRET.arm} s (no lock, no shot), then arms with a burst; bullets and blasts break it`, () => {
-    const { m, c, f } = setup("anvil");
+    const { m, c, f } = setup("guard");
     c.pos = { x: 20, y: 0, z: 40 }; f[0].pos = { x: 30, y: 0, z: 40 };
     const ev = cast(m, c, "Q", YAW.px, -0.5, 0.5 + 0.35 + 0.05);
     const e = mine(m, c, "turret")!;
@@ -866,7 +867,7 @@ describe("playtest fixes", () => {
   });
 
   it("Sentry: Kindling fire burns it down over time", () => {
-    const { m, c } = setup("anvil");
+    const { m, c } = setup("guard");
     c.pos = { x: 20, y: 0, z: 40 };
     cast(m, c, "Q", YAW.px, -0.5, 1);
     const e = mine(m, c, "turret")!;

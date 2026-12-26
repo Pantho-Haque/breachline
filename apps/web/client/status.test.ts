@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createMatch } from "@tokkor/game";
 import { statusOf } from "./status";
 
-const me = () => createMatch({ seed: 1, players: [{ id: "a", name: "A", team: 0, hero: "kestrel", bot: false }, { id: "b", name: "B", team: 1, hero: "anvil", bot: false }] }).players[0]!;
+const me = () => createMatch({ seed: 1, players: [{ id: "a", name: "A", team: 0, hero: "rider", bot: false }, { id: "b", name: "B", team: 1, hero: "guard", bot: false }] }).players[0]!;
 
 describe("status pills", () => {
   it("none when nothing acts on you, or when dead", () => {

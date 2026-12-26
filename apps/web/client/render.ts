@@ -6,7 +6,9 @@ import { Solid } from "./solid";
 import { bodyOf, hitBody, type Body, type Part } from "./body";
 import type { Assets, ClipName } from "./assets";
 import { GRIP_SHIFT, KNIFE_LEFT_WRIST, SUPPRESSED, adsPose, sightGlass, VIEW_BODY, VIEW_CHARGE, VIEW_ELBOW, VIEW_MOTION, VIEW_POSE, VIEW_REACH, VIEW_SCALE, gripPose, grips, gunMesh, handRig, holdClip, holdKind, measureHolds, viewArms, type GripPose, type HandRig, type Holds } from "./guns";
+import { aim, armIK, holdGun, stand, stanceOf, tpGrip, turnWorld, unbend, type Arm, type Stance, type TpGrip } from "./stance";
 import { blobShadow, buildWorld } from "./world";
+import type { Traffic } from "./traffic";
 import { ARM_BONES, fpArms, twistArm, type ArmChain } from "./fparms";
 import { CAST_FX, Fx, auraOf, noAura, rimLight } from "./fx";
 import { ChargeBlast } from "./blast";
@@ -40,7 +42,7 @@ interface Avatar {
   /** Struck: when, how strongly, and the way the body is thrown (flinch()); `bones` are put back before the next pose. */
   hit: { at: number; k0: number; force: number; part: Part; d: THREE.Vector3; twist: number; turn: number; bones: THREE.Object3D[]; rest: THREE.Quaternion[]; bent: boolean };
   death: ClipName;
-  /** Kestrel's cloak: its bone chain top → bottom and each bone's length (world metres); hung by hangCloak(). */
+  /** Delivery Bhai's cloak: its bone chain top → bottom and each bone's length (world metres); hung by hangCloak(). */
   cloak: { bones: THREE.Object3D[]; lens: number[] } | null;
   /** Planting / defusing the Charge: bones the pose bends, its blend (0..1) and the hands' last targets (kept while it fades out). */
   work: { spine: THREE.Object3D[]; right: Arm; left: Arm } | null;
@@ -52,11 +54,13 @@ interface Avatar {
   hands: [THREE.Group, THREE.Group] | null; // left, right
   props: Map<string, THREE.Object3D>;
   castAt: number;
+  phase: number; // where in a loop this body starts
+  /** The gun held properly (stance.ts); null on a model without finger bones. */
+  stance: Stance | null;
 }
 
 type Kind = ReturnType<typeof holdKind>;
 const KINDS: Kind[] = ["long", "pistol", "knife"];
-type Arm = [THREE.Object3D, THREE.Object3D, THREE.Object3D]; // upper arm, forearm, hand
 /**
  * First-person body: a second copy of a hero under the gun camera, so the arms are its own. The body is posed by
  * the hold clip and anchored by the neck (VIEW_BODY); the gun sits at VIEW_POSE and both arms reach it by IK.
@@ -196,7 +200,7 @@ export class Renderer {
   private blast: ChargeBlast;
 
   constructor(canvas: HTMLCanvasElement, map: GameMap, private assets: Assets, private localId: string, private settings: Settings) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: settings.preset !== "low" || isTouch(), powerPreference: "high-performance" });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: settings.preset !== "low" || isTouch(), stencil: true, powerPreference: "high-performance" });
     this.baseRatio = Math.min(settings.preset === "high" ? 2 : settings.preset === "medium" || isTouch() ? 1.5 : 1, devicePixelRatio); // 1 looks blurred on a phone or a sharp laptop screen; adaptResolution lowers it if it's slow
     if (isTouch()) { this.minRatio = Math.min(1.25, devicePixelRatio); this.fastest = 1000 / 60; }
     this.renderer.setPixelRatio(this.baseRatio);
@@ -221,7 +225,7 @@ export class Renderer {
     glass.visible = false; glass.layers.set(VM_LAYER);
     this.viewmodel.add(glass);
     // first-person cast props: one of each, beside the viewmodel (so they don't dip with the gun), hidden until used
-    for (const look of ["shard", "ironBall", "clayPot", "capsule", "orb", "moth", "seeds", "vial", "blades", "wristBow", "rivetGun", "turret", "anvil"] as PropLook[]) {
+    for (const look of ["shard", "ironBall", "clayPot", "capsule", "orb", "moth", "seeds", "vial", "blades", "wristBow", "rivetGun", "turret", "guard"] as PropLook[]) {
       const o = propMesh(look);
       o.visible = false;
       o.traverse((x) => x.layers.set(VM_LAYER));
@@ -235,6 +239,7 @@ export class Renderer {
     this.renderer.toneMappingExposure = world.exposure; // per-map grade (world.ts THEMES)
     this.barrier = world.barrier;
     this.worldReady = world.ready;
+    this.traffic = world.traffic;
     this.fx = new Fx(this.scene, map, settings.preset);
     this.blast = new ChargeBlast(this.scene, settings, this.flash);
     this.scene.traverse((o) => { if ((o as THREE.Light).isLight) o.layers.enable(VM_LAYER); });
@@ -342,6 +347,7 @@ export class Renderer {
     this.vmCamera.updateProjectionMatrix();
   }
 
+  private traffic!: Traffic;
   private outlinePx = { value: new THREE.Vector2() }; // the enemy outline's width as a share of the screen
 
   private avatar(p: Player): Avatar | null {
@@ -361,7 +367,7 @@ export class Renderer {
       mesh.castShadow = false; // shadow map is static; blobShadow() stands in
     });
     const body = bodyOf(model); // before the outline adds its own skinned meshes
-    if (enemy) outline(model, team.enemy, this.outlinePx);
+    if (enemy) outline(model, team.enemy, this.outlinePx, this.settings.preset !== "low" && !isTouch());
     const root = new THREE.Group();
     root.add(model);
     // The gun rides the right hand; its holder undoes the skeleton's scale (one hero's bones are 10x the others).
@@ -404,8 +410,9 @@ export class Renderer {
     let hash = 0;
     for (const ch of p.id) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
     a = { root, clips: this.assets.clipsFor(p.hero), mixer: new THREE.AnimationMixer(model), actions: new Map(), current: null, over: null, gun, marker, glow, tags, tagMaps, lastFire: -9, knifeAt: -9, body, hit: flinchBones(model), death: DEATHS[hash % DEATHS.length]!, cloak: cloakChain(model),
-      work: workBones(model), workW: 0, workKind: "plant", workL: new THREE.Vector3(), workR: new THREE.Vector3(), hands, props: new Map(), castAt: -1 };
+      work: workBones(model), workW: 0, workKind: "plant", workL: new THREE.Vector3(), workR: new THREE.Vector3(), hands, props: new Map(), castAt: -1, phase: (hash % 997) / 997, stance: null };
     this.avatars.set(p.id, a);
+    if (a.work) a.stance = stanceOf(p.hero, model, a.work.right, a.work.left, a.work.spine[1]!, a.mixer, a.clips); // first: it reads the rest pose
     if (hand) gun.userData.holds = measureHolds(hand, a.mixer, a.clips);
     return a;
   }
@@ -436,6 +443,7 @@ export class Renderer {
       if (!next) return;
       const prev = a.current ? a.actions.get(a.current) : null;
       next.reset().setEffectiveWeight(1).fadeIn(0.15).play();
+      if (!over && /idle|forward|back$|strafe/.test(key) && !ONE_SHOT.has(name)) next.time = a.phase * next.getClip().duration; // nobody breathes or steps in time with the others
       prev?.fadeOut(0.15);
       a.current = key;
     }
@@ -600,6 +608,7 @@ export class Renderer {
   /** Called once per sim step with that step's events. */
   onEvents(m: Match, events: GameEvent[], viewer: string) {
     for (const e of events) {
+      if (e.t === "kill") this.traffic.kill();
       if (e.t === "shot") {
         const a = this.avatars.get(e.id);
         if (a) {
@@ -607,6 +616,7 @@ export class Renderer {
           else { a.knifeAt = m.time; if (a.current === "knife") a.actions.get("knife")?.reset(); } // every swing restarts the clip
         }
         if (e.weapon === "knife") { if (e.id === viewer) this.kick = 0.6; continue; }
+        if (!SUPPRESSED.has(e.weapon) && e.weapon !== "talons") this.traffic.shot(e.from); // a quiet gun stays quiet
         let from = SHOT_FROM.set(e.from.x, e.from.y - 0.1, e.from.z); // scratch: Fx.shot copies what it keeps
         if (e.weapon === "talons") { // a blade leaves the throwing hand: no muzzle, no flash, a light flick
           if (e.id === viewer) {
@@ -786,6 +796,12 @@ export class Renderer {
       WK_R.copy(WK_A).add(WK_B.set(0.1, tap, 0));
       WK_L.copy(WK_A).add(WK_B.set(-0.1, -tap, 0));
     }
+    // an arm too short for its grip: the (unseen) body comes closer
+    for (const [arm, to] of [[b.right, WK_R], [b.left, WK_L]] as const) if (arm) {
+      vm.localToWorld(WK_T.copy(to)); arm[0].getWorldPosition(WK_P);
+      const reach = 0.99 * (arm[1].getWorldPosition(WK_B).distanceTo(WK_P) + arm[2].getWorldPosition(WK_AX).distanceTo(WK_B)), short = WK_T.distanceTo(WK_P) - reach;
+      if (short > 0) { b.root.worldToLocal(WK_T); b.root.worldToLocal(WK_P); b.body.position.addScaledVector(WK_T.sub(WK_P).normalize(), short * w); b.body.updateWorldMatrix(false, true); }
+    }
     armIK(b.right, vm.localToWorld(WK_T.copy(WK_R)), vm.localToWorld(WK_P.set(0.5, -0.7, 0.1)), w);
     if (b.left) armIK(b.left, vm.localToWorld(WK_T.copy(WK_L)), vm.localToWorld(WK_P.set(-0.5, -0.7, 0.1)), w);
   }
@@ -832,6 +848,21 @@ export class Renderer {
     IK_T.y -= 0.05; // the wrist under what the palm holds
     IK_P.copy(IK_T).add(WK_B.set(fz * 0.35 - fx * 0.15, -0.3, -fx * 0.35 - fz * 0.15)); // elbow down, out to the left and back
     armIK(left, IK_T, IK_P, wt);
+  }
+
+  private tpGrips = new Map<string, TpGrip>(); // per hero and weapon
+  /** Both hands on the gun, easing off for what the clip does with them (a cast, a slash, planting) and lowering it to run. */
+  private holdPose(a: Avatar, s: Stance, p: Player, name: Pose, rk: number, dt: number, now: number) {
+    const grip = a.gun.userData.grip as TpGrip | undefined, gun = a.gun.children[0];
+    if (!grip || !gun) return;
+    let casting = false;
+    for (const o of a.props.values()) casting ||= o.visible;
+    const ease = (v: number, on: boolean, rate = 7) => THREE.MathUtils.clamp(v + (on ? dt : -dt) * rate, 0, 1);
+    s.w = ease(s.w, a.gun.visible && a.workW === 0 && (grip.kind === "knife" || name !== "knife"));
+    s.wl = ease(s.wl, !casting && !(p.cast && now < p.cast.end));
+    s.low = ease(s.low, name === "run-forward" && now - a.lastFire > 0.4 && rk < 0, 5);
+    if (!s.bent || !a.gun.visible || s.w === 0) return;
+    holdGun(s, grip, gun, a.root, p.pitch);
   }
 
   /** First-person reload, after poseFp: the left hand between its grip, the load and the action (reload.ts sample). */
@@ -963,7 +994,7 @@ export class Renderer {
       }
       let fp = gun.userData.fp as { right: GripPose; left: GripPose | null } | undefined;
       if (!fp) { // once per hero and weapon
-        const g = grips(id), s = 1 / b.gunScale, inset = GRIP_SHIFT[p.hero] ?? 0; // per-hero palm offset: Murk's hand sat behind the grip
+        const g = grips(id), s = 1 / b.gunScale, inset = GRIP_SHIFT[p.hero] ?? 0; // per-hero palm offset: Bus Helper's hand sat behind the grip
         gun.userData.fp = fp = { right: gripPose(b.rigs[0], g.right, s, inset), left: b.rigs[1] && g.left ? gripPose(b.rigs[1], g.left, s, inset) : null };
       }
       // the gun in right-hand space: (hand in gun space)⁻¹, scaled into the hand's units
@@ -1029,6 +1060,7 @@ export class Renderer {
       if (!p.alive && Math.abs(p.diedAt - a.hit.at) < 0.05) a.root.rotation.y += a.hit.turn * THREE.MathUtils.smoothstep(now - p.diedAt, 0, 0.35); // the shot spins it as it drops
       const name = this.pickClip(m, p, a);
       this.play(a, name, clipSpeed, this.overlay(m, p, a));
+      if (a.stance) unbend(a.stance); // last on, first off
       if (a.hit.bent) { a.hit.bones.forEach((b, i) => b.quaternion.copy(a.hit.rest[i]!)); a.hit.bent = false; } // the mixer skips a bone whose pose didn't change
       a.mixer.update(dt);
       if (p.alive && a.root.visible) flinch(a, now);
@@ -1049,16 +1081,31 @@ export class Renderer {
         if (a.tags[0].material.map !== map) a.tags[0].material.map = a.tags[1].material.map = map; // same program, a uniform swap
       }
       const w = p.slot === "knife" ? "knife" : p.slot === "primary" && p.primary ? p.primary : p.sidearm;
+      const e = this.camera.matrixWorld.elements, dx = at.x - e[12]!, dz = at.z - e[14]!; // behind the camera, the plain clip will do
+      const seen = a.root.visible && (dx * dx + dz * dz < 9 || dx * e[8]! + dz * e[10]! < 0);
+      if (a.stance && seen) { // falling, or on the Charge: the clip alone
+        a.stance.up = THREE.MathUtils.clamp(a.stance.up + (name.startsWith("death") ? -dt : dt) * 5, 0, 1);
+        const k = a.stance.up * (1 - a.workW);
+        if (k > 0) { a.root.updateMatrixWorld(true); stand(a.stance, a.root, k); }
+      }
       if (a.gun.userData.id !== w) {
         a.gun.clear();
         const g = gunMesh(w, this.assets.guns, heroById(p.hero).color), hold = (a.gun.userData.holds as Holds | undefined)?.[holdKind(w)];
         if (hold) { g.position.copy(hold.pos); g.quaternion.copy(hold.rot); }
+        if (a.stance) {
+          const key = `${p.hero}:${w}`;
+          let grip = this.tpGrips.get(key);
+          if (!grip) this.tpGrips.set(key, (grip = tpGrip(a.stance, w, grips(w), g)));
+          a.gun.userData.grip = grip;
+          if (grip.kind !== "knife") { g.quaternion.copy(grip.right.rot).invert(); g.position.copy(grip.right.wrist).applyQuaternion(g.quaternion).negate(); }
+        }
         a.gun.add(g);
         a.gun.userData.id = w;
       }
       a.gun.visible = p.alive && a.workW < 0.35 && this.castHands(m, p, a); // slung while both hands are on the Charge, or casting with both
       if (a.root.visible) {
         const rk = reloadProgress(p, now);
+        if (a.stance && seen) this.holdPose(a, a.stance, p, name, rk, dt, now);
         reloadAvatarGun(a.gun.children[0], w, rk); // the magazine out of the gun mid-reload
         if (rk >= 0 && a.gun.visible && a.work && a.workW === 0) this.avatarReload(a, a.work.left, w, rk);
       }
@@ -1165,6 +1212,7 @@ export class Renderer {
     }
 
     this.casings.update(dt);
+    this.traffic.update(dt, this.camera);
     this.fx.update(dt, this.camera, this.renderer.domElement.height);
     this.blast.update(dt, this.camera, this.renderer.domElement.height);
     this.adaptResolution(dt);
@@ -1287,44 +1335,6 @@ export class Renderer {
 }
 
 const IK_T = new THREE.Vector3(), IK_P = new THREE.Vector3(), IK_A = new THREE.Vector3(), IK_B = new THREE.Vector3(), IK_C = new THREE.Vector3();
-const IK_E = new THREE.Vector3(), IK_Q = new THREE.Quaternion(), IK_W = new THREE.Quaternion();
-/** Turns `bone` (world space) so its child's direction `from` → `to`, keeping its world matrix current. */
-function aim(bone: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3) {
-  IK_Q.setFromUnitVectors(from.normalize(), to.normalize());
-  bone.getWorldQuaternion(IK_W).premultiply(IK_Q);
-  bone.parent!.getWorldQuaternion(IK_Q).invert();
-  bone.quaternion.copy(IK_Q.multiply(IK_W));
-  bone.updateWorldMatrix(false, true);
-}
-/**
- * Two-bone IK, world space: moves the wrist of [upper arm, forearm, hand] toward `target` (by weight `w`), the
- * elbow bending toward `pole`. Out of reach, the arm points straight at the target.
- */
-function armIK(bones: Arm, target: THREE.Vector3, pole: THREE.Vector3, w: number) {
-  const arm = bones[0], fore = bones[1], hand = bones[2];
-  const a = arm.getWorldPosition(IK_A), b = fore.getWorldPosition(IK_B), c = hand.getWorldPosition(IK_C);
-  const l1 = a.distanceTo(b), l2 = b.distanceTo(c);
-  target.lerpVectors(c, target, w);
-  const toT = IK_E.subVectors(target, a), d = THREE.MathUtils.clamp(toT.length(), Math.abs(l1 - l2) + 1e-4, l1 + l2 - 1e-4);
-  toT.normalize();
-  // elbow: along the shoulder→target line, pushed toward the pole
-  const cosA = (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d);
-  pole.sub(a);
-  pole.addScaledVector(toT, -pole.dot(toT)).normalize(); // pole direction, square to the arm line
-  const elbow = pole.multiplyScalar(l1 * Math.sqrt(Math.max(0, 1 - cosA * cosA))).addScaledVector(toT, l1 * cosA); // from a
-  aim(arm, b.sub(a), elbow);
-  fore.getWorldPosition(b);
-  hand.getWorldPosition(c);
-  aim(fore, c.sub(b), target.sub(b));
-}
-
-/** Turns `bone` by `angle` about a world-space `axis` (unit), keeping its world matrix current. */
-function turnWorld(bone: THREE.Object3D, axis: THREE.Vector3, angle: number) {
-  bone.getWorldQuaternion(IK_W).premultiply(IK_Q.setFromAxisAngle(axis, angle));
-  bone.parent!.getWorldQuaternion(IK_Q).invert();
-  bone.quaternion.copy(IK_Q.multiply(IK_W));
-  bone.updateWorldMatrix(false, true);
-}
 /** The bones the plant/defuse pose bends (Mixamo names); null on a rig without them. */
 const TPS = newSample(), TP_L = new THREE.Vector3(), TP_A = new THREE.Vector3(), TP_F = new THREE.Vector3(); // third person reload scratch
 /** How much the left hand is at anchor `x` in a reload sample (0..1). */
@@ -1482,43 +1492,55 @@ const HALO_V = new THREE.Vector3(), HALO_C = new THREE.Vector3();
 /** The line's width in CSS pixels, at every distance: thinner on a small screen. */
 export const outlineWidth = (h: number, touch = false) => touch ? 2.4 : Math.min(2.2, Math.max(1.3, h / 420)); // a phone is small and held far away
 /**
- * A solid line around an enemy: the body again in one flat colour, back faces only, pushed outwards by a fixed width on
- * the screen. Dhaka's walls and signs have every colour, so a tint alone got lost in them. Walls still hide it.
+ * An enemy's edge: a fine line of the team colour with a soft fall-off, round the silhouette and nowhere else. Each
+ * body marks its own pixels (stencil) and the line, the same skin pushed out by a set number of pixels, is drawn only
+ * outside them. Without the marks it filled every thin or folded piece: caps, collars and a saree's end went solid pink.
  */
-function outline(model: THREE.Object3D, color: string, px: { value: THREE.Vector2 }) {
-  const m = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide, fog: false, toneMapped: false });
-  m.onBeforeCompile = (s) => {
-    s.uniforms.uPx = px;
-    s.vertexShader = "uniform vec2 uPx;\n" + s.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
-      #ifdef USE_SKINNING
-        vec2 edge = (projectionMatrix * vec4(transformedNormal, 0.0)).xy;
-        gl_Position.xy += normalize(edge / uPx + 1e-6) * uPx * 2.0 * gl_Position.w; // the same width all round, whatever the screen's shape
-      #endif`);
-  };
+let marks = 0;
+function outline(model: THREE.Object3D, color: string, px: { value: THREE.Vector2 }, soft: boolean) {
+  marks = (marks % 255) + 1; // its own mark: another body behind it keeps its line
   const bodies: THREE.SkinnedMesh[] = [];
   model.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) bodies.push(o as THREE.SkinnedMesh); });
+  const line = (b: THREE.SkinnedMesh, wide: number, opacity: number, order: number) => {
+    const skin = (Array.isArray(b.material) ? b.material[0] : b.material) as THREE.MeshStandardMaterial;
+    const m = new THREE.MeshBasicMaterial({
+      color, map: skin.map, alphaTest: skin.alphaTest, side: THREE.DoubleSide, fog: false, toneMapped: false, transparent: opacity < 1, opacity, depthWrite: false, forceSinglePass: true,
+      stencilWrite: true, stencilRef: marks, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp, // drawn once per pixel, the soft edge outside the line
+    });
+    m.customProgramCacheKey = () => `edge${wide}`;
+    m.onBeforeCompile = (s) => {
+      s.uniforms.uPx = px;
+      s.vertexShader = "uniform vec2 uPx;\n" + s.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
+        #ifdef USE_SKINNING
+          vec2 edge = (projectionMatrix * vec4(transformedNormal, 0.0)).xy;
+          gl_Position.xy += normalize(edge / uPx + 1e-6) * uPx * ${wide.toFixed(1)} * gl_Position.w; // the same width all round, whatever the screen's shape
+        #endif`);
+      s.fragmentShader = s.fragmentShader.replace("#include <alphatest_fragment>", "#include <alphatest_fragment>\n  diffuseColor = vec4(diffuse, opacity);"); // the picture only cuts the hair's shape
+    };
+    const l = new THREE.SkinnedMesh(b.geometry, m);
+    l.bind(b.skeleton, b.bindMatrix);
+    l.position.copy(b.position); l.quaternion.copy(b.quaternion); l.scale.copy(b.scale);
+    l.frustumCulled = b.frustumCulled; l.boundingSphere = b.boundingSphere; l.renderOrder = order;
+    b.parent!.add(l);
+  };
   for (const b of bodies) {
-    const line = new THREE.SkinnedMesh(b.geometry, m);
-    line.bind(b.skeleton, b.bindMatrix);
-    line.position.copy(b.position); line.quaternion.copy(b.quaternion); line.scale.copy(b.scale);
-    line.frustumCulled = b.frustumCulled; line.boundingSphere = b.boundingSphere;
-    b.parent!.add(line);
+    for (const m of [b.material].flat()) { m.stencilWrite = true; m.stencilRef = marks; m.stencilZPass = THREE.ReplaceStencilOp; }
+    line(b, 2, 1, 1);
+    if (soft) line(b, 4.5, 0.3, 2);
   }
 }
 
 /**
- * An avatar's material in its team's look (a copy). Team rim (Fresnel): a thin edge of the team colour, drawn with
- * the body so walls still hide it. Enemies: a faint glow plus the rim, so they read red at 50 m; allies: a thin
- * Fresnel edge only (a body-wide tint turned dark suits like Lumen's fully azure; the name tag already says who is
- * an ally). The emissive colour is multiplied by an emissive map, so an enemy drops it: Murk's (the only hero with
- * one) left her glow only where her map was lit. Avatars are built inside warm(), so this program variant compiles
- * before play.
+ * An avatar's material in its team's look (a copy). Enemies keep their own colours, lit a little more than the street
+ * so they stand out of the shade: the edge (outline()) says whose side they are on. A tint or a rim here painted whole
+ * heads at a distance, where a head is all rim. Allies get a faint rim (the name tag says who is an ally). Avatars are
+ * built inside warm(), so this program variant compiles before play.
  */
 export function teamMaterial(m: THREE.Material, enemy: boolean, team: { enemy: string; ally: string }) {
   const s = (m as THREE.MeshStandardMaterial).clone();
-  s.emissive = new THREE.Color(enemy ? team.enemy : team.ally); s.emissiveIntensity = enemy ? 0.05 : 0;
+  s.emissive = new THREE.Color(enemy ? team.enemy : team.ally); s.emissiveIntensity = 0;
   if (enemy) s.emissiveMap = null;
-  rimLight(s, enemy ? team.enemy : team.ally, enemy ? 0.8 : 0.45, enemy ? 0.5 : 0);
+  rimLight(s, enemy ? team.enemy : team.ally, enemy ? 0 : 0.3, enemy ? 0.5 : 0);
   singleSided(s);
   return s;
 }
@@ -1562,7 +1584,7 @@ export function cloakChain(model: THREE.Object3D) {
 const CLOAK_LEAN = 0.4;
 /** How far over the floor a cloak segment's end stays, metres: the sheet is about 12 cm thick at its hem. */
 const CLOAK_FLOOR = 0.07;
-/** Half the cloak's width, metres (Kestrel's sheet: ±0.27 m round its bones): a tilted hem's low corner. */
+/** Half the cloak's width, metres (Delivery Bhai's sheet: ±0.27 m round its bones): a tilted hem's low corner. */
 const CLOAK_HALF_W = 0.27;
 const CL_P = new THREE.Vector3(), CL_D = new THREE.Vector3(), CL_T = new THREE.Vector3(), CL_Q = new THREE.Quaternion();
 /**

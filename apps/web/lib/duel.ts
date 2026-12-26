@@ -1,7 +1,7 @@
 // The "beat me" duel: a 75-second deathmatch against bots whose map, seed and bot level travel in a link, so a friend
 // plays the same setup whenever they like and tries to beat the score. No server.
 // ponytail: the score sits in the link in plain sight, so it can be faked; fine between friends, a prize needs a server.
-import { MAPS, type Difficulty } from "@tokkor/game";
+import { MAPS, heroId, type Difficulty } from "@tokkor/game";
 import { callsign } from "./storage";
 
 export const DUEL_SECONDS = 75;
@@ -13,7 +13,7 @@ export interface Duel { map: DuelMap; seed: number; difficulty: Difficulty; riva
   /** Only for your own match, never sent on: the friend one bot is named after, and test mode (measures the filming). */
   foe?: string; test?: boolean }
 
-const HERO_IDS = ["kestrel", "ember", "murk", "lumen", "anvil", "mend"];
+const HERO_IDS = ["rider", "mama", "helper", "news", "guard", "ammu"];
 const MAX_SCORE = 9999;
 /** Place names in Bangla: plain, "of …", "in …". */
 export const PLACE: Record<DuelMap, [string, string, string]> = { mirpur: ["মিরপুর", "মিরপুরের", "মিরপুরে"], gulshan2: ["গুলশান", "গুলশানের", "গুলশানে"], uttara: ["উত্তরা", "উত্তরার", "উত্তরায়"] };
@@ -36,10 +36,10 @@ export function duelQuery(d: Duel): string {
 
 /** A link's duel, or null when it isn't one. Links come from anywhere: every field is checked. */
 export function parseDuel(q: { get(k: string): string | null }): Duel | null {
-  const map = q.get("m") ?? "", seed = q.get("s") ?? "", d = q.get("d") ?? "", score = q.get("p") ?? "", hero = q.get("h") ?? "";
+  const map = q.get("m") ?? "", seed = q.get("s") ?? "", d = q.get("d") ?? "", score = q.get("p") ?? "", hero = heroId(q.get("h") ?? "");
   if (!(DUEL_MAPS as readonly string[]).includes(map) || !Object.hasOwn(MAPS, map) || !/^[1-9]\d{0,4}$/.test(seed)) return null;
   const duel: Duel = { map: map as DuelMap, seed: Number(seed), difficulty: (["easy", "normal", "hard"].includes(d) ? d : "easy") as Difficulty };
-  if (/^\d{1,4}$/.test(score)) duel.rival = { name: callsign(q.get("n")), hero: HERO_IDS.includes(hero) ? hero : "ember", score: Number(score) };
+  if (/^\d{1,4}$/.test(score)) duel.rival = { name: callsign(q.get("n")), hero: HERO_IDS.includes(hero) ? hero : "mama", score: Number(score) };
   if (q.get("f")?.trim()) duel.foe = callsign(q.get("f"));
   if (q.get("test") === "1") duel.test = true;
   return duel;

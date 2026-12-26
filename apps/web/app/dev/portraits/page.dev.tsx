@@ -6,7 +6,8 @@ import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { HEROES } from "@tokkor/game";
 import { sharedAssets } from "@/components/HeroStage";
-import { gunMesh, holdKind, measureHolds } from "@/client/guns";
+import { gunMesh } from "@/client/guns";
+import { carryGun, poseCarry, type Carry } from "@/client/stance";
 
 const WEAPON = "lancer";
 const SHOTS = { bust: [256, 256], card: [512, 768] } as const;
@@ -34,18 +35,21 @@ async function renderAll(): Promise<Record<string, string>> {
     let hand: THREE.Object3D | undefined, head: THREE.Object3D | undefined;
     model.traverse((o) => { if (!hand && /RightHand$/.test(o.name)) hand = o; if (!head && /Head$/.test(o.name)) head = o; });
     model.updateMatrixWorld(true);
+    let carry: Carry | null = null;
     if (hand) {
-      const holds = measureHolds(hand, mixer, clips), gun = new THREE.Group(), g = gunMesh(WEAPON, assets.guns, h.color);
+      const gun = new THREE.Group(), g = gunMesh(WEAPON, assets.guns, h.color);
       gun.scale.setScalar(1 / hand.getWorldScale(new THREE.Vector3()).x);
-      const hold = holds[holdKind(WEAPON)];
-      if (hold) { g.position.copy(hold.pos); g.quaternion.copy(hold.rot); }
+      carry = carryGun(h.id, model, hand, mixer, clips, WEAPON, g);
       gun.add(g); hand.add(gun);
     }
     const idle = clips.get("rifle-idle");
     if (idle) { mixer.clipAction(idle).play(); mixer.update(0.4); }
-    model.rotation.y = -0.3; // a three-quarter turn, face still towards the camera
-    scene.add(model);
-    model.updateMatrixWorld(true);
+    const root = new THREE.Group();
+    root.rotation.y = -0.3; // a three-quarter turn, face still towards the camera
+    scene.add(root.add(model));
+    root.updateMatrixWorld(true);
+    if (carry) poseCarry(carry, root);
+    root.updateMatrixWorld(true);
     const eye = head ? head.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(0, 1.6, 0);
     eye.y += 0.06; // the Head bone sits at the neck: aim at the face
     for (const [kind, [w, hgt]] of Object.entries(SHOTS)) {

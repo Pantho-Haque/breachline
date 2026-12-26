@@ -19,7 +19,7 @@ export interface Seat { pid: string; name: string; hero: string; team: 0 | 1; }
 
 const SLOTS = new Set(["primary", "sidearm", "knife"]);
 const KEYS = new Set(["C", "Q", "E", "X"]);
-const BOT_NAMES = ["Rook", "Sable", "Vane", "Fen", "Iris", "Juno"];
+const BOT_NAMES = ["Rakib", "Shuvo", "Tanvir", "Nila", "Mitu", "Jamal"];
 
 /** Never trust a client message: clamp numbers, whitelist enums. */
 export function parseInput(x: unknown): InputCommand | null {

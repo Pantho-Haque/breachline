@@ -20,13 +20,13 @@ const doc = { pointerLockElement: null, fullscreenElement: null, documentElement
 beforeEach(() => { (globalThis as { document?: unknown }).document = doc; });
 afterEach(() => { delete (globalThis as { document?: unknown }).document; });
 
-const six = (): PlayerSetup[] => ["me", "b1", "b2", "b3", "b4", "b5"].map((id, i) => ({ id, name: ["Ada", "Rook", "Sable", "Vane", "Fen", "Iris"][i]!, team: i < 3 ? 0 : 1, hero: ["kestrel", "ember", "murk", "lumen", "anvil", "mend"][i]!, bot: i > 0 }));
+const six = (): PlayerSetup[] => ["me", "b1", "b2", "b3", "b4", "b5"].map((id, i) => ({ id, name: ["Ada", "Rakib", "Shuvo", "Tanvir", "Nila", "Mitu"][i]!, team: i < 3 ? 0 : 1, hero: ["rider", "mama", "helper", "news", "guard", "ammu"][i]!, bot: i > 0 }));
 async function game(mode: Mode = "standard") {
   const { LocalGame } = await import("../client/game");
   let hud: HudState | null = null;
   const el = () => ({ style: { setProperty() {} }, classList: { add() {}, remove() {} } }) as unknown as HTMLElement;
   const canvas = { getBoundingClientRect: () => ({ width: 800, height: 600 }), requestPointerLock() {} } as unknown as HTMLCanvasElement;
-  const g = new LocalGame(canvas, {} as never, { hero: "kestrel", difficulty: "normal", name: "Ada", settings: structuredClone(DEFAULTS.settings), mode }, (s) => { hud = s; }, { blind: el(), crosshair: el(), perf: el() });
+  const g = new LocalGame(canvas, {} as never, { hero: "rider", difficulty: "normal", name: "Ada", settings: structuredClone(DEFAULTS.settings), mode }, (s) => { hud = s; }, { blind: el(), crosshair: el(), perf: el() });
   const p = g as unknown as { m: Match; pushHud(): void };
   p.m = createMatch({ players: six(), seed: 7, mode });
   const m = p.m, me = m.players.find((x) => x.id === "me")!;
@@ -194,7 +194,7 @@ describe("objective tracker", () => {
     const { m, hud } = await game();
     m.phase = "combat";
     m.charge.state = "carried"; m.charge.carrier = "b1";
-    expect(lineOf(await objective(hud()))).toBe("Charge carried by Rook");
+    expect(lineOf(await objective(hud()))).toBe("Charge carried by Rakib");
     m.charge.state = "dropped"; m.charge.carrier = null;
     expect(lineOf(await objective(hud()))).toMatch(/^Charge dropped/);
     m.phase = "end";
@@ -370,8 +370,8 @@ describe("HUD readouts", () => {
     const { m, me, hud } = await game();
     m.phase = "combat"; me.alive = false; me.hp = 0;
     const html = await hudHtml(hud());
-    expect(html).toContain("Watching Rook · click for the next teammate");
-    expect(html).toMatch(/SPECTATING<\/small><b>Rook<\/b>/);
+    expect(html).toContain("Watching Rakib · click for the next teammate");
+    expect(html).toMatch(/SPECTATING<\/small><b>Rakib<\/b>/);
     expect(html).not.toContain('class="stack"');
   });
 });
@@ -433,9 +433,9 @@ describe("scoreboard", () => {
     m.score = [2, 1];
     const [ours, theirs] = await board(hud());
     expect(ours!.head).toEqual(["Your team", "Attack", "2"]);
-    expect(ours!.names).toEqual(["Sable", "Ada", "Rook"]);
+    expect(ours!.names).toEqual(["Shuvo", "Ada", "Rakib"]);
     expect(theirs!.head).toEqual(["Enemy team", "Defense", "1"]);
-    expect(theirs!.names).toEqual(["Iris", "Fen", "Vane"]);
+    expect(theirs!.names).toEqual(["Mitu", "Nila", "Tanvir"]);
     expect(theirs!.funds).toEqual(["—", "—", "—"]);
     expect(ours!.funds).toContain(pl("me").funds.toLocaleString("en-US"));
   });

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { BotController, NET, RoomCore, WEAPONS, createMatch, diffSnapshot, parseCmds, parseInput, patchSnapshot, seatPlayers, snapshot, step, visibleEvents, type Match } from "./index";
 
 const room = (seed = 2) => {
-  const m = createMatch({ map: "kiln", seed, players: seatPlayers([{ pid: "g1", name: "Guest", hero: "kestrel", team: 0 }, { pid: "g2", name: "Two", hero: "ember", team: 1 }]) });
+  const m = createMatch({ map: "kiln", seed, players: seatPlayers([{ pid: "g1", name: "Guest", hero: "rider", team: 0 }, { pid: "g2", name: "Two", hero: "mama", team: 1 }]) });
   return { m, r: new RoomCore(m, new BotController("normal", seed)) };
 };
 const cmd = (seq: number, o: Record<string, unknown> = {}) => ({ seq, mx: 0, mz: 1, yaw: 0, pitch: 0, slot: "primary", ...o });
@@ -53,7 +53,7 @@ describe("parseCmds: a bundle of 1 to 8 numbered commands", () => {
 
 describe("seatPlayers", () => {
   it("fills to three a side with bots, never two of one hero on a team", () => {
-    for (const seats of [[], [{ pid: "a", name: "A", hero: "kestrel", team: 0 as const }], [0, 1, 2].map((i) => ({ pid: `a${i}`, name: "A", hero: ["kestrel", "ember", "murk"][i]!, team: 1 as const }))]) {
+    for (const seats of [[], [{ pid: "a", name: "A", hero: "rider", team: 0 as const }], [0, 1, 2].map((i) => ({ pid: `a${i}`, name: "A", hero: ["rider", "mama", "helper"][i]!, team: 1 as const }))]) {
       const ps = seatPlayers(seats);
       expect(ps).toHaveLength(6);
       for (const team of [0, 1]) {

@@ -14,7 +14,9 @@ const BUDGET = { drawCalls: 40, triangles: 150_000, bytes: 8 * 1024 * 1024 };
 function inspect(file) {
   const b = readFileSync(file), json = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString());
   const prims = json.meshes.flatMap((m) => m.primitives);
-  return { drawCalls: prims.length, triangles: prims.reduce((s, p) => s + json.accessors[p.indices ?? p.attributes.POSITION].count / 3, 0), meshes: json.meshes.map((m) => m.name) };
+  // the vehicles ("V_…") are drawn as one batch per surface (client/traffic.ts), so two draws for all of them
+  const moving = json.meshes.filter((m) => m.name.startsWith("V_")).length;
+  return { drawCalls: prims.length - moving + (moving && 2), triangles: prims.reduce((s, p) => s + json.accessors[p.indices ?? p.attributes.POSITION].count / 3, 0), meshes: json.meshes.map((m) => m.name) };
 }
 
 mkdirSync(join(root, "apps/web/public/maps"), { recursive: true });

@@ -1,7 +1,7 @@
 // Small synthesized sounds (no audio files): shots, hits, the Charge, abilities. Panned and faded by distance.
 // Also the menu UI blips and the round announcer (tones + optional browser speech, in our own words).
 import { pub } from "../lib/pub";
-import { MODES, TIMINGS, freeMode, sideOf, type AbilityKind, type GameEvent, type Match, type Team, type Vec } from "@tokkor/game";
+import { HEROES, MODES, TIMINGS, freeMode, sideOf, type AbilityKind, type GameEvent, type Match, type Team, type Vec } from "@tokkor/game";
 import { load } from "../lib/storage";
 
 /** The one master mute (the menu's Sound on/off switch, saved as settings.menuSound): menu blips and every match sound. */
@@ -61,6 +61,7 @@ export class Sound {
   /** Leaving the match: silence everything now (queued lines, the plant beep, the defuse hiss, browser speech) and for good. */
   dispose() {
     this.hiss(false);
+    try { this.townSrc?.stop(); } catch { /* already stopped */ }
     this.disposed = true;
     this.bus?.disconnect();
     this.bus = null;
@@ -78,7 +79,7 @@ export class Sound {
   private ready() {
     if (this.disposed) return null;
     if (this.ctx?.state === "closed") { // rebuilt below on the new context, whose clock starts over at 0
-      this.ctx = null; this.bus = null; this.hissSrc = null; this.lines.clear();
+      this.ctx = null; this.bus = null; this.hissSrc = null; this.town = null; this.lines.clear();
       this.voiceFreeAt = this.heroUntil = 0; this.lastKillLine = -99;
       this.cancelSpeech();
     }
@@ -190,9 +191,45 @@ export class Sound {
     const { gain, pan } = this.place(ear, yaw, at, 30);
     if (gain < 0.02) return;
     const t = ctx.currentTime, rate = 0.85 + Math.random() * 0.3;
+    if (at && this.town) { // somebody walks: the town goes silent at once, and comes back slowly
+      const g = this.town.gain;
+      g.cancelScheduledValues(t);
+      g.setTargetAtTime(0, t, 0.015);
+      g.setTargetAtTime(this.volume, t + 2.5, 0.8);
+    }
     const bus = this.out(ctx, (at ? 0.9 : 0.35) * gain, pan);
     this.burst(ctx, bus, t, "lowpass", 260 * rate, 0.9, 0.07, rate);
     this.burst(ctx, bus, t + 0.01, "bandpass", 1800 * rate, 0.25, 0.04, rate);
+  }
+
+  /** The street outside a Dhaka map: a far hum, now and then a horn or a rickshaw's bell. Far below a footstep even
+   *  at the end of its reach, and off while anybody else can be heard walking. Called every frame. */
+  private town: GainNode | null = null;
+  private townSrc: AudioBufferSourceNode | null = null;
+  private hornAt = 0;
+  street(ear: Vec, yaw: number) {
+    const ctx = this.volume > 0 ? this.ready() : null;
+    if (!ctx || !this.noise || ctx.state !== "running") return;
+    const t = ctx.currentTime;
+    if (!this.town) {
+      this.town = ctx.createGain();
+      this.town.gain.value = this.volume;
+      this.town.connect(this.bus ?? ctx.destination);
+      const src = (this.townSrc = ctx.createBufferSource()), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      src.buffer = this.noise; src.loop = true; src.playbackRate.value = 0.5;
+      f.type = "lowpass"; f.frequency.value = 160; g.gain.value = 0.012;
+      src.connect(f).connect(g).connect(this.town);
+      src.start();
+      this.hornAt = t + 4;
+    }
+    if (t < this.hornAt) return;
+    this.hornAt = t + 5 + Math.random() * 9;
+    const at = { x: 30 + Math.random() * 100, y: 0, z: Math.random() < 0.5 ? -9 : 126 }, { gain, pan } = this.place(ear, yaw, at, 140);
+    const p = ctx.createStereoPanner(), g = ctx.createGain(), bell = Math.random() < 0.45;
+    p.pan.value = Math.max(-1, Math.min(1, pan)); g.gain.value = gain * 0.02;
+    g.connect(p).connect(this.town);
+    if (bell) for (let i = 0; i < 3; i++) this.sweep(ctx, g, t + i * 0.13, "sine", 2300, 2280, 0.1, 0.6, 0.18);
+    else for (const f of [392, 494]) this.sweep(ctx, g, t, "triangle", f, f * 0.98, 0.2, 0.6, 0.28);
   }
 
   /** Reload handling (reload.ts cues): a magazine unlatched ("out"), seated ("in"), a shell or round pressed in,
@@ -419,7 +456,7 @@ export class Sound {
   }
 
   private heroLine(ctx: AudioContext, hero: string, line: HeroLine) {
-    const key = `${HERO_VOICE[hero]}/${line}`;
+    const key = `${hero}/${line}`;
     let got = this.heroLines.get(key);
     if (!got) {
       got = fetch(pub(`/voice/heroes/${key}.mp3`))
@@ -432,7 +469,7 @@ export class Sound {
   /** Fetch what these heroes can say, so no line is late. */
   cast(heroes: string[]) {
     const ctx = this.ready();
-    if (ctx) for (const h of new Set(heroes)) if (HERO_VOICE[h]) for (const l of HERO_LINES) void this.heroLine(ctx, h, l);
+    if (ctx) for (const h of new Set(heroes)) if (VOICED.has(h)) for (const l of HERO_LINES) void this.heroLine(ctx, h, l);
   }
   private lastKillLine = -99;
   private heroUntil = 0; // when the last hero line ends: round calls wait for it, but are never dropped because of it
@@ -442,7 +479,7 @@ export class Sound {
    * KILL_LINE_GAP apart, or a good round would never be quiet.
    */
   async say(hero: string, line: HeroLine, wait = 0.3, ear?: Vec, yaw = 0, at: Vec | null = null) {
-    const ctx = this.voice && this.volume > 0 && !muted && HERO_VOICE[hero] ? this.ready() : null;
+    const ctx = this.voice && this.volume > 0 && !muted && VOICED.has(hero) ? this.ready() : null;
     if (!ctx) return;
     const { gain, pan } = ear ? this.place(ear, yaw, at, 45) : { gain: 1, pan: 0 };
     const kill = line === "kill" || line === "multi";
@@ -510,8 +547,8 @@ export class Sound {
 
 /** The round announcer, in Bangla (tools/cast/cast.json has every line's words). */
 const ANNOUNCER = "heroes/announcer";
-/** Hero id → whose voice (public/voice/heroes/). */
-const HERO_VOICE: Record<string, string> = { kestrel: "rider", ember: "mama", murk: "helper", lumen: "news", anvil: "guard", mend: "ammu" };
+/** Who has recorded lines (public/voice/heroes/<id>/). */
+const VOICED = new Set(HEROES.map((h) => h.id));
 const HERO_LINES = ["pick", "start", "kill", "multi", "ult", "low", "win", "loss"] as const;
 export type HeroLine = (typeof HERO_LINES)[number];
 /** Least time between two kill lines, seconds. */

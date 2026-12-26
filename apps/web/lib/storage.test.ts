@@ -12,8 +12,8 @@ describe("local storage", () => {
 
   it("returns defaults when empty, round-trips a save", () => {
     expect(load("profile").name).toBe("Player");
-    save("profile", { name: "Ada", hero: "murk", difficulty: "hard", mode: "fast", trained: true, map: "mirpur", thumbs: false });
-    expect(load("profile")).toEqual({ name: "Ada", hero: "murk", difficulty: "hard", mode: "fast", trained: true, map: "mirpur", thumbs: false });
+    save("profile", { name: "Ada", hero: "helper", difficulty: "hard", mode: "fast", trained: true, map: "mirpur", thumbs: false });
+    expect(load("profile")).toEqual({ name: "Ada", hero: "helper", difficulty: "hard", mode: "fast", trained: true, map: "mirpur", thumbs: false });
     localStorage.setItem("tokkor:v1:profile", JSON.stringify({ name: "Old" })); // a save from before training existed
     expect(load("profile").trained).toBe(false);
   });
@@ -70,7 +70,7 @@ describe("local storage", () => {
   });
 
   it("keeps the last 20 matches and running totals", () => {
-    for (let i = 0; i < 25; i++) recordMatch({ at: i, result: i % 2 ? "win" : "loss", score: [5, 3], hero: "kestrel", map: "kiln", difficulty: "normal", kills: 2, deaths: 1, assists: 0, headshots: 1, seconds: 600 }, 10, 4);
+    for (let i = 0; i < 25; i++) recordMatch({ at: i, result: i % 2 ? "win" : "loss", score: [5, 3], hero: "rider", map: "kiln", difficulty: "normal", kills: 2, deaths: 1, assists: 0, headshots: 1, seconds: 600 }, 10, 4);
     expect(load("history")).toHaveLength(20);
     expect(load("history")[0]!.at).toBe(24);
     const s = load("stats");
@@ -82,21 +82,30 @@ describe("local storage", () => {
   it("hero mastery: each hero levels on its own from its matches' XP, without the first-win doubling", () => {
     const rec = (hero: string, result: MatchRecord["result"], at: number): MatchRecord => ({ at, result, score: [5, 3], hero, map: "kiln", difficulty: "normal", kills: 4, deaths: 2, assists: 1, headshots: 1, seconds: 600 });
     const day = new Date(2026, 10, 14, 12).getTime();
-    const first = recordMatch(rec("kestrel", "win", day), 10, 4); // the day's first win: account XP doubles, mastery doesn't
+    const first = recordMatch(rec("rider", "win", day), 10, 4); // the day's first win: account XP doubles, mastery doesn't
     expect(first.gain.firstWin).toBeGreaterThan(0);
-    expect(first.hero).toEqual({ id: "kestrel", gain: first.gain.total - first.gain.firstWin, before: 0, after: first.gain.total - first.gain.firstWin });
-    const second = recordMatch(rec("kestrel", "win", day + 1000), 10, 4);
+    expect(first.hero).toEqual({ id: "rider", gain: first.gain.total - first.gain.firstWin, before: 0, after: first.gain.total - first.gain.firstWin });
+    const second = recordMatch(rec("rider", "win", day + 1000), 10, 4);
     expect(second.gain.firstWin).toBe(0);
     expect(second.hero.before).toBe(first.hero.after);
     expect(second.hero.after).toBe(first.hero.after + second.gain.total);
-    const other = recordMatch(rec("anvil", "loss", day + 2000), 10, 4);
+    const other = recordMatch(rec("guard", "loss", day + 2000), 10, 4);
     expect(other.hero.before).toBe(0);
-    expect(load("mastery")).toEqual({ kestrel: second.hero.after, anvil: other.hero.after });
+    expect(load("mastery")).toEqual({ rider: second.hero.after, guard: other.hero.after });
+  });
+
+  it("a save from before the heroes got their own names keeps its hero, history and mastery; a player called ember stays ember", () => {
+    localStorage.setItem("tokkor:v1:profile", JSON.stringify({ name: "ember", hero: "murk" }));
+    localStorage.setItem("tokkor:v1:mastery", JSON.stringify({ kestrel: 500, mend: 40 }));
+    localStorage.setItem("tokkor:v1:history", JSON.stringify([{ at: 1, result: "win", score: [5, 2], hero: "lumen", map: "kiln" }]));
+    expect(load("profile")).toMatchObject({ name: "ember", hero: "helper" });
+    expect(load("mastery")).toEqual({ rider: 500, ammu: 40 });
+    expect(load("history")[0]!.hero).toBe("news");
   });
 
   it("a corrupt mastery save keeps only real non-negative numbers", () => {
-    localStorage.setItem("tokkor:v1:mastery", JSON.stringify({ kestrel: 500, anvil: "lots", mend: -4, lumen: null, murk: 1e400 }));
-    expect(load("mastery")).toEqual({ kestrel: 500 });
+    localStorage.setItem("tokkor:v1:mastery", JSON.stringify({ rider: 500, guard: "lots", ammu: -4, news: null, helper: 1e400 }));
+    expect(load("mastery")).toEqual({ rider: 500 });
     localStorage.setItem("tokkor:v1:mastery", "[1,2]");
     expect(load("mastery")).toEqual({});
     localStorage.setItem("tokkor:v1:mastery", "{not json");
@@ -120,7 +129,7 @@ describe("mastery levels", () => {
 });
 
 describe("account XP and levels", () => {
-  const rec = (o: Partial<MatchRecord> = {}): MatchRecord => ({ at: 0, result: "win", score: [5, 2], hero: "kestrel", map: "kiln", difficulty: "normal", kills: 10, deaths: 3, assists: 4, headshots: 2, seconds: 600, ...o });
+  const rec = (o: Partial<MatchRecord> = {}): MatchRecord => ({ at: 0, result: "win", score: [5, 2], hero: "rider", map: "kiln", difficulty: "normal", kills: 10, deaths: 3, assists: 4, headshots: 2, seconds: 600, ...o });
   it("a match is worth 100, 30 a round won, 15 a kill and 5 an assist, 250 a win or 100 a draw; the day's first win doubles it", () => {
     expect(xpFor(rec(), false)).toEqual({ match: 100, rounds: 150, combat: 170, result: 250, firstWin: 0, total: 670 });
     expect(xpFor(rec(), true)).toMatchObject({ firstWin: 670, total: 1340 });

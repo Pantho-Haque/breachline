@@ -40,7 +40,7 @@ interface Player {
 /** Runs `secs` of a match: server at 30 Hz, each client ticking at 30 Hz on its own (offset) clock, rendering at 60 fps. */
 function simulate(opts: { secs: number; oneWay: number; jitter: number; loss: number; lagComp?: boolean; players: { id: string; input: Player["input"] }[]; frame?: (t: number, ps: Player[], m: Match) => void; serverTick?: (m: Match) => void }) {
   const r = rng(7);
-  const m = createMatch({ map: "kiln", seed: 3, players: ["h0", "h1", "h2", "h3", "h4", "h5"].map((id, i) => ({ id, name: id, team: (i < 3 ? 0 : 1) as 0 | 1, hero: ["kestrel", "anvil", "murk", "ember", "lumen", "mend"][i]!, bot: false })) });
+  const m = createMatch({ map: "kiln", seed: 3, players: ["h0", "h1", "h2", "h3", "h4", "h5"].map((id, i) => ({ id, name: id, team: (i < 3 ? 0 : 1) as 0 | 1, hero: ["rider", "guard", "helper", "mama", "news", "ammu"][i]!, bot: false })) });
   m.phase = "combat"; m.phaseT = m.phaseTotal = 999; m.clock = 9999;
   // h0 in the open yard looking north; h1 ~10 m ahead (the practice range's lane)
   const h0 = m.players[0]!, h1 = m.players[3]!;

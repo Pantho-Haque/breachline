@@ -153,13 +153,13 @@ export default function Menu() {
             {!touch && !setup && (
               <div className="home-cards">
                 <Link className="home-pick home-duel home-in" href="/duel">
-                  <Art heroes={["ember"]} />
+                  <Art heroes={["mama"]} />
                   <b>Beat me <span lang="bn">পাড়ার লড়াই</span></b>
                   <small>75 seconds in Dhaka, a funny video of your best kill, and a link that dares a friend</small>
                 </Link>
                 {/* online: a party with friends, peer to peer (one of you hosts) */}
                 <section className="home-pick home-in" aria-label="Play online with friends">
-                  <Art heroes={["lumen", "anvil"]} />
+                  <Art heroes={["news", "guard"]} />
                   <b>With friends</b>
                   <small>Three a side online, bots fill in</small>
                   <div className="home-online-row">
@@ -170,7 +170,7 @@ export default function Menu() {
                 </section>
                 <button type="button" className={`home-pick home-train home-in${profile.trained ? " done" : ""}`}
                   onClick={() => { music.fadeOut(); goFull(); router.push(`/play?${new URLSearchParams({ mode: "practice", tutorial: "1", hero: profile.hero, map: "kiln" })}`); }}>
-                  <Art heroes={["mend"]} />
+                  <Art heroes={["ammu"]} />
                   <b>{profile.trained ? "Training" : "New here? Start the training"}</b>
                   <small>{profile.trained ? "Replay the basics on the range" : `${STEPS.length} short steps: move, shoot, aim, abilities. About 3 minutes`}</small>
                 </button>

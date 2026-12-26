@@ -28,13 +28,13 @@ const fire = (type: string, init: Record<string, unknown> = {}) => { for (const 
 beforeEach(() => { handlers = new Map(); previews.length = 0; (globalThis as { document?: unknown }).document = doc; });
 afterEach(() => { delete (globalThis as { document?: unknown }).document; });
 
-const six = (): PlayerSetup[] => ["me", "b1", "b2", "b3", "b4", "b5"].map((id, i) => ({ id, name: id, team: i < 3 ? 0 : 1, hero: ["anvil", "ember", "murk", "lumen", "kestrel", "mend"][i]!, bot: i > 0 }));
+const six = (): PlayerSetup[] => ["me", "b1", "b2", "b3", "b4", "b5"].map((id, i) => ({ id, name: id, team: i < 3 ? 0 : 1, hero: ["guard", "mama", "helper", "news", "rider", "ammu"][i]!, bot: i > 0 }));
 type Priv = { m: Match; last: number; frame(t: number): void; bots: { think(): object }; controls: { aiming: string | null; turn: number; yaw: number; pitch: number } };
 
 async function game() {
   const { LocalGame } = await import("./game");
   const el = () => ({ style: { setProperty() {} }, classList: { add() {}, remove() {} } }) as unknown as HTMLElement;
-  const g = new LocalGame(canvas, {} as never, { hero: "anvil", difficulty: "normal", name: "Ada", settings: structuredClone(DEFAULTS.settings) }, () => {}, { blind: el(), crosshair: el(), perf: el() });
+  const g = new LocalGame(canvas, {} as never, { hero: "guard", difficulty: "normal", name: "Ada", settings: structuredClone(DEFAULTS.settings) }, () => {}, { blind: el(), crosshair: el(), perf: el() });
   const p = g as unknown as Priv;
   const m = (p.m = createMatch({ players: six(), seed: 7, mode: "standard" }));
   m.phase = "combat"; m.phaseT = 99; m.events.length = 0; // (the queued round-1 "phase" event would drop the aim)

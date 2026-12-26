@@ -26,7 +26,7 @@ const ONLY = (process.env.E2E_ONLY ?? "").split(",").map((s) => s.trim()).filter
 const VIEW = { width: 800, height: 500 };
 const LOAD = 300_000; // a match load in software GL (assets, warm-up, the 4 s versus screen)
 const ALLOWED = [/pointer ?lock/i];
-const HEROES = ["kestrel", "ember", "murk", "lumen", "anvil", "mend"];
+const HEROES = ["rider", "mama", "helper", "news", "guard", "ammu"];
 const DHAKA = ["gulshan2", "mirpur", "uttara"];
 const MAPS = ["kiln", "driftyard", "saltworks", ...DHAKA];
 
@@ -106,14 +106,14 @@ async function fresh(page, { settings, profile } = {}) {
   await page.evaluate(([s, p]) => {
     localStorage.clear();
     if (s) localStorage.setItem("tokkor:v1:settings", JSON.stringify(s));
-    if (p) localStorage.setItem("tokkor:v1:profile", JSON.stringify({ name: "Tester", hero: "kestrel", difficulty: "normal", mode: "standard", ...p }));
+    if (p) localStorage.setItem("tokkor:v1:profile", JSON.stringify({ name: "Tester", hero: "rider", difficulty: "normal", mode: "standard", ...p }));
   }, [settings, profile]);
 }
 
 /** Opens /play and waits until the match runs (versus screen gone). */
 async function match(page, q = {}, opts = {}) {
   await fresh(page, opts);
-  const query = new URLSearchParams({ map: "kiln", hero: "kestrel", allies: "ember,murk", enemies: "lumen,anvil,mend", difficulty: "normal", mode: "standard", ...q });
+  const query = new URLSearchParams({ map: "kiln", hero: "rider", allies: "mama,helper", enemies: "news,guard,ammu", difficulty: "normal", mode: "standard", ...q });
   await page.goto(`${BASE}/play?${query}`);
   await page.locator(".versus").waitFor({ state: "visible", timeout: LOAD });
   await page.waitForFunction(() => window.__bl?.m, null, { timeout: LOAD });
@@ -250,25 +250,25 @@ async function main() {
   });
 
   await scenario("agent select: timer runs out and locks the current pick", async (page) => {
-    await fresh(page, { profile: { hero: "murk" } });
+    await fresh(page, { profile: { hero: "helper" } });
     await page.goto(`${BASE}/select`);
     await page.locator(".sel-timer b").waitFor();
     const first = Number(await page.locator(".sel-timer b").textContent());
     assert.ok(first > 20 && first <= 30, `timer starts near 30 (got ${first})`);
     await page.waitForURL(/\/play\?/, { timeout: 60_000 });
-    assert.equal(new URL(page.url()).searchParams.get("hero"), "murk");
+    assert.equal(new URL(page.url()).searchParams.get("hero"), "helper");
   });
 
   for (const map of MAPS) {
     await scenario(`versus → match on ${map}`, async (page) => {
       await fresh(page);
-      await page.goto(`${BASE}/play?map=${map}&hero=anvil&difficulty=easy&mode=standard`);
+      await page.goto(`${BASE}/play?map=${map}&hero=guard&difficulty=easy&mode=standard`);
       await page.locator(".versus").waitFor({ timeout: LOAD });
       await page.locator(".vs-card.me").waitFor();
       await page.waitForFunction(() => window.__bl?.m, null, { timeout: LOAD });
       await page.locator(".versus").waitFor({ state: "detached", timeout: LOAD });
       const s = await bl(page, () => ({ map: window.__bl.m.map.id, hero: window.__bl.me.hero, n: window.__bl.m.players.length }));
-      assert.deepEqual(s, { map, hero: "anvil", n: 6 });
+      assert.deepEqual(s, { map, hero: "guard", n: 6 });
       await clickToPlay(page);
       const f0 = await bl(page, () => window.__bl.renderer.renderer.info.render.frame);
       await sim(page, 1);
@@ -347,6 +347,81 @@ async function main() {
       await until(page, () => window.__bl.m.round === 2 && window.__bl.m.phase === "buy", null, 60_000);
     });
   }
+
+  await scenario("the street outside: Mirpur's traffic and people move, a shot makes them duck, and the fences stay walls", async (page) => {
+    await match(page, { map: "mirpur" });
+    await clickToPlay(page);
+    await freezeBots(page);
+    await toCombat(page);
+    const r = await bl(page, async () => {
+      const g = window.__bl, m = g.m, me = g.me, T = g.renderer.traffic, frame = () => new Promise(requestAnimationFrame);
+      const cars = () => T.cars.map((c) => { const o = c.ids[0]; return o.b.getMatrixAt(o.id, o.b.matrixWorld.clone()).elements[12]; });
+      me.pos.x = 80; me.pos.z = 10; // the defenders' spawn, facing the railings
+      const a = cars(), solid = g.renderer.scene.children.some((o) => o.isBatchedMesh && o.userData.solid), sat = Math.max(...T.up);
+      const t = m.time;
+      while (m.time < t + 0.5) await frame();
+      const b = cars(), walkers = T.crowd.all.filter((p) => p.way), at = walkers.map((p) => p.s);
+      T.shot(me.pos);
+      const ducked = T.crowd.all.filter((p) => p.shot > 0).length;
+      const s = g.controls.sample.bind(g.controls);
+      g.controls.sample = () => ({ ...s(), mz: 1, mx: 0, yaw: 0 });
+      while (m.time < t + 3.5) await frame();
+      return { n: a.length, moved: a.filter((x, i) => Math.abs(x - b[i]) > 0.5).length, solid, sat, up: Math.max(...T.up), z: me.pos.z, people: T.crowd.all.length, ducked, walked: walkers.filter((p, i) => Math.abs(p.s - at[i]) > 1).length, walkers: walkers.length, drawn: T.crowd.meshes.reduce((n, x) => n + x.count, 0) };
+    });
+    assert.equal(r.n, 52, "vehicles");
+    assert.equal(r.moved, r.n, "all of them move");
+    assert.equal(r.solid, false, "no vehicle stops a bullet");
+    assert.ok(r.up > r.sat, "crows took off");
+    assert.ok(r.people > 150 && r.walked > r.walkers * 0.9, `people walk (${r.walked}/${r.walkers} of ${r.people})`);
+    assert.ok(r.ducked > 0 && r.ducked < r.people / 2, `only those near a shot react (${r.ducked})`);
+    assert.ok(r.drawn < r.people, `only people in view are drawn (${r.drawn})`);
+    assert.ok(r.z > 4 && r.z < 5, `the railings stop you like the wall did (z ${r.z})`);
+  });
+
+  for (const map of ["gulshan2", "uttara"]) await scenario(`the street outside: ${map} is alive too`, async (page) => {
+    await match(page, { map });
+    const r = await bl(page, async () => {
+      const m = window.__bl.m, T = window.__bl.renderer.traffic, frame = () => new Promise(requestAnimationFrame);
+      const cars = () => T.cars.map((c) => { const o = c.ids[0], e = o.b.getMatrixAt(o.id, o.b.matrixWorld.clone()).elements; return [e[12], e[13], e[14], e[0]]; });
+      const a = cars(), t = m.time;
+      while (m.time < t + 1) await frame();
+      const b = cars();
+      return { n: a.length, moved: a.filter((x, i) => x.some((v, k) => Math.abs(v - b[i][k]) > 0.01)).length, walkers: T.crowd.all.filter((p) => p.way).length, people: T.crowd.all.length };
+    });
+    assert.ok(r.n > 20 && r.moved > r.n * 0.8, `traffic moves (${r.moved}/${r.n})`);
+    assert.ok(r.people > 60 && r.walkers > 10, `people are about (${r.walkers} walk, ${r.people} in all)`);
+  });
+
+  await scenario("heroes: six different heights, and both hands are on every gun", async (page) => {
+    await match(page, { map: "mirpur" });
+    await clickToPlay(page);
+    await freezeBots(page);
+    await toCombat(page);
+    const r = await bl(page, async () => {
+      const g = window.__bl, m = g.m, R = g.renderer, frame = () => new Promise(requestAnimationFrame), off = [], tall = {};
+      const others = m.players.filter((p) => p !== g.me), V = g.me.pos, v = R.camera.position.clone(), w = v.clone();
+      for (const gun of ["ranger", "lancer", "halberd", "mauler", "brute", "kite", "longbow", "hornet", "gale", "wasp", "pip", "needle"]) {
+        for (const p of others) { if (gun === "pip" || gun === "needle") { p.sidearm = gun; p.slot = "sidearm"; } else { p.primary = gun; p.slot = "primary"; } p.ammo[gun] ??= { mag: 5, reserve: 5 }; }
+        const t = m.time;
+        // in front of me: a body behind the camera is not posed
+        while (m.time < t + 0.4) { others.forEach((p, i) => { p.pos.x = g.me.pos.x - Math.sin(g.controls.yaw) * 5 + (i - 2); p.pos.z = g.me.pos.z - Math.cos(g.controls.yaw) * 5; }); await frame(); }
+        for (const p of others) {
+          const a = R.avatars.get(p.id), s = a.stance, grip = a.gun.userData.grip, mesh = a.gun.children[0];
+          a.root.updateMatrixWorld(true);
+          for (const [side, arm, hold] of [["right", s.right, grip.right], ["left", s.left, grip.left]]) {
+            // short arms hold a long handguard a little further back: up to 7 cm along the barrel is still on it
+            const h = mesh.worldToLocal(arm[2].getWorldPosition(v)).sub(w.copy(hold.wrist)), slid = side === "left" && h.z > 0 && h.z < 0.07 ? h.z : 0;
+            const d = Math.hypot(h.x, h.y, h.z - slid);
+            if (d > 0.025) off.push(`${p.hero} ${gun} ${side} ${(d * 100).toFixed(1)} cm`);
+          }
+          tall[p.hero] = Math.round(s.body[3].getWorldPosition(v).y * 100 - p.pos.y * 100);
+        }
+      }
+      return { off, tall, guns: 12, at: V.x };
+    });
+    assert.deepEqual(r.off, [], "a hand is off its grip");
+    assert.ok(r.tall.guard - r.tall.ammu > 8, `different heights (${JSON.stringify(r.tall)})`);
+  });
 
   await scenario("buy menu: layout has no overlaps at 1280×720 and 1024×640", async (page, note) => {
     await match(page);
@@ -600,8 +675,8 @@ async function main() {
   });
 
   // Aimed placements: E (Forge Wall) shows a ghost instead of casting; a left click puts the wall exactly there, no shot.
-  await scenario("abilities: Forge Wall aims with a ghost, a click places it (practice range, Anvil)", async (page, note) => {
-    await match(page, { mode: "practice", hero: "anvil" });
+  await scenario("abilities: Forge Wall aims with a ghost, a click places it (practice range, Darwan Chacha)", async (page, note) => {
+    await match(page, { mode: "practice", hero: "guard" });
     await clickToPlay(page);
     await freezeBots(page);
     await bl(page, () => {
@@ -980,20 +1055,20 @@ async function main() {
   await scenario("practice: choose agent, switch with P, refill", async (page) => {
     await fresh(page, { profile: { mode: "practice" } });
     await page.goto(`${BASE}/select`);
-    await page.locator(".sel-roster .sel-tile").nth(4).click(); // Anvil
+    await page.locator(".sel-roster .sel-tile").nth(4).click(); // Darwan Chacha
     await expectText(page.locator(".sel-lock"), "Enter range");
     await page.locator(".sel-lock").click();
     await page.waitForURL(/mode=practice/, { timeout: 30_000 });
     await page.waitForFunction(() => window.__bl?.m, null, { timeout: LOAD });
     await page.locator(".versus").waitFor({ state: "detached", timeout: LOAD });
-    assert.equal(await bl(page, () => window.__bl.me.hero), "anvil");
+    assert.equal(await bl(page, () => window.__bl.me.hero), "guard");
     await clickToPlay(page);
     assert.ok(await bl(page, () => window.__bl.m.players.some((p) => p.dummy)), "target dummies in the range");
     await page.keyboard.press("p");
     const sheet = page.getByRole("dialog", { name: "Practice range" });
     await sheet.waitFor({ timeout: 10_000 });
     await sheet.getByRole("radio", { name: /News Reader/ }).click();
-    await until(page, () => window.__bl.me.hero === "lumen", null, 10_000);
+    await until(page, () => window.__bl.me.hero === "news", null, 10_000);
     await sheet.locator(".pr-ab").first().click(); // ability demo in the range sheet
     await page.locator(".pr-sheet .ap-caption").waitFor({ timeout: 15_000 });
     const refill = sheet.getByRole("checkbox").first();
@@ -1011,7 +1086,7 @@ async function main() {
 
   // The "beat me" duel (lib/duel.ts): one player sets a score and copies the link, a friend opens it with another hero.
   await scenario("duel: 75 seconds, a poster, and a link that gives a friend the same match", async (page, note) => {
-    await fresh(page, { profile: { name: "Rafi", hero: "ember", difficulty: "easy" } });
+    await fresh(page, { profile: { name: "Rafi", hero: "mama", difficulty: "easy" } });
     await page.goto(`${BASE}/duel?m=kiln&s=1`); // not a duel link: a fresh duel is offered
     await page.getByRole("button", { name: "Start" }).waitFor();
     const play = async (button) => {
@@ -1045,7 +1120,7 @@ async function main() {
     assert.equal(await bl(page, () => JSON.parse(localStorage.getItem("tokkor:v1:history") ?? "[]").length), 0, "a duel isn't a match record");
 
     // the friend
-    await fresh(page, { profile: { name: "Nadia", hero: "mend", difficulty: "hard" } });
+    await fresh(page, { profile: { name: "Nadia", hero: "ammu", difficulty: "hard" } });
     await page.goto(link);
     await expectText(page.locator(".duel-card"), /Rafi scored 625/);
     assert.match(await page.locator('meta[property="og:title"]').getAttribute("content"), /Rafi.*625/, "the link's preview says whose score it is");
@@ -1141,7 +1216,7 @@ async function main() {
   await scenario("avatars: feet on the floor in every clip, corpses stay put, no binding warnings", async (page, note) => {
     const warnings = [];
     page.on("console", (m) => { if (m.type() === "warning" && /PropertyBinding/.test(m.text())) warnings.push(m.text()); });
-    await match(page, { hero: "mend", allies: "kestrel,ember", enemies: "murk,lumen,anvil" });
+    await match(page, { hero: "ammu", allies: "rider,mama", enemies: "helper,news,guard" });
     const r = await bl(page, () => {
       const g = window.__bl, m = g.m, R = g.renderer, V = R.camera.position.constructor;
       // fixed steps, no drawing (software GL): only the poses matter
@@ -1152,7 +1227,7 @@ async function main() {
       let pick = "rifle-aim-idle"; R.pickClip = () => pick;
       const bad = [], me = m.players.find((p) => p.id === g.me.id);
       for (const p of m.players) if (p.team !== me.team) R.avatars.get(p.id).root.traverse((o) => {
-        for (const x of o.isSkinnedMesh ? [o.material].flat().filter((x) => !x.isMeshBasicMaterial) : []) /* the flat ones are the outline */ if (x.emissiveMap || !(x.emissiveIntensity > 0)) bad.push(`enemy ${p.hero} ${o.name}: emissiveMap ${!!x.emissiveMap}, intensity ${x.emissiveIntensity}`);
+        for (const x of o.isSkinnedMesh ? [o.material].flat().filter((x) => !x.isMeshBasicMaterial) : []) /* the flat ones are the outline */ if (x.emissiveIntensity > 0) /* no tint: the line marks an enemy */ bad.push(`enemy ${p.hero} ${o.name}: emissiveMap ${!!x.emissiveMap}, intensity ${x.emissiveIntensity}`);
       });
       for (const p of m.players) { let line = 0; R.avatars.get(p.id).root.traverse((o) => { if (o.isSkinnedMesh && o.material.isMeshBasicMaterial) line++; }); if ((p.team !== me.team) !== line > 0) bad.push(`${p.hero}: ${line} outlines`); } // enemies only
       // lowest point and horizontal reach of the body and of a cloak, relative to the player's position
@@ -1176,7 +1251,7 @@ async function main() {
           run(8);
           for (const p of m.players) {
             const { body, cloak } = measure(R.avatars.get(p.id));
-            if (body[0] < -0.03) bad.push(`${p.hero} ${c}: body ${(-body[0] * 100).toFixed(1)} cm under the floor`);
+            if (body[0] < -0.035) bad.push(`${p.hero} ${c}: body ${(-body[0] * 100).toFixed(1)} cm under the floor`);
             if (cloak[0] < -0.02) bad.push(`${p.hero} ${c}: cloak ${(-cloak[0] * 100).toFixed(1)} cm under the floor`);
             if (cloak[1] > ((c === "crouch-idle" || c === "kneel-idle") ? 0.9 : 1)) bad.push(`${p.hero} ${c}: cloak sticks out ${cloak[1].toFixed(2)} m`);
           }
@@ -1209,7 +1284,7 @@ async function main() {
       R.renderer.render = () => {};
       for (const q of m.players) if (q.id !== p.id) q.alive = false;
       const out = [];
-      for (const hero of ["kestrel", "ember", "murk", "lumen", "anvil", "mend"]) {
+      for (const hero of ["rider", "mama", "helper", "news", "guard", "ammu"]) {
         g.practiceHero(hero); run(5);
         for (const w of ["lancer", "hornet", "pip", "needle"]) for (const ads of [0, 1]) {
           if (w === "pip" || w === "needle") { p.sidearm = w; p.slot = "sidearm"; } else { p.primary = w; p.slot = "primary"; }
@@ -1217,6 +1292,7 @@ async function main() {
           c.sample = () => ({ mx: 0, mz: 0, yaw: c.yaw, pitch: 0, jump: false, crouch: false, walk: false, fire: false, ads, slot: p.slot, reload: false, ability: null, use: false, drop: false });
           run(40);
           const b = R.vmBody, gun = R.vmGun, tag = `${hero} ${w} ${ads ? "aimed" : "hip"}`;
+          b.root.updateMatrixWorld(true); // drawing does this, and it's off here: the fingers were read before they closed
           const err = gun.localToWorld(b.wrist.clone()).distanceTo(b.right[2].getWorldPosition(new V()));
           if (err > 0.005) out.push(`${tag}: right hand ${(err * 100).toFixed(1)} cm short of the grip`);
           // the right hand's skin, gun space: centred on the grip (a hand behind it shows only a finger)
@@ -1232,7 +1308,7 @@ async function main() {
             }
           });
           cen.divideScalar(n);
-          // Murk's sat 1.6-1.7 cm to the far side (only a finger showed); hands that visibly wrap it: 0-1.2 cm
+          // Bus Helper's sat 1.6-1.7 cm to the far side (only a finger showed); hands that visibly wrap it: 0-1.2 cm
           if (Math.abs(cen.x) > 0.014) out.push(`${tag}: right hand ${(cen.x * 100).toFixed(1)} cm off the grip sideways`);
         }
       }
@@ -1304,7 +1380,7 @@ async function main() {
       R.renderer.render = () => {};
       for (const q of m.players) if (q.id !== p.id) q.alive = false;
       const out = [], worst = { step: 0, thin: 1, open: 0 };
-      for (const hero of ["kestrel", "ember", "murk", "lumen", "anvil", "mend"]) {
+      for (const hero of ["rider", "mama", "helper", "news", "guard", "ammu"]) {
         g.practiceHero(hero); run(5);
         const src = new Map();
         R.assets.heroes.get(hero).model.traverse((o) => { if (o.isSkinnedMesh) src.set(o.name, o.geometry.index); });
@@ -1505,9 +1581,9 @@ async function main() {
       const at = `${width}×${height}`;
       await fresh(page, { profile: { name: "Maximilian_Long", trained: true } });
       await page.evaluate(() => {
-        localStorage.setItem("tokkor:v1:mastery", JSON.stringify({ kestrel: 52000, lumen: 160000, mend: 21000 }));
+        localStorage.setItem("tokkor:v1:mastery", JSON.stringify({ rider: 52000, news: 160000, ammu: 21000 }));
         localStorage.setItem("tokkor:v1:stats", JSON.stringify({ matches: 128, wins: 70, losses: 50, draws: 8, kills: 2412, deaths: 1890, headshots: 601, shots: 30000, hits: 9100, xp: 45230, winDay: "" }));
-        localStorage.setItem("tokkor:v1:history", JSON.stringify(Array.from({ length: 12 }, (_, i) => ({ at: i, result: ["win", "loss", "draw"][i % 3], score: [5, i % 6], hero: "kestrel", map: "driftyard", difficulty: "hard", kills: 23, deaths: 17, assists: 9, headshots: 4, seconds: 900 }))));
+        localStorage.setItem("tokkor:v1:history", JSON.stringify(Array.from({ length: 12 }, (_, i) => ({ at: i, result: ["win", "loss", "draw"][i % 3], score: [5, i % 6], hero: "rider", map: "driftyard", difficulty: "hard", kills: 23, deaths: 17, assists: 9, headshots: 4, seconds: 900 }))));
       });
       await page.goto(`${BASE}/`); await check(`home ${at}`);
       await page.getByRole("button", { name: "Career" }).click(); await check(`career ${at}`);

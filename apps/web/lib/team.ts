@@ -4,10 +4,10 @@
 import type { CSSProperties } from "react";
 import type { Settings } from "./storage";
 
-export const ALLY = "#3aa6ff"; // azure: clear of Kestrel's teal and Murk's lavender
+export const ALLY = "#3aa6ff"; // azure: clear of Delivery Bhai's teal and Bus Helper's lavender
 export const ENEMY = "#ff3b6b"; // default enemy highlight
 /** Enemy highlight choices. Amber against the azure allies is the colour-blind-safe pair (blue vs orange).
- *  No yellow or purple: Lumen's and Murk's accents (and their traps, reveal and suppress rings) use those. */
+ *  No yellow or purple: News Reader's and Bus Helper's accents (and their traps, reveal and suppress rings) use those. */
 export const HIGHLIGHTS = [
   { value: ENEMY, label: "Red" },
   { value: "#ffb000", label: "Amber (colour-blind safe)" },

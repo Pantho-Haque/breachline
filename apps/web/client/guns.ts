@@ -373,16 +373,16 @@ const WRAP: Curl = { thumb: [20, 60, 50], index: [95, 100, 80], middle: [95, 100
 type Half = readonly [number, number];
 /** Right hand on a pistol grip `half` thick × deep, leaning back `rake` radians: palm on its right side, index on top,
  * its knuckle `top` high (just under the trigger guard). */
-const trigger = (rake: number, half: Half, top?: number): Grip => ({ at: [0, 0, 0], r: half[0] + 0.015, palm: [-1, 0, 0], index: [0, Math.cos(rake), -Math.sin(rake)], curl: TRIGGER, top, thumb: RIFLE_THUMB, part: { half } });
+const trigger = (rake: number, half: Half, top?: number): Grip => ({ at: [0, 0, 0], r: half[0] + 0.015, palm: [-0.9, 0, -0.43], index: [0, Math.cos(rake), -Math.sin(rake)], curl: TRIGGER, top, thumb: RIFLE_THUMB, part: { half } });
 /** Left hand under a handguard centred `y`, `z`, `half` thick and `wide` half wide: palm up under it, knuckles along
  * the barrel, so the fingers reach across under it and curl up its right side; the thumb forward along its left. (A
  * knuckle line slanted across the barrel splayed the fingers straight up the side, a flat clamp.) */
-const under = (y: number, z: number, half: number, wide: number): Grip => ({ at: [-0.004, y, z], r: half + 0.012, palm: [0.4, 0.9, 0], index: [-0.25, 0.15, -1], curl: WRAP, thumb: [[-0.1, 0.25, -1]], part: { half: [half, wide], axis: [0, 0, 1] } });
+const under = (y: number, z: number, half: number, wide: number): Grip => ({ at: [-0.004, y, z], r: half + 0.012, palm: [0.35, 0.9, 0.1], index: [-0.62, 0.15, -0.78], curl: WRAP, thumb: [[-0.1, 0.25, -1]], part: { half: [half, wide], axis: [0, 0, 1] } });
 /** Left hand round an upright foregrip (or a magazine) at `y`, `z`, `half` wide × deep. */
 const upright = (y: number, z: number, half: Half): Grip => ({ at: [0, y, z], r: half[0] + 0.015, palm: [1, 0, 0], index: [0, 1, 0.05], curl: FIST, thumb: [[0.9, 0.35, 0.25]], part: { half } });
 /** Right thumbs, gun-space directions bone by bone: back round the web, then on a pistol forward along the frame's
  * left side under the slide, on a long gun down and forward round the grip's left side over the fingers. */
-const RIFLE_THUMB: readonly V3[] = [[-0.85, -0.2, 0.45], [-0.5, -0.45, -0.75], [-0.1, -0.5, -0.85]];
+const RIFLE_THUMB: readonly V3[] = [[-0.8, -0.2, 0.18], [-0.2, -0.45, -0.88], [0.35, -0.5, -0.8]];
 const PISTOL_THUMB: readonly V3[] = [[-0.85, -0.3, 0.4], [-0.5, -0.15, -0.85], [0, -0.05, -1]];
 /** Right hand per kind; brute and kite have no pistol grip (the hand takes the stock's steep wrist). */
 const RIGHT: Record<Kind, Grip> = {
@@ -406,11 +406,10 @@ const LEFT: Record<string, Grip | null> = {
   mauler: under(0.116, -0.32, 0.039, 0.015), brute: under(0.016, -0.33, 0.035, 0.015), kite: under(0.016, -0.3, 0.03, 0.016),
   longbow: under(0.048, -0.32, 0.029, 0.018), // the handguard's rear half: further, the arm straightens and its cut elbow shows
   hornet: upright(-0.005, -0.207, [0.0155, 0.018]), gale: upright(0.035, -0.307, [0.019, 0.019]), wasp: upright(-0.035, -0.11, [0.009, 0.0175]),
-  // pistols: the support palm on the grip's left panel, fingers round the front over the right hand's, thumb aimed
-  // forward under the slide (curled, it stood up across the slide); the hand points forward-right-up, in line with
-  // its forearm from the lower left. Its part is the grip with the right hand round it (fingertips on the left
-  // panel, fingers round the front, back on the right): the support fingers close over the right hand's, not through.
-  pip: { at: [0, -0.012, 0.016], r: 0.04, palm: [0.918, 0.104, 0.384], index: [-0.261, 0.887, 0.382], curl: FIST, thumb: [[-0.05, 0.4, -1], [0.1, 0.15, -1], [0.1, 0.05, -1]], part: { half: [0.0325, 0.03], at: [0.01, -0.0075, 0.0126] } },
+  // pistols, thumbs forward: the support palm on the grip's left panel, its fingers forward and a little down, then
+  // round the front over the right hand's, just under the trigger guard; the thumb lies along the frame. The wrist is
+  // behind and left of the grip, in line with its forearm. Its part is the grip with the right hand round it.
+  pip: { at: [-0.012, -0.004, 0.012], r: 0.036, palm: [0.93, 0, 0.36], index: [-0.09, 0.97, -0.24], curl: FIST, top: 0.004, thumb: [[-0.1, 0.42, -0.9], [0.3, 0.12, -0.95], [0.2, 0, -1]], part: { half: [0.03, 0.032], at: [0.004, -0.0075, 0.004] } },
   knife: null,
 };
 LEFT.needle = LEFT.pip!;
@@ -619,13 +618,13 @@ export const VIEW_ELBOW: Record<Kind, { right: V3; rightAds: V3; left: V3 }> = {
   knife: { right: [0.4, -0.7, 0.4], rightAds: [0.4, -0.7, 0.4], left: [-0.5, -0.8, 0.1] }, // left: viewmodel space
 };
 export const KNIFE_LEFT_WRIST = [-0.2, -0.65, -0.3] as const; // viewmodel space (camera-local, eye at 0)
-/** The arm length (shoulder → wrist, metres) VIEW_BODY is tuned for (Kestrel's): heroes with shorter arms stand
+/** The arm length (shoulder → wrist, metres) VIEW_BODY is tuned for (Delivery Bhai's): heroes with shorter arms stand
  * that much further forward, so every hero's elbows bend alike and stay below the view. */
 export const VIEW_REACH = 0.557;
 /** First-person body size per hero id (1 = as in third person), for one whose hands or sleeves fill the view. */
 export const VIEW_SCALE: Record<string, number> = {};
 /** First-person palms closer (-) to what they hold than the grips' `r`, metres, per hero id (gripPose's `inset`): for slim hands. */
-export const GRIP_SHIFT: Record<string, number> = { lumen: -0.003, anvil: -0.003, mend: -0.003 };
+export const GRIP_SHIFT: Record<string, number> = { news: -0.003, guard: -0.003, ammu: -0.003 };
 
 /** A gun object for weapon `id`, barrel along -z, muzzle in `userData.muzzle`. Shares geometry/materials. */
 export function gunMesh(id: string, models: Map<string, GunModel>, accent: string): THREE.Object3D {

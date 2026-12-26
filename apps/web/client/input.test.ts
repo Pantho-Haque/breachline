@@ -32,7 +32,7 @@ beforeEach(() => {
 afterEach(() => { delete (globalThis as { document?: unknown }).document; });
 
 const settings = (over: Partial<Settings> = {}): Settings => ({ ...structuredClone(DEFAULTS.settings), ...over });
-const six = (): PlayerSetup[] => ["me", "b1", "b2", "b3", "b4", "b5"].map((id, i) => ({ id, name: id, team: i < 3 ? 0 : 1, hero: ["kestrel", "ember", "murk", "lumen", "anvil", "mend"][i]!, bot: i > 0 }));
+const six = (): PlayerSetup[] => ["me", "b1", "b2", "b3", "b4", "b5"].map((id, i) => ({ id, name: id, team: i < 3 ? 0 : 1, hero: ["rider", "mama", "helper", "news", "guard", "ammu"][i]!, bot: i > 0 }));
 /** A real rules player, with the given primary in hand (null = sidearm only). */
 function player(primary: string | null, slot: Player["slot"] = primary ? "primary" : "sidearm") {
   const p = createMatch({ players: six(), seed: 3 }).players[0]!;

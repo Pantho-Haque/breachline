@@ -56,7 +56,7 @@ describe("hero mastery views", () => {
   });
   it("the Career list: every hero, most played first, unplayed ones say so", async () => {
     const { MasteryList } = await import("./Mastery");
-    const html = renderToStaticMarkup(createElement(MasteryList, { mastery: { mend: 5000, anvil: 100 } }));
+    const html = renderToStaticMarkup(createElement(MasteryList, { mastery: { ammu: 5000, guard: 100 } }));
     const names = [...html.matchAll(/<b>([A-Z][A-Za-z -]+)<\/b>/g)].map((m) => m[1]);
     expect(names.slice(0, 2)).toEqual(["Ammu", "Darwan Chacha"]);
     expect(names).toHaveLength(HEROES.length);
@@ -71,7 +71,7 @@ async function summary(xp: MatchXp, net = false) {
   let hud: HudState | null = null;
   const el = () => ({ style: { setProperty() {} }, classList: { add() {}, remove() {} } }) as unknown as HTMLElement;
   const canvas = { getBoundingClientRect: () => ({ width: 800, height: 600 }), requestPointerLock() {} } as unknown as HTMLCanvasElement;
-  const g = new LocalGame(canvas, {} as never, { hero: "kestrel", difficulty: "normal", name: "Ada", settings: structuredClone(DEFAULTS.settings) }, (s) => { hud = s; }, { blind: el(), crosshair: el(), perf: el() });
+  const g = new LocalGame(canvas, {} as never, { hero: "rider", difficulty: "normal", name: "Ada", settings: structuredClone(DEFAULTS.settings) }, (s) => { hud = s; }, { blind: el(), crosshair: el(), perf: el() });
   const p = g as unknown as { m: Match; pushHud(): void };
   p.m = createMatch({ players: six(), seed: 3 });
   p.pushHud();
@@ -81,12 +81,12 @@ async function summary(xp: MatchXp, net = false) {
   const { MatchSummary } = await import("./MatchSummary");
   return renderToStaticMarkup(createElement(MatchSummary, { s, onAgain() {} }));
 }
-const six = (): PlayerSetup[] => ["me", "b1", "b2", "b3", "b4", "b5"].map((id, i) => ({ id, name: ["Ada", "Rook", "Sable", "Vane", "Fen", "Iris"][i]!, team: i < 3 ? 0 : 1, hero: ["kestrel", "ember", "murk", "lumen", "anvil", "mend"][i]!, bot: i > 0 }));
+const six = (): PlayerSetup[] => ["me", "b1", "b2", "b3", "b4", "b5"].map((id, i) => ({ id, name: ["Ada", "Rakib", "Shuvo", "Tanvir", "Nila", "Mitu"][i]!, team: i < 3 ? 0 : 1, hero: ["rider", "mama", "helper", "news", "guard", "ammu"][i]!, bot: i > 0 }));
 
 describe("match summary: what the match earned", () => {
   const gain = { match: 100, rounds: 150, combat: 145, result: 250, firstWin: 645, total: 1290 };
   it("account XP line by line, the level change and a level-up badge; the hero's mastery with its new tier", async () => {
-    const html = await summary({ gain, before: 900, after: 1900, hero: { id: "lumen", gain: 645, before: 5800, after: 6445 } }); // account 1 → 2; mastery 5 → 6 (6,000 XP), Silver
+    const html = await summary({ gain, before: 900, after: 1900, hero: { id: "news", gain: 645, before: 5800, after: 6445 } }); // account 1 → 2; mastery 5 → 6 (6,000 XP), Silver
     const t = text(html);
     expect(t).toContain("Account level Level 1 → 2 +1,290 XP");
     expect(t).toMatch(/Match played \+100.*Rounds won \+150.*Kills and assists \+145.*Result \+250.*First win today ×2 \+645/);
@@ -95,7 +95,7 @@ describe("match summary: what the match earned", () => {
     expect(t).toContain("Silver reached");
   });
   it("no level change: no badges; a zero line (no first win) isn't listed", async () => {
-    const html = await summary({ gain: { ...gain, firstWin: 0, total: 645 }, before: 100, after: 745, hero: { id: "kestrel", gain: 645, before: 0, after: 645 } });
+    const html = await summary({ gain: { ...gain, firstWin: 0, total: 645 }, before: 100, after: 745, hero: { id: "rider", gain: 645, before: 0, after: 645 } });
     const t = text(html);
     expect(t).not.toContain("Level up");
     expect(t).not.toContain("Mastery up");
@@ -103,7 +103,7 @@ describe("match summary: what the match earned", () => {
     expect(t).toContain("Delivery Bhai mastery Bronze · Lv 1 Level 1 +645 XP");
   });
   it("online: back to the party instead of Play again / Change hero", async () => {
-    const html = await summary({ gain, before: 0, after: 100, hero: { id: "kestrel", gain: 50, before: 0, after: 50 } }, true);
+    const html = await summary({ gain, before: 0, after: 100, hero: { id: "rider", gain: 50, before: 0, after: 50 } }, true);
     expect(html).toContain('href="/online"');
     expect(text(html)).not.toContain("Play again");
   });
@@ -115,7 +115,7 @@ describe("the game only coaches a practice match that asked for it", () => {
     let hud: HudState | null = null;
     const el = () => ({ style: { setProperty() {} }, classList: { add() {}, remove() {} } }) as unknown as HTMLElement;
     const canvas = { getBoundingClientRect: () => ({ width: 800, height: 600 }), requestPointerLock() {} } as unknown as HTMLCanvasElement;
-    const g = new LocalGame(canvas, {} as never, { hero: "mend", difficulty: "normal", name: "Ada", settings: structuredClone(DEFAULTS.settings), mode, tutorial }, (s) => { hud = s; }, { blind: el(), crosshair: el(), perf: el() });
+    const g = new LocalGame(canvas, {} as never, { hero: "ammu", difficulty: "normal", name: "Ada", settings: structuredClone(DEFAULTS.settings), mode, tutorial }, (s) => { hud = s; }, { blind: el(), crosshair: el(), perf: el() });
     (g as unknown as { pushHud(): void }).pushHud();
     return hud! as HudState;
   };

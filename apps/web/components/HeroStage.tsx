@@ -7,7 +7,8 @@ import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js
 import { HEROES, heroById, type AbilityKey } from "@tokkor/game";
 import { AbilityDemo } from "@/client/abilityDemo";
 import { loadAssets, type Assets, type ClipName } from "@/client/assets";
-import { gunMesh, holdKind, measureHolds } from "@/client/guns";
+import { gunMesh } from "@/client/guns";
+import { carryGun, poseCarry, unbend, type Carry } from "@/client/stance";
 import { download, forPhone, place, type Download } from "@/client/store";
 import { DUEL_MAPS } from "@/lib/duel";
 import { isTouch } from "@/lib/touch";
@@ -77,7 +78,7 @@ const WEAPON = "lancer";
 // (demo: closer and lower than before, so the hero fills ~40% of the stage on the right and the impact sits left)
 const CAM = { idle: { pos: new THREE.Vector3(0, 1.25, 5.2), at: new THREE.Vector3(0, 0.95, 0), fov: 28 }, demo: { pos: new THREE.Vector3(-0.3, 2.0, 5.9), at: new THREE.Vector3(-0.3, 0.95, 0), fov: 34 } };
 /** The training dummies' model: a bulky silhouette that reads as "a target", tinted in the enemy colour. */
-const DUMMY = "anvil";
+const DUMMY = "guard";
 
 /** `ability` (agent select only; leave it out on the menu): null idles, a key loops that ability's demo. */
 export function HeroStage({ hero, ability, className }: { hero: string; ability?: AbilityKey | null; className?: string }) {
@@ -131,6 +132,7 @@ export function HeroStage({ hero, ability, className }: { hero: string; ability?
     let current: THREE.AnimationAction | null = null;
     let hand: THREE.Object3D | undefined;
     let gunObj: THREE.Object3D | null = null;
+    let carry: Carry | null = null, clipName: ClipName = "rifle-idle"; // both hands on the gun, as in a match
     // only agent select (which passes `ability`, even null) builds the demo floor and its effect pools
     const demo = wantDemo.current !== undefined ? new AbilityDemo(scene, { hud: hudEl.current, flash: flashEl.current, tags: [tagA.current, tagB.current] }) : null;
     /** Cross-fades the hero to a clip (a one-shot holds its last frame). */
@@ -141,6 +143,7 @@ export function HeroStage({ hero, ability, className }: { hero: string; ability?
       a.reset().setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
       a.clampWhenFinished = once;
       a.play();
+      clipName = name;
       if (current && current !== a) a.crossFadeFrom(current, 0.2, false);
       current = a;
     };
@@ -166,12 +169,12 @@ export function HeroStage({ hero, ability, className }: { hero: string; ability?
       model.updateMatrixWorld(true); // measure holds unrotated, before it joins the turning pivot
       hand = found;
       gunObj = null;
+      carry = null;
       if (found) {
         const hand = found;
-        const holds = measureHolds(hand, mixer, clips), gun = new THREE.Group(), g = gunMesh(WEAPON, assets.guns, heroById(id).color);
+        const gun = new THREE.Group(), g = gunMesh(WEAPON, assets.guns, heroById(id).color);
+        carry = carryGun(id, model, hand, mixer, clips, WEAPON, g);
         gun.scale.setScalar(1 / hand.getWorldScale(new THREE.Vector3()).x);
-        const hold = holds[holdKind(WEAPON)];
-        if (hold) { g.position.copy(hold.pos); g.quaternion.copy(hold.rot); }
         gun.add(g);
         hand.add(gun);
         gunObj = gun;
@@ -219,6 +222,7 @@ export function HeroStage({ hero, ability, className }: { hero: string; ability?
       if (t - last < 30) return; // ~30 fps is plenty for an idle pose and halves the GPU cost
       const dt = Math.min(0.05, (t - last) / 1000);
       last = t;
+      if (carry) unbend(carry.s);
       mixer?.update(dt);
       wide += ((demo?.active ? 1 : 0) - wide) * Math.min(1, dt * 6);
       const w = wide * wide * (3 - 2 * wide);
@@ -235,6 +239,10 @@ export function HeroStage({ hero, ability, className }: { hero: string; ability?
         const k = Math.min(1, (t - swapAt) / 450), ease = 1 - (1 - k) ** 3;
         pivot.rotation.y = -0.35 + (1 - ease) * 0.9 + Math.sin(t / 2600) * 0.08;
         pivot.position.set(0, (1 - ease) * -0.15, 0);
+      }
+      if (carry) { // an ability's own clips (a throw, a kneel) keep their hands
+        carry.s.w = carry.s.wl = THREE.MathUtils.clamp(carry.s.w + (clipName.startsWith("rifle") && gunObj!.visible ? dt : -dt) * 6, 0, 1);
+        poseCarry(carry, pivot);
       }
       renderer.render(scene, camera);
     };

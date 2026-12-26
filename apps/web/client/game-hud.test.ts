@@ -19,7 +19,7 @@ const doc = { pointerLockElement: null, fullscreenElement: null, documentElement
 beforeEach(() => { (globalThis as { document?: unknown }).document = doc; });
 afterEach(() => { delete (globalThis as { document?: unknown }).document; });
 
-const six = (): PlayerSetup[] => ["me", "b1", "b2", "b3", "b4", "b5"].map((id, i) => ({ id, name: ["Ada", "Rook", "Sable", "Vane", "Fen", "Iris"][i]!, team: i < 3 ? 0 : 1, hero: ["kestrel", "ember", "murk", "lumen", "anvil", "mend"][i]!, bot: i > 0 }));
+const six = (): PlayerSetup[] => ["me", "b1", "b2", "b3", "b4", "b5"].map((id, i) => ({ id, name: ["Ada", "Rakib", "Shuvo", "Tanvir", "Nila", "Mitu"][i]!, team: i < 3 ? 0 : 1, hero: ["rider", "mama", "helper", "news", "guard", "ammu"][i]!, bot: i > 0 }));
 type Priv = { m: Match; pushHud(): void; handle(e: GameEvent[]): void; nextSpectate(): void; frame(t: number): void };
 
 async function game(opts: { mode?: Mode; settings?: Partial<Settings> } = {}) {
@@ -28,7 +28,7 @@ async function game(opts: { mode?: Mode; settings?: Partial<Settings> } = {}) {
   const el = () => ({ style: { setProperty() {} }, classList: { add() {}, remove() {} } }) as unknown as HTMLElement;
   const canvas = { getBoundingClientRect: () => ({ width: 800, height: 600 }), requestPointerLock() {} } as unknown as HTMLCanvasElement;
   const settings = { ...structuredClone(DEFAULTS.settings), ...opts.settings };
-  const g = new LocalGame(canvas, {} as never, { hero: "kestrel", difficulty: "normal", name: "Ada", settings, mode: opts.mode }, (s) => { hud = s; }, { blind: el(), crosshair: el(), perf: el() });
+  const g = new LocalGame(canvas, {} as never, { hero: "rider", difficulty: "normal", name: "Ada", settings, mode: opts.mode }, (s) => { hud = s; }, { blind: el(), crosshair: el(), perf: el() });
   const p = g as unknown as Priv;
   p.m = createMatch({ players: six(), seed: 7, mode: opts.mode ?? "standard" }); // seeded, not Date.now()
   const m = p.m, pl = (id: string) => m.players.find((x) => x.id === id)!;
@@ -59,19 +59,19 @@ describe("pushHud", () => {
     pl("me").funds = 1234;
     kill(m, "me", "b3");
     let s = push();
-    expect(s.spectating?.name).toBe("Rook");
+    expect(s.spectating?.name).toBe("Rakib");
     expect(s.me.hp).toBe(64);
     expect(s.me.funds).toBe(1234);
     expect(s.me.alive).toBe(false);
-    expect(s.report?.killedBy).toMatchObject({ name: "Vane", weapon: WEAPONS.lancer!.name, hp: 42 });
-    expect(s.report?.rows.map((r) => r.name)).toEqual(["Vane", "Fen", "Iris"]); // enemies only
+    expect(s.report?.killedBy).toMatchObject({ name: "Tanvir", weapon: WEAPONS.lancer!.name, hp: 42 });
+    expect(s.report?.rows.map((r) => r.name)).toEqual(["Tanvir", "Nila", "Mitu"]); // enemies only
     p.nextSpectate();
     s = push();
-    expect(s.spectating?.name).toBe("Sable");
+    expect(s.spectating?.name).toBe("Shuvo");
     expect(s.me.hp).toBe(81);
     kill(m, "b2", "b4");
     s = push();
-    expect(s.spectating?.name).toBe("Rook"); // the one you watched died: the next living mate
+    expect(s.spectating?.name).toBe("Rakib"); // the one you watched died: the next living mate
     kill(m, "b1", "b4");
     s = push();
     expect(s.spectating).toBeNull(); // nobody left: your own (dead) view
@@ -102,7 +102,7 @@ describe("pushHud", () => {
     let s = push();
     expect(s.roundEnd).toMatchObject({ round: 1, won: true, reason: "elim" });
     expect(s.roundEnd!.earned).toEqual({ round: ECONOMY.win, kills: 2 * ECONOMY.kill, objective: ECONOMY.objective, total: me.funds - before, objectiveFor: "plant" });
-    expect(s.roundEnd!.mvp).toMatchObject({ name: "Rook", ally: true, kills: 1, damage: 180 });
+    expect(s.roundEnd!.mvp).toMatchObject({ name: "Rakib", ally: true, kills: 1, damage: 180 });
     expect(s.report).not.toBeNull(); // the recap shows at round end too
     m.phase = "buy";
     s = push();
@@ -256,12 +256,12 @@ describe("kill feed", () => {
     const victims = ["b3", "b4", "b5", "b1", "b2", "me"];
     victims.forEach((v, i) => { m.time = i; p.handle([killEv(["me", "b1", "b2"].includes(v) ? "b3" : "me", v)]); });
     let s = push();
-    expect(s.feed.map((k) => k.victim)).toEqual(["Ada", "Sable", "Rook", "Iris", "Fen"]);
+    expect(s.feed.map((k) => k.victim)).toEqual(["Ada", "Shuvo", "Rakib", "Mitu", "Nila"]);
     expect(s.feed[0]!.died).toBe(true);
-    expect(s.feed.find((k) => k.victim === "Fen")!.mine).toBe(true);
-    m.time = 1 + 6; // Fen's line (at 1) is 6 s old
+    expect(s.feed.find((k) => k.victim === "Nila")!.mine).toBe(true);
+    m.time = 1 + 6; // Nila's line (at 1) is 6 s old
     s = push();
-    expect(s.feed.map((k) => k.victim)).toEqual(["Ada", "Sable", "Rook", "Iris"]);
+    expect(s.feed.map((k) => k.victim)).toEqual(["Ada", "Shuvo", "Rakib", "Mitu"]);
     m.time = 5 + 6;
     expect(push().feed).toEqual([]);
   });
@@ -285,9 +285,9 @@ describe("spectating", () => {
     kill(m, "me", "b3");
     const seen: string[] = [];
     for (let i = 0; i < 5; i++) { seen.push(push().spectating!.name); p.nextSpectate(); }
-    expect(seen).toEqual(["Rook", "Sable", "Rook", "Sable", "Rook"]);
+    expect(seen).toEqual(["Rakib", "Shuvo", "Rakib", "Shuvo", "Rakib"]);
     kill(m, "b1", "b3");
-    for (let i = 0; i < 3; i++) { expect(push().spectating!.name).toBe("Sable"); p.nextSpectate(); }
+    for (let i = 0; i < 3; i++) { expect(push().spectating!.name).toBe("Shuvo"); p.nextSpectate(); }
   });
 
   it("a new round starts you on your own view again, and the first teammate next time you die", async () => {
@@ -295,14 +295,14 @@ describe("spectating", () => {
     m.phase = "combat";
     kill(m, "me", "b3");
     p.nextSpectate();
-    expect(push().spectating!.name).toBe("Sable");
+    expect(push().spectating!.name).toBe("Shuvo");
     pl("me").alive = true; pl("me").hp = 100;
     m.round = 2; m.phase = "buy";
     p.handle([{ t: "phase", phase: "buy", round: 2 }]);
     expect(push().spectating).toBeNull();
     m.phase = "combat";
     kill(m, "me", "b3");
-    expect(push().spectating!.name).toBe("Rook");
+    expect(push().spectating!.name).toBe("Rakib");
   });
 
   it("the buy phase is always your own view, even dead", async () => {
@@ -398,16 +398,16 @@ describe("death banner", () => {
   it("offers to watch a teammate while one is alive", async () => {
     const { p, m, push } = await game();
     m.phase = "combat"; kill(m, "me", "b3"); died(p);
-    expect(push().banner?.text).toBe("Killed by Vane · click to watch a teammate");
+    expect(push().banner?.text).toBe("Killed by Tanvir · click to watch a teammate");
   });
   it("doesn't offer a teammate when you were the last one standing", async () => {
     const { p, m, push } = await game();
     m.phase = "combat"; kill(m, "b1", "b4"); kill(m, "b2", "b4"); kill(m, "me", "b3"); died(p);
-    expect(push().banner?.text).toBe("Killed by Vane");
+    expect(push().banner?.text).toBe("Killed by Tanvir");
   });
   it("says when you're back in free modes", async () => {
     const { p, m, push } = await game({ mode: "deathmatch" });
     m.phase = "combat"; kill(m, "me", "b3"); died(p);
-    expect(push().banner?.text).toBe("Killed by Vane · back in 2 s");
+    expect(push().banner?.text).toBe("Killed by Tanvir · back in 2 s");
   });
 });

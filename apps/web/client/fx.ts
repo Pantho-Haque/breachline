@@ -515,6 +515,12 @@ export class Fx {
       const len = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) || 1, d = { x: (to.x - from.x) / len, y: (to.y - from.y) / len, z: (to.z - from.z) / len };
       const t = this.solid.cast(from, d, Math.max(0, len - 0.6), kind === "floor" ? len : len + 2.5);
       if (t !== null) { n.copy(this.solid.normal); to = { x: from.x + d.x * t, y: from.y + d.y * t, z: from.z + d.z * t }; }
+      else if (kind === "wall") { // between the railings' bars: on to whatever stands behind them, or away
+        const far = this.solid.cast(from, d, len, len + 60), end = far ?? len + 60;
+        to = { x: from.x + d.x * end, y: from.y + d.y * end, z: from.z + d.z * end };
+        if (far === null) return to;
+        n.copy(this.solid.normal);
+      }
     }
     if (!kind) { n.set(-(to.x - from.x), -(to.y - from.y), -(to.z - from.z)).normalize(); }
     const mat = kind ? this.surfaces[kind] : STONE;

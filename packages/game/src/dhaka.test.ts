@@ -51,7 +51,7 @@ describe.each(Object.keys(DHAKA_CALLOUTS) as MapId[])("%s", (id) => {
 
   it("a player running from spawn through every named street to both sites never snags", { timeout: 60_000 }, () => {
     for (const [name, c, r] of DHAKA_CALLOUTS[id]!) for (const site of ["A", "B"] as const) {
-      const m = createMatch({ players: [{ id: "h", name: "H", team: 0, hero: "kestrel", bot: false }, { id: "e", name: "E", team: 1, hero: "anvil", bot: false }], map: id, seed: 1 });
+      const m = createMatch({ players: [{ id: "h", name: "H", team: 0, hero: "rider", bot: false }, { id: "e", name: "E", team: 1, hero: "guard", bot: false }], map: id, seed: 1 });
       m.phase = "combat"; m.phaseT = m.phaseTotal = 200;
       const h = playerById(m, "h")!, rect = map.sites[site];
       const inSite = floor.filter(([a, b]) => map.rows[a]![b] === site.toLowerCase()).map(([a, b]) => at(a, b));

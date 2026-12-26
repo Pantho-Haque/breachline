@@ -200,25 +200,27 @@ export const dirFrom = (yaw: number, pitch: number): Vec => ({ x: -Math.sin(yaw)
 export const eyeOf = (p: Player): Vec => ({ x: p.pos.x, y: p.pos.y + (p.crouching ? MOVE.crouchEye : MOVE.eye), z: p.pos.z });
 export const heightOf = (p: Player) => (p.crouching ? MOVE.crouchHeight : MOVE.height);
 export const chestOf = (p: Player): Vec => ({ x: p.pos.x, y: p.pos.y + heightOf(p) * 0.7, z: p.pos.z });
+/** A hero's size next to POSES (measured at 1.8 m). */
+const sizeOf = (p: Player) => heroById(p.hero).tall / 1.8;
 /** The middle of the head, which leans ahead of the feet: more at a run. */
 export const headOf = (p: Player): Vec => {
-  const [x, y, z] = poseOf(p) as [number, number, number], s = Math.sin(p.yaw), c = Math.cos(p.yaw), r = x / 100, f = z / 100 + 0.03;
-  return { x: p.pos.x + c * r - s * f, y: p.pos.y + y / 100 + 0.11, z: p.pos.z - s * r - c * f };
+  const [x, y, z] = poseOf(p) as [number, number, number], s = Math.sin(p.yaw), c = Math.cos(p.yaw), k = sizeOf(p), r = (x / 100) * k, f = (z / 100 + 0.03) * k;
+  return { x: p.pos.x + c * r - s * f, y: p.pos.y + (y / 100 + 0.11) * k, z: p.pos.z - s * r - c * f };
 };
 /**
- * The body without a renderer (the online host, tests): joints per stance, averaged over the six heroes' animations.
- * cm to the player's right, up, ahead: head, chest, hips, left arm / elbow / hand, right the same, left hip / knee /
+ * The body without a renderer (the online host, tests): joints per stance, averaged over the six heroes' animations,
+ * each brought to 1.8 m (sizeOf). cm to the player's right, up, ahead: head, chest, hips, left arm / elbow / hand, right the same, left hip / knee /
  * foot, right the same.
  */
 const POSES = {
-  stand: [7, 150, 7, -1, 129, -2, 0, 95, 0, -9, 142, 18, -5, 130, 39, 9, 142, 56, 18, 143, -10, 33, 127, 3, 22, 137, 22, -8, 90, 8, -12, 53, 23, -15, 9, 22, 9, 89, -7, 16, 50, -5, 6, 11, -21],
-  run: [13, 138, 19, 1, 120, 7, 0, 87, 0, -2, 129, 30, -7, 109, 44, 14, 112, 56, 24, 126, 3, 36, 105, 4, 30, 109, 27, -9, 80, 6, -4, 49, 28, -7, 16, 9, 9, 84, -7, 16, 50, 9, 9, 17, -9],
-  back: [8, 145, 8, 0, 125, -3, 0, 91, 0, -10, 139, 17, -3, 130, 40, 11, 138, 58, 20, 138, -9, 34, 122, 5, 22, 133, 24, -10, 86, 6, -6, 50, 19, -7, 13, 1, 10, 85, -5, 13, 49, 6, 3, 13, -11],
-  strafe: [-5, 149, 8, 1, 127, -1, 2, 93, -1, -15, 144, -10, -28, 127, 3, -20, 140, 23, 10, 139, 20, 5, 127, 41, -6, 143, 57, -5, 88, -9, -9, 50, -7, 8, 13, -10, 8, 89, 9, -4, 53, 20, 1, 11, 14],
-  crouch: [14, 93, 21, 5, 79, 3, 0, 49, 0, -5, 86, 25, -1, 76, 48, 13, 85, 67, 27, 88, 4, 37, 68, 15, 28, 81, 34, -7, 45, 9, 2, 51, 48, -3, 11, 31, 10, 43, -4, 33, 19, 19, 11, 18, -18],
-  crouchWalk: [13, 135, 28, 6, 118, 13, 0, 87, 0, -5, 122, 32, -15, 100, 29, -3, 88, 47, 26, 125, 13, 36, 102, 9, 26, 100, 32, -11, 83, 3, -6, 45, 15, -6, 14, -14, 9, 81, -6, 13, 51, 21, 10, 13, 7],
-  kneel: [2, 112, 4, 2, 88, -1, 0, 54, 0, -15, 99, 9, -18, 88, 31, -5, 105, 44, 19, 105, -7, 20, 103, 18, 9, 109, 40, -11, 50, 3, -4, 51, 43, -16, 11, 31, 10, 48, -4, 15, 9, 5, 16, 23, -36],
-  jump: [25, 155, 3, 11, 135, 0, 0, 103, 0, 9, 153, 18, 14, 136, 35, 30, 140, 54, 30, 140, -12, 42, 121, 0, 41, 136, 20, -3, 98, 11, 9, 63, 26, -10, 26, 16, 1, 98, -11, 33, 75, -18, 5, 43, -24],
+  stand: [6, 148, 11, -1, 129, -1, 0, 95, 0, -10, 139, 20, -6, 128, 42, 6, 142, 56, 17, 143, -7, 25, 123, 6, 16, 138, 23, -8, 90, 8, -15, 53, 23, -18, 9, 22, 9, 89, -7, 16, 49, -5, 9, 10, -21],
+  run: [12, 137, 22, 1, 120, 9, 0, 88, 0, -3, 126, 32, -11, 103, 32, -10, 108, 55, 23, 127, 6, 25, 103, 14, 12, 117, 29, -9, 80, 6, -6, 49, 28, -11, 17, 10, 9, 84, -8, 18, 51, 8, 11, 18, -11],
+  back: [7, 144, 12, 0, 125, -1, 0, 91, 0, -10, 135, 20, -6, 125, 42, 6, 137, 58, 19, 138, -5, 26, 118, 8, 17, 133, 25, -10, 86, 6, -7, 50, 19, -10, 13, 5, 10, 85, -5, 14, 50, 6, 6, 13, -11],
+  strafe: [-5, 148, 12, 1, 127, 1, 2, 94, -1, -15, 145, -6, -18, 142, 19, -21, 141, 43, 9, 136, 22, 7, 114, 32, -2, 135, 39, -5, 88, -9, -12, 51, -7, 4, 13, -10, 8, 89, 9, -2, 53, 21, 6, 12, 14],
+  crouch: [14, 91, 23, 4, 78, 4, 0, 49, 0, -6, 83, 26, 0, 74, 48, 11, 81, 67, 26, 88, 6, 32, 66, 16, 22, 79, 34, -7, 45, 9, 2, 51, 48, -4, 11, 31, 11, 44, -5, 34, 20, 19, 12, 18, -19],
+  crouchWalk: [12, 133, 31, 6, 117, 14, 0, 87, 0, -5, 119, 33, 1, 116, 56, 11, 125, 75, 26, 124, 15, 32, 105, 30, 23, 124, 42, -11, 83, 4, -7, 50, 24, -9, 13, 6, 9, 81, -6, 14, 48, 15, 11, 14, -8],
+  kneel: [1, 111, 9, 1, 89, 1, 0, 55, 0, -16, 98, 12, -8, 101, 35, 1, 109, 56, 19, 106, -2, 24, 86, 11, 14, 103, 25, -11, 50, 3, -5, 51, 43, -18, 11, 31, 11, 48, -4, 16, 9, 5, 17, 24, -36],
+  jump: [24, 155, 7, 11, 135, 2, 0, 103, 0, 9, 149, 22, 11, 133, 40, 24, 147, 54, 29, 142, -9, 39, 124, 5, 31, 142, 20, -3, 97, 11, -1, 60, 27, -14, 21, 13, 0, 98, -12, 27, 68, -17, 10, 30, -30],
 };
 function poseOf(p: Player): number[] {
   if (p.acting) return POSES.kneel;
@@ -786,12 +788,12 @@ export function hitPlayers(m: Match, shooter: Player, o: Vec, d: Vec, maxT: numb
 export function hitPose(q: Player, o: Vec, d: Vec, maxT: number): { part: 0 | 1 | 2; t: number } | null {
   const x = o.x - q.pos.x, z = o.z - q.pos.z, along = -(x * d.x + (o.y - q.pos.y - 0.9) * d.y + z * d.z);
   if (Math.hypot(x + d.x * along, o.y - q.pos.y - 0.9 + d.y * along, z + d.z * along) > 1.3) return null; // nowhere near
-  const s = Math.sin(q.yaw), c = Math.cos(q.yaw), P = poseOf(q);
-  const O = { x: (x * c - z * s) * 100, y: (o.y - q.pos.y) * 100, z: (-x * s - z * c) * 100 }, D = { x: d.x * c - d.z * s, y: d.y, z: -d.x * s - d.z * c };
+  const s = Math.sin(q.yaw), c = Math.cos(q.yaw), P = poseOf(q), u = 100 / sizeOf(q); // metres → the poses' cm
+  const O = { x: (x * c - z * s) * u, y: (o.y - q.pos.y) * u, z: (-x * s - z * c) * u }, D = { x: d.x * c - d.z * s, y: d.y, z: -d.x * s - d.z * c };
   const joint = (i: number): Vec => ({ x: P[i * 3]!, y: P[i * 3 + 1]!, z: P[i * 3 + 2]! });
   const head = joint(0); head.y += 11; head.z += 3;
-  let best: { part: 0 | 1 | 2; t: number } | null = null, near = maxT * 100;
-  const take = (part: 0 | 1 | 2, t: number) => { if (t < near) { near = t; best = { part, t: t / 100 }; } };
+  let best: { part: 0 | 1 | 2; t: number } | null = null, near = maxT * u;
+  const take = (part: 0 | 1 | 2, t: number) => { if (t < near) { near = t; best = { part, t: t / u }; } };
   take(0, raySphere(O, D, head, 13));
   for (const [part, a, b, r] of LIMBS) take(part, rayCapsule(O, D, joint(a), joint(b), r));
   return best;
@@ -1869,7 +1871,7 @@ function placeDummies(m: Match) {
     const at = visible.reduce((a, c) => (Math.abs(dist2d(c, me.pos) - dist) < Math.abs(dist2d(a, me.pos) - dist) ? c : a), visible[0] ?? me.pos);
     const strafe = i % 2 === 1;
     const real = Math.round(dist2d(at, me.pos)); // the map may not have a clear line that long
-    const d = newPlayer({ id: `dummy${dist}`, name: `${real} m${strafe ? " · strafing" : ""}`, team: 1, hero: "anvil", bot: false });
+    const d = newPlayer({ id: `dummy${dist}`, name: `${real} m${strafe ? " · strafing" : ""}`, team: 1, hero: "guard", bot: false });
     d.dummy = { anchor: copy(at), strafe, label: d.name };
     d.yaw = Math.atan2(at.x - me.pos.x, at.z - me.pos.z); // face the shooter
     m.players.push(d);

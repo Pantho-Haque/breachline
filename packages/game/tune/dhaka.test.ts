@@ -7,7 +7,7 @@ import { describe, it } from "vitest";
 import { BotController, createMatch, sideOf, siteAt, step, type Difficulty, type MapId, type PlayerSetup } from "../src/index";
 
 const root = new URL("../../../", import.meta.url).pathname;
-const roster: PlayerSetup[] = ["kestrel", "anvil", "murk", "ember", "lumen", "mend"].map((hero, i) => ({ id: `b${i}`, name: `P${i}`, team: (i < 3 ? 0 : 1) as 0 | 1, hero, bot: true }));
+const roster: PlayerSetup[] = ["rider", "guard", "helper", "mama", "news", "ammu"].map((hero, i) => ({ id: `b${i}`, name: `P${i}`, team: (i < 3 ? 0 : 1) as 0 | 1, hero, bot: true }));
 
 function play(map: string) {
   let rounds = 0, atkWins = 0, plants = 0, defuses = 0, timeouts = 0;

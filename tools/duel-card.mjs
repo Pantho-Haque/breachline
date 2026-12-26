@@ -13,7 +13,7 @@ img{position:absolute;height:900px;filter:drop-shadow(0 0 5px #fff) drop-shadow(
 h1{position:absolute;left:0;right:0;top:22px;margin:0;text-align:center;font-size:128px;line-height:1.15;font-weight:800;color:#ffe03a;-webkit-text-stroke:20px #c2132f;paint-order:stroke fill;transform:rotate(-2deg)}
 p{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);margin:0;padding:6px 38px 2px;font-size:54px;font-weight:800;color:#fff;background:#12060f;border-radius:16px;white-space:nowrap}
 b{position:absolute;left:50%;top:300px;transform:translate(-50%,0) rotate(-6deg);font:italic 900 150px "Arial Black",Arial;color:#fff;-webkit-text-stroke:16px #12060f;paint-order:stroke fill}</style>
-${hero("ember", "left:30px;top:165px")}${hero("kestrel", "right:30px;top:165px;transform:scaleX(-1)")}<b>VS</b><h1>পারলে হারাও!</h1><p>টক্কর · ৭৫ সেকেন্ডের লড়াই</p>`);
+${hero("mama", "left:30px;top:165px")}${hero("rider", "right:30px;top:165px;transform:scaleX(-1)")}<b>VS</b><h1>পারলে হারাও!</h1><p>টক্কর · ৭৫ সেকেন্ডের লড়াই</p>`);
 await p.evaluate(() => document.fonts.ready);
 await p.screenshot({ path: new URL("ui/duel.jpg", pub).pathname, type: "jpeg", quality: 86 });
 await b.close();

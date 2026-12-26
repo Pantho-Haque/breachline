@@ -39,6 +39,20 @@ up to 110 m outside. Anything that hangs over a lane is above head height.
 The engine side is `apps/web/client/world.ts` (`SURFACES`, `model()`, the `dhaka()` theme) and `client/sites.ts`
 (`wayMarks`: painted A/B arrows from each spawn to each site on big maps).
 
+**What moves, on all three maps.** `dress.py` draws a street behind each spawn's railings (`FENCED`, `street()`) and puts
+each vehicle in the model as `V_<vehicle>_<surface>` (`vehicle()`), nose along +x. `apps/web/client/traffic.ts` drives
+them: lanes and speeds in `LANES`, the metro in `metroAt`, crows in `PERCHES`. Wires, flags and tinsel are the `cloth`
+surface; their uv says how far the wind takes them. A phone and low graphics get half the vehicles. Nothing here is
+in the rules, and bullets that pass between the bars go on to what stands behind.
+What only one map has (`MOVERS`): glass lifts and a tower crane over Gulshan 2; an airliner climbing out over Uttara,
+with a footbridge people cross.
+
+**People** (`client/crowd.ts`): two figures, posed on the graphics card, one draw each. `dress.py` says where they are:
+`STANDS` on the balconies, `WAYS` for walkers; both travel as the scene's extras. Near a shot they duck, then lean out,
+wave or run. A kill makes everyone cheer, wherever it was. They never turn towards a shooter, ignore silenced guns, and
+only those in view within 75 m are drawn. Nobody stands on a roof or at a player's height, where they could be taken
+for an enemy.
+
 Budget per map: 40 draw calls, 150k triangles, 8 MB (`export.mjs` fails above it).
 
 ## Rebuild

@@ -10,7 +10,7 @@ import {
 
 const MAP_IDS = Object.keys(MAPS) as MapId[];
 const DIFFS: Difficulty[] = ["easy", "normal", "hard"];
-const HERO_IDS = ["kestrel", "anvil", "murk", "ember", "lumen", "mend"];
+const HERO_IDS = ["rider", "guard", "helper", "mama", "news", "ammu"];
 /** Six seats, team 0 first; `human` is the seat (0-5) of the one human (h<seat>), or -1 for all bots. */
 const roster = (human = -1): PlayerSetup[] =>
   HERO_IDS.map((hero, i) => ({ id: i === human ? `h${i}` : `b${i}`, name: `P${i}`, team: (i < 3 ? 0 : 1) as 0 | 1, hero, bot: i !== human }));
@@ -447,7 +447,7 @@ describe("rules a human relies on", () => {
 
   it("an ability's damage spares the caster's team too (Kindling dropped on a teammate)", () => {
     const m = fresh();
-    const ember = m.players.find((p) => p.hero === "ember")!;
+    const ember = m.players.find((p) => p.hero === "mama")!;
     const mate = m.players.find((p) => p.team === ember.team && p !== ember)!;
     mate.pos = { x: 30, y: 0, z: 43 };
     m.effects.push({ id: m.nextId++, kind: "fire", owner: ember.id, team: ember.team, pos: { ...mate.pos }, radius: 3, start: m.time, until: m.time + 6, amount: 30 });

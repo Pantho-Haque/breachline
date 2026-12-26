@@ -3,20 +3,20 @@ import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useMemo } from "react";
 import { duelQuery, parseDuel } from "@/lib/duel";
-import { MAPS, isMode, type Difficulty, type Mode } from "@tokkor/game";
+import { MAPS, heroId, isMode, type Difficulty, type Mode } from "@tokkor/game";
 
 // WebGL and pointer lock only exist in the browser.
 const Game = dynamic(() => import("@/components/Game"), { ssr: false });
 
-// /play?map=kiln&hero=kestrel&allies=ember,murk&enemies=lumen,anvil,mend&difficulty=normal
+// /play?map=kiln&hero=rider&allies=mama,helper&enemies=news,guard,ammu&difficulty=normal
 // Unknown heroes are refilled at random by the game; an unknown map falls back to Kiln.
 function Play() {
   const q = useSearchParams();
-  const hero = q.get("hero") ?? "kestrel";
+  const hero = heroId(q.get("hero") ?? "rider");
   const difficulty = (["easy", "normal", "hard"].includes(q.get("difficulty") ?? "") ? q.get("difficulty") : "normal") as Difficulty;
   const m = q.get("map") ?? "";
   const map = (Object.hasOwn(MAPS, m) ? m : "kiln") as keyof typeof MAPS;
-  const list = (k: string, n: number) => (q.get(k) ?? "").split(",").filter(Boolean).slice(0, n);
+  const list = (k: string, n: number) => (q.get(k) ?? "").split(",").filter(Boolean).slice(0, n).map(heroId);
   const mode: Mode = isMode(q.get("mode")) ? q.get("mode") as Mode : "standard"; // &mode=standard|fast|practice|deathmatch
   // online: /play?online=<match id> (the party lobby sends you here)
   const mid = q.get("online");

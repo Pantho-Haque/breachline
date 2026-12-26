@@ -170,9 +170,9 @@ try {
     localStorage.clear();
     const s = JSON.parse(localStorage.getItem("tokkor:v1:settings") ?? "{}");
     localStorage.setItem("tokkor:v1:settings", JSON.stringify({ ...s, preset }));
-    localStorage.setItem("tokkor:v1:profile", JSON.stringify({ name: "Tester", hero: "kestrel", difficulty: "hard", mode: "standard" }));
+    localStorage.setItem("tokkor:v1:profile", JSON.stringify({ name: "Tester", hero: "rider", difficulty: "hard", mode: "standard" }));
   }, PRESET);
-  await page.goto(`${BASE}/play?map=${process.env.PROF_MAP ?? "kiln"}&hero=kestrel&allies=ember,murk&enemies=lumen,anvil,mend&difficulty=hard&mode=standard`);
+  await page.goto(`${BASE}/play?map=${process.env.PROF_MAP ?? "kiln"}&hero=rider&allies=mama,helper&enemies=news,guard,ammu&difficulty=hard&mode=standard`);
   await page.waitForFunction(() => window.__bl?.m && window.__bl.m.time > 0, null, { timeout: 300_000 });
   const gpu = await page.evaluate(() => { const gl = window.__bl.renderer.renderer.getContext(), e = gl.getExtension("WEBGL_debug_renderer_info"); return gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER); });
   await page.getByText("Click to play").waitFor({ timeout: 60_000 });

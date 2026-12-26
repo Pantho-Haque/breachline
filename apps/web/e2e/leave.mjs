@@ -12,7 +12,7 @@ const browser = await chromium.launch({ ...(process.env.E2E_CHROME ? { executabl
 /** Stand-ins: headless Chrome has no pointer lock with the GPU on, and can't resize a full-screen phone.
  *  `full`: "real", "fake" (a phone's, noting how it is turned), "none" (an iPhone), "refused". */
 const INIT = ({ full, mode }) => {
-  try { sessionStorage.blIntro = 1; if (mode) localStorage.setItem("tokkor:v1:profile", JSON.stringify({ name: "Rafi", hero: "ember", difficulty: "easy", mode, map: "mirpur", trained: false })); } catch { /* a blank page */ }
+  try { sessionStorage.blIntro = 1; if (mode) localStorage.setItem("tokkor:v1:profile", JSON.stringify({ name: "Rafi", hero: "mama", difficulty: "easy", mode, map: "mirpur", trained: false })); } catch { /* a blank page */ }
   addEventListener("DOMContentLoaded", () => { document.documentElement.dataset.intro = "off"; }); // past a phone's "Tap to start"
   let locked = null;
   const change = () => queueMicrotask(() => document.dispatchEvent(new Event("pointerlockchange")));
@@ -118,9 +118,9 @@ const scenarios = {
   async "closing the tab: asked while playing 3v3, not with the menu open, never in a duel"() {
     const asks = async (p) => { let asked = false; p.on("dialog", (d) => { asked = true; void d.accept(); }); await p.close({ runBeforeUnload: true }); for (let i = 0; i < 20 && !p.isClosed(); i++) await new Promise((r) => setTimeout(r, 100)); return asked; };
     const go = async (who, q) => { const p = await person(who); await p.goto(`${BASE}/play?${q}`); await begin(p); return p; };
-    const a = await go("close 3v3", "mode=standard&map=mirpur&hero=ember");
+    const a = await go("close 3v3", "mode=standard&map=mirpur&hero=mama");
     assert.equal(await asks(a), true, "playing 3v3");
-    const b = await go("close paused", "mode=standard&map=mirpur&hero=ember"); await esc(b); await paused(b);
+    const b = await go("close paused", "mode=standard&map=mirpur&hero=mama"); await esc(b); await paused(b);
     assert.equal(await asks(b), false, "the menu is open");
     assert.equal(await asks(await go("close duel", "duel=1&m=mirpur&s=7")), false, "a duel");
   },
@@ -159,11 +159,11 @@ const scenarios = {
     const p = await person("name", { full: "refused" });
     await p.goto(`${BASE}/how-to-play`);
     await p.evaluate(async () => {
-      localStorage.setItem("breachline:v1:profile", JSON.stringify({ name: "Purono", hero: "murk", difficulty: "hard", mode: "fast" }));
+      localStorage.setItem("breachline:v1:profile", JSON.stringify({ name: "Purono", hero: "helper", difficulty: "hard", mode: "fast" }));
       localStorage.setItem("breachline:v1:stats", JSON.stringify({ matches: 3, wins: 2, kills: 31, xp: 900 }));
       await (await caches.open("breachline-files")).put("/old?v=1", new Response("kept"));
     });
-    for (const path of ["/", "/how-to-play", "/select", "/online", "/duel", "/duel?m=mirpur&s=7&n=Nadia&p=900&h=ember", "/nowhere", "/play?duel=1&m=mirpur&s=7"]) {
+    for (const path of ["/", "/how-to-play", "/select", "/online", "/duel", "/duel?m=mirpur&s=7&n=Nadia&p=900&h=mama", "/nowhere", "/play?duel=1&m=mirpur&s=7"]) {
       await p.goto(BASE + path); await p.waitForTimeout(700);
       const html = await p.evaluate(() => document.title + document.body.innerText + [...document.querySelectorAll("[aria-label],[alt],[title]")].map((e) => `${e.ariaLabel} ${e.alt} ${e.title}`).join(" ") + [...document.querySelectorAll("meta")].map((e) => e.content).join(" "));
       assert.doesNotMatch(html.replaceAll(new URL(BASE).host, ""), /breach/i, path);

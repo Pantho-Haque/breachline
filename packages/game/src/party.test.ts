@@ -46,12 +46,12 @@ describe("PartyCore (the lobby a peer-to-peer host runs)", () => {
     const p = new PartyCore();
     for (let i = 0; i < 3; i++) p.join(`p${i}`, `P${i}`, i); // one team of three
     p.beginSelect();
-    p.apply("p0", { t: "hero", hero: "anvil" }, true); p.apply("p0", { t: "lock" }, true);
-    p.apply("p1", { t: "hero", hero: "anvil" }, true); // locked by a teammate: refused
-    expect(p.members[1]!.hero).not.toBe("anvil");
-    p.apply("p0", { t: "hero", hero: "mend" }, true); // locked: can't change
-    expect(p.members[0]!.hero).toBe("anvil");
-    p.apply("p1", { t: "hero", hero: "mend" }, true); p.apply("p2", { t: "hero", hero: "mend" }, true); // both hover Mend
+    p.apply("p0", { t: "hero", hero: "guard" }, true); p.apply("p0", { t: "lock" }, true);
+    p.apply("p1", { t: "hero", hero: "guard" }, true); // locked by a teammate: refused
+    expect(p.members[1]!.hero).not.toBe("guard");
+    p.apply("p0", { t: "hero", hero: "ammu" }, true); // locked: can't change
+    expect(p.members[0]!.hero).toBe("guard");
+    p.apply("p1", { t: "hero", hero: "ammu" }, true); p.apply("p2", { t: "hero", hero: "ammu" }, true); // both hover Ammu
     p.apply("p1", { t: "ready", ready: true }, true); // team and ready don't change during select
     expect(p.members[1]!.ready).toBe(false);
     expect(p.allLocked).toBe(false);
@@ -65,7 +65,7 @@ describe("PartyCore (the lobby a peer-to-peer host runs)", () => {
   it("5,000 random joins, leaves, team switches, readies, hovers and locks: the lobby's rules always hold", () => {
     let seed = 11;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647), pick = <T,>(xs: readonly T[]) => xs[Math.floor(rnd() * xs.length)]!;
-    const heroes = ["kestrel", "ember", "murk", "lumen", "anvil", "mend", "nobody", "__proto__"];
+    const heroes = ["rider", "mama", "helper", "news", "guard", "ammu", "nobody", "__proto__"];
     for (let run = 0; run < 25; run++) {
       const p = new PartyCore();
       let selecting = false, n = 0;
@@ -91,7 +91,7 @@ describe("PartyCore (the lobby a peer-to-peer host runs)", () => {
           if (!selecting) expect(new Set(on.map((m) => m.hero)).size).toBe(on.length); // in the lobby, no clash at all
         }
         for (const m of p.members) {
-          expect(["kestrel", "ember", "murk", "lumen", "anvil", "mend"]).toContain(m.hero);
+          expect(["rider", "mama", "helper", "news", "guard", "ammu"]).toContain(m.hero);
           expect([0, 1]).toContain(m.team);
           expect(typeof m.ready).toBe("boolean");
           expect(m.name.length).toBeGreaterThan(0);

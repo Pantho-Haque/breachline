@@ -27,8 +27,8 @@ function arena() {
 /** Caster "c" facing -x in the open; its mate "m"; foes standing round where things land. */
 function setup(hero: string) {
   const m = createMatch({ map: "kiln", seed: 1, players: [
-    { id: "c", name: "C", team: 0, hero, bot: false }, { id: "m", name: "M", team: 0, hero: "anvil", bot: false },
-    { id: "f0", name: "F0", team: 1, hero: "anvil", bot: false }, { id: "f1", name: "F1", team: 1, hero: "anvil", bot: false },
+    { id: "c", name: "C", team: 0, hero, bot: false }, { id: "m", name: "M", team: 0, hero: "guard", bot: false },
+    { id: "f0", name: "F0", team: 1, hero: "guard", bot: false }, { id: "f1", name: "F1", team: 1, hero: "guard", bot: false },
   ] });
   m.map = arena();
   m.phase = "combat"; m.phaseT = m.phaseTotal = 999;
@@ -103,7 +103,7 @@ describe("thrown things fly as props", () => {
   });
 
   it("a thrown prop is mid-arc in flight, then on the landing spot", () => {
-    const { m, c } = setup("ember");
+    const { m, c } = setup("mama");
     const fx = new Fx(new THREE.Scene(), m.map, "medium"), dt = 1 / 30, out: Vec = { x: 0, y: 0, z: 0 };
     step(m, dt, { c: { ...idleInput(Math.PI / 2, -0.3, c.slot), ability: "E" } }); // Kindling: a clay pot
     let checked = false;

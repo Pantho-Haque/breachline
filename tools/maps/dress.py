@@ -76,6 +76,16 @@ def bucket(name):
     return B.setdefault(name, Bucket())
 
 
+MOVING = {}  # vehicle name → its own buckets, drawn around 0, 0 with its nose along +x (client/traffic.ts moves them)
+
+
+def vehicle(name, L, D, draw):
+    global B
+    keep, B = B, {}
+    draw(Local(-L / 2, -D / 2, L / 2, D / 2, True))
+    MOVING[name], B = B, keep
+
+
 def box(mat, x0, y0, z0, x1, y1, z1, col, skip=("bottom",), ao=None):
     """ao: brightness at the foot, for the big things that stand on the ground."""
     b, lo = bucket(mat), tuple(c * (ao or 1) for c in col)
@@ -204,6 +214,9 @@ ground = {(r, c): k for r, c, k in layout["ground"]}
 solid = {(r, c): k for r, c, k in layout["solid"]}
 owner = {(r, c): i for r, c, i in layout["owner"]}
 blds = layout["blds"]
+FENCED = {"gulshan2": (3, 26), "mirpur": (3, 16), "uttara": (3, 17)}[MAP]  # what closes the two spawns, drawn as railings: the only way a street outside is ever seen
+for i in FENCED:
+    blds[i]["style"] = "wall"
 FLOOR = set(".abTD")
 inside = lambda r, c: 0 <= r < H and 0 <= c < W
 floor_at = lambda r, c: inside(r, c) and rows[r][c] in FLOOR
@@ -237,16 +250,17 @@ def slab(mat, a, b, y0, y1, n, d, col, skip=("bottom",), d0=0.0):
 
 
 def wire(a, b, sag, t=0.03, col=(0.07, 0.07, 0.08), n=3):
-    """A hanging cable: a three-sided bar in n pieces."""
+    """A hanging cable: a three-sided bar in n pieces. Its uv is how far the wind takes it: u for the whole hang (none at the hooks), v for a flutter."""
+    W = [(min(1, sag * 1.4) * 4 * i / n * (1 - i / n), 0.0) for i in range(n + 1)]
     P = [tuple(a[k] + (b[k] - a[k]) * i / n - (sag * 4 * (i / n) * (1 - i / n) if k == 1 else 0) for k in range(3)) for i in range(n + 1)]
     L = math.hypot(b[0] - a[0], b[2] - a[2]) or 1
     ux, uz = -(b[2] - a[2]) / L * t, (b[0] - a[0]) / L * t
     off = [(ux, 0, uz), (-ux, 0, -uz), (0, t * 1.7, 0)]
-    for p, q in zip(P, P[1:]):
+    for p, q, wp, wq in zip(P, P[1:], W, W[1:]):
         for i in range(3):
             o, k = off[i], off[(i + 1) % 3]
             m = [(o[j] + k[j]) / 2 - sum(v[j] for v in off) / 3 for j in range(3)]
-            bucket("plain").face([(p[0] + o[0], p[1] + o[1], p[2] + o[2]), (q[0] + o[0], q[1] + o[1], q[2] + o[2]), (q[0] + k[0], q[1] + k[1], q[2] + k[2]), (p[0] + k[0], p[1] + k[1], p[2] + k[2])], col, m)
+            bucket("cloth").face([(p[0] + o[0], p[1] + o[1], p[2] + o[2]), (q[0] + o[0], q[1] + o[1], q[2] + o[2]), (q[0] + k[0], q[1] + k[1], q[2] + k[2]), (p[0] + k[0], p[1] + k[1], p[2] + k[2])], col, m, [wp, wq, wq, wp])
 
 
 def wheel(x, z, r, w, axis, col=DARK, seg=10):
@@ -430,6 +444,9 @@ def runs_of(cells):
     return out
 
 
+RAIL = (0.09, 0.25, 0.19)
+LIFTS = []  # glass towers' street sides a window cleaner can hang on: (middle, way out, height)
+BALCONIES = []  # (one end, other end, floor height, way out)
 anchors = []  # points on street walls where cables and signs can hang: (x, z, n)
 
 
@@ -447,6 +464,21 @@ def street_front(i, a, b, n, R):
     """Everything on a building's street side: shopfronts, boards, awnings, balconies, blade signs."""
     st, h, col = blds[i]["style"], b_height(i), tint(i)
     main = ground.get((int((a[1] + b[1]) / 2 + n[1]) // 2, int((a[0] + b[0]) / 2 + n[0]) // 2), "road")
+    if i in FENCED:  # railings with the live street behind; the collision is still the 5 m wall
+        slab("cement", a, b, 0, 1.1, n, 0, CONCRETE, (), -0.3)
+        for y in (1.35, 3.1, 4.86):
+            slab("plain", a, b, y, y + 0.09, n, -0.02, RAIL, (), -0.1)
+        for p, q in split(a, b, 0.5):
+            slab("plain", lerp(p, q, 0.46), lerp(p, q, 0.54), 1.1, 5.0, n, -0.04, RAIL, ("top", "bottom"), -0.08)
+        for p, q in split(a, b, 4):
+            slab("plain", p, lerp(p, q, 0.05), 1.1, 5.15, n, 0, RAIL, ("bottom",), -0.16)
+        deep = Z1 - a[1] if n[1] < 0 else a[1]  # the neighbours' flanks, which the old wall hid
+        for (x, z), s in ((min(a, b), 1), (max(a, b), -1)):
+            nb = owner.get((int((z - n[1]) // 2), int((x - s) // 2)))
+            if not nb == i:
+                top = b_height(nb) if nb is not None else WALL
+                bucket("cement").face([(x, 0, z), (x, 0, z - n[1] * deep), (x, top, z - n[1] * deep), (x, top, z)], [mul(CONCRETE, 0.7)] * 2 + [CONCRETE] * 2, (s, 0, 0))
+        return
     if st == "wall":  # a compound wall: rendered brick with posters, tin sheet above, trees behind
         slabcol = R.choice([(0.92, 0.88, 0.78), (0.8, 0.86, 0.82), (0.9, 0.82, 0.74)])
         bucket("cement").face([(a[0], 0, a[1]), (b[0], 0, b[1]), (b[0], 3, b[1]), (a[0], 3, a[1])], [mul(slabcol, 0.6)] * 2 + [slabcol] * 2, (n[0], 0, n[1]))
@@ -476,6 +508,8 @@ def street_front(i, a, b, n, R):
     facade("facade-shop" if shop else UPPER[st], a, b, 0, BAY, n, WHITE if shop else col, R, 0.72)
     facade(UPPER[st], a, b, BAY, h, n, col, R)
     slab("cement", a, b, h - 0.35, h + 0.25, n, 0.25, mul(CONCRETE, 0.95), ())
+    if st in ("glass", "office") and h > 22 and math.dist(a, b) >= 12:
+        LIFTS.append((lerp(a, b, 0.5), n, h, main))
     bays = max(1, round(math.dist(a, b) / BAY))
     P = [lerp(a, b, k / bays) for k in range(bays + 1)]
     for p, q in zip(P, P[1:]):
@@ -505,6 +539,7 @@ def street_front(i, a, b, n, R):
                         slab("plain", e0, e1, y + 0.9, y + 0.98, n, 0.78, c3, (), 0.7)
                         for g in range(9):
                             slab("plain", lerp(e0, e1, g / 8.2), lerp(e0, e1, g / 8.2 + 0.022), y + 0.05, y + 0.9, n, 0.76, c3, ("bottom", "top"), 0.72)
+                    BALCONIES.append((e0, e1, y + 0.05, n))
                     if R.random() < 0.35:  # somebody's plants
                         m = lerp(e0, e1, R.uniform(0.2, 0.8))
                         blob(m[0] + n[0] * 0.7, y + 0.95, m[1] + n[1] * 0.7, R.uniform(0.35, 0.6), R.choice(LEAF), R, 6, 3)
@@ -556,7 +591,7 @@ for i, cells in by_owner.items():
                     bucket("plain").face([(a[0], lo, a[1]), (b[0], lo, b[1]), (b[0], h, b[1]), (a[0], h, a[1])], (0.95, 0.95, 0.92), (n[0], 0, n[1]))
     # roof, one quad per row of cells
     top = "cement" if st != "wall" else "metal"
-    for r in sorted({q[0] for q in cells}):
+    for r in sorted({q[0] for q in cells} if i not in FENCED else ()):
         cs_ = sorted(q[1] for q in cells if q[0] == r)
         s = 0
         for k in range(len(cs_)):
@@ -568,7 +603,7 @@ for i, cells in by_owner.items():
     edge = sorted(q for q in cells if any(open_at(q[0] + d, q[1] + e) for d, e in ((0, 1), (1, 0), (0, -1), (-1, 0))))
     inner = sorted(q for q in cells if q not in edge and any((q[0] + d, q[1] + e) in edge for d, e in ((0, 1), (1, 0), (0, -1), (-1, 0)))) or edge
     if st == "wall":
-        for r, c in inner[::4]:
+        for r, c in inner[::4] if i not in FENCED else ():
             if DECOR["palms"] and R.random() < 0.6:
                 palm(c * 2 + 1, r * 2 + 1, 0, R.uniform(6.5, 9), R)
             else:
@@ -727,7 +762,7 @@ def cng(P, u0, u1, v0, v1):  # green three-wheeler: cage body, black hood, slope
     P.wheel(u1 - 0.3, (v0 + v1) / 2, 0.26)
 
 
-def rickshaw(P, u0, v0, v1, k):  # painted hood and tailboard, seat, three wheels: 2 m long
+def rickshaw(P, u0, v0, v1, k, tinsel=True):  # painted hood and tailboard, seat, three wheels: 2 m long
     m = (v0 + v1) / 2
     P.box("plain", u0 + 0.12, 0.5, v0 + 0.08, u0 + 1.0, 0.92, v1 - 0.08, R.choice(PAINT), ao=0.8)
     P.box("plain", u0 + 0.3, 0.92, v0 + 0.12, u0 + 1.02, 1.04, v1 - 0.12, (0.7, 0.12, 0.16))
@@ -743,6 +778,10 @@ def rickshaw(P, u0, v0, v1, k):  # painted hood and tailboard, seat, three wheel
     for v, s in ((v0 + 0.05, -1), (v1 - 0.05, 1)):
         for s2 in (s, -s):
             P.face("banners", [(u0 + a, y, v) for a, y in arc] + [(u0 + 1.0, 0.95, v)], WHITE, (0, 0, s2), [(c[0] + (c[2] - c[0]) * a / 1.1, c[1] + (c[3] - c[1]) * (1.7 - y)) for a, y in arc] + [(c[2], c[3])])
+    for t in range(7):  # tinsel along the hood's front edge
+        v = v0 + 0.08 + (v1 - v0 - 0.16) * t / 6
+        for s in (1, -1):
+            P.face("cloth" if tinsel else "plain", [(u0 + 1.1, 1.38, v - 0.05), (u0 + 1.1, 1.38, v + 0.05), (u0 + 1.12, 1.16, v)], PAINT[(t + k) % 4], (s, 0, 0), [(0, 0), (0, 0), (0, 1)])
     for v in (v0 + 0.1, v1 - 0.1):
         P.wheel(u0 + 0.62, v, 0.34, 0.05)
     P.wheel(u0 + 1.66, m, 0.32, 0.05)
@@ -774,6 +813,19 @@ def heap(P, u, v, y, w, d, h, col):  # a pile of fruit: a low pyramid
         P.face("plain", [q[i], q[(i + 1) % 4], c], [mul(col, 0.8), mul(col, 0.8), col], n)
 
 
+def bus(P, n):
+    L, D = P.L, P.D
+    P.box("plain", 0.02, 0.32, 0.04, L - 0.02, 2.44, D - 0.04, [(0.7, 0.2, 0.15), (0.15, 0.45, 0.25), (0.15, 0.32, 0.6), (0.42, 0.2, 0.5)][n], ("top", "bottom"))
+    P.box("plain", 0.02, 2.44, 0.04, L - 0.02, 2.5, D - 0.04, (0.9, 0.9, 0.88), ())
+    P.box("plain", 0.2, 0.1, 0.2, L - 0.2, 0.34, D - 0.2, DARK)
+    for v, s in ((0.04, -1), (D - 0.04, 1)):
+        P.decal(f"bus{n}", 0.02, L - 0.02, 0.32, 2.44, v, s)
+        for u in (1.7, L - 2.0):
+            P.wheel(u, v + s * -0.04, 0.46, 0.16)
+    for u, s in ((0.02, -1), (L - 0.02, 1)):
+        P.end(f"busend{n}", 0.04, D - 0.04, 0.32, 2.44, u, s)
+
+
 for p in layout["props"]:
     k, cells = p["kind"], p["cells"]
     r0, r1, c0, c1 = min(q[0] for q in cells), max(q[0] for q in cells), min(q[1] for q in cells), max(q[1] for q in cells)
@@ -782,15 +834,7 @@ for p in layout["props"]:
     if k == "bus":
         n = R.randrange(4)
         sign = R.choice([0, 1])
-        P.box("plain", 0.02, 0.32, 0.04, L - 0.02, 2.44, D - 0.04, [(0.7, 0.2, 0.15), (0.15, 0.45, 0.25), (0.15, 0.32, 0.6), (0.42, 0.2, 0.5)][n], ("top", "bottom"))
-        P.box("plain", 0.02, 2.44, 0.04, L - 0.02, 2.5, D - 0.04, (0.9, 0.9, 0.88), ())
-        P.box("plain", 0.2, 0.1, 0.2, L - 0.2, 0.34, D - 0.2, DARK)
-        for v, s in ((0.04, -1), (D - 0.04, 1)):
-            P.decal(f"bus{n}", 0.02, L - 0.02, 0.32, 2.44, v, s)
-            for u in (1.7, L - 2.0):
-                P.wheel(u, v + s * -0.04, 0.46, 0.16)
-        for u, s in ((0.02, -1), (L - 0.02, 1)):
-            P.end(f"busend{n}", 0.04, D - 0.04, 0.32, 2.44, u, s)
+        bus(P, n)
     elif k == "covered-van":
         col = R.choice([(0.9, 0.9, 0.88), (0.16, 0.36, 0.58), (0.86, 0.66, 0.16)])
         P.box("container", 0.02, 0.62, 0.04, L - 1.75, 2.5, D - 0.04, col)
@@ -947,20 +991,26 @@ for p in layout["props"]:
         raise SystemExit(f"no model for prop {k}")
 
 # ---------------- over the street: bridges, gantries, the metro, cables ----------------
-def bridge(a, b, w, y, col):  # footbridge deck with railings; a→b along one axis
+def bridge(a, b, w, y, col, gaps=()):  # footbridge deck with railings; a→b along one axis; gaps: where another one joins, from a
     along_x = abs(b[0] - a[0]) > abs(b[1] - a[1])
     P = Local(min(a[0], b[0]) - (0 if along_x else w / 2), min(a[1], b[1]) - (w / 2 if along_x else 0), max(a[0], b[0]) + (0 if along_x else w / 2), max(a[1], b[1]) + (w / 2 if along_x else 0), along_x)
     P.box("cement", 0, y, 0, P.L, y + 0.3, P.D, CONCRETE, ())
     for v in (0, P.D - 0.1):
-        P.box("plain", 0, y + 0.05, v, P.L, y + 0.55, v + 0.1, col, ())
-        P.box("plain", 0, y + 1.35, v, P.L, y + 1.43, v + 0.08, col, ())
+        cuts = [0, *(x for g in gaps for x in g), P.L]
+        for u0, u1 in zip(cuts[::2], cuts[1::2]):
+            if u1 - u0 > 0.2:
+                P.box("plain", u0, y + 0.05, v, u1, y + 0.55, v + 0.1, col, ())
+                P.box("plain", u0, y + 1.35, v, u1, y + 1.43, v + 0.08, col, ())
         for i in range(int(P.L / 1.5) + 1):
+            if any(g0 < i * 1.5 < g1 for g0, g1 in gaps):
+                continue
             P.box("plain", min(i * 1.5, P.L - 0.06), y + 0.55, v, min(i * 1.5, P.L - 0.06) + 0.06, y + 1.38, v + 0.06, col, ())
     return P
 
 
 for d, at, a, b in DECOR["bridges"]:
-    P = bridge((a * 2, at * 2), (b * 2, at * 2), 2.6, 5.5, GREEN) if d == "h" else bridge((at * 2, a * 2), (at * 2, b * 2), 2.6, 5.5, GREEN)
+    joins = sorted((max(0.0, x * 2 - a * 2 - 1.2), x * 2 - a * 2 + 1.2) for e, x, p, q in DECOR["bridges"] if e != d and p <= at <= q and a <= x <= b)
+    P = bridge((a * 2, at * 2), (b * 2, at * 2), 2.6, 5.5, GREEN, joins) if d == "h" else bridge((at * 2, a * 2), (at * 2, b * 2), 2.6, 5.5, GREEN, joins)
     if MAP == "uttara":  # the Rajlakshmi footbridge is roofed
         for i in range(int(P.L / 3) + 1):
             for v in (0.05, P.D - 0.12):
@@ -1008,8 +1058,10 @@ if MAP == "mirpur":  # Mirpur 10 station over the middle lane, and the viaduct e
             beam("plain", (xa, ya, ze), (xb, yb, ze), 0.5, (0.12, 0.5, 0.3))
     for ze, s in ((z0 - 0.6, -1), (z1 + 0.6, 1)):
         bucket("facade-glass").face([(x, y - 0.2, ze) for x, y in top], (0.8, 0.95, 0.95), (0, 0, s), [(x, y) for x, y in top])
+    for ze, s in ((z0 - 0.66, -1), (z1 + 0.66, 1)):  # the dark mouth the trains go through
+        bucket("plain").face([(xm - 4.3, 11.3, ze), (xm + 4.3, 11.3, ze), (xm + 4.3, 15.6, ze), (xm - 4.3, 15.6, ze)], (0.07, 0.08, 0.09), (0, 0, s))
     # box-girder viaduct
-    for za, zb in ((-REACH, z0), (z1, Z1 + REACH)):
+    for za, zb in ((-REACH - 60, z0), (z1, Z1 + REACH + 60)):
         prof = [(-4.6, 10.2), (-4.4, 9.9), (-2.4, 9.5), (-1.9, 7.9), (1.9, 7.9), (2.4, 9.5), (4.4, 9.9), (4.6, 10.2), (4.6, 11.3), (-4.6, 11.3)]
         for i, (a, ya) in enumerate(prof):
             b_, yb = prof[(i + 1) % len(prof)]
@@ -1061,6 +1113,24 @@ for x, z, n in anchors:
         if (r, c) in owner and open_at(int((z + n[1] + n[0] * L) // 2), int((x + n[0] + n[1] * L) // 2)):
             wire((x + n[0] * 0.2, y - k * 0.1, z + n[1] * 0.2), (x + n[0] * 0.2 + n[1] * L, y - k * 0.12, z + n[1] * 0.2 + n[0] * L), R.uniform(0.3, 0.8), 0.02)
 
+# people and washing on the balconies, and where people walk (client/crowd.ts moves them; the points travel as the scene's extras)
+R, STANDS = rnd("people"), []
+for e0, e1, y, n in BALCONIES:
+    if y < 17 and R.random() < 0.62:
+        for t in ((0.5,) if R.random() < 0.6 else (0.3, 0.68)):
+            m = lerp(e0, e1, t + R.uniform(-0.08, 0.08))
+            STANDS.append([round(v, 2) for v in (m[0] + n[0] * 0.56, y, m[1] + n[1] * 0.56, *n)])
+    elif R.random() < 0.75:
+        for i in range(4):
+            w, drop, c2 = R.uniform(0.09, 0.14), R.uniform(0.45, 0.85), R.choice(PAINT + PLASTER)
+            p, q = lerp(e0, e1, 0.14 + i * 0.22 - w * 0.6), lerp(e0, e1, 0.14 + i * 0.22 + w * 0.6)
+            for s in (1, -1):
+                bucket("cloth").face([(p[0] + n[0] * 0.84, y + 0.92, p[1] + n[1] * 0.84), (q[0] + n[0] * 0.84, y + 0.92, q[1] + n[1] * 0.84), (q[0] + n[0] * 0.86, y + 0.92 - drop, q[1] + n[1] * 0.86), (p[0] + n[0] * 0.86, y + 0.92 - drop, p[1] + n[1] * 0.86)],
+                                     [c2, c2, mul(c2, 0.85), mul(c2, 0.85)], (s * n[0], 0, s * n[1]), [(0, 0), (0, 0), (0, 1), (0, 1)])
+R.shuffle(STANDS)
+FAR = [{"every": 9, "p": [-10, 0, -18.3, 170, 0, -18.3]}, {"every": 9, "p": [-10, 0, 133.4, 170, 0, 133.4]}]  # the far pavements
+WAYS = {"gulshan2": FAR, "uttara": FAR + [{"every": 3.2, "p": [115, 5.8, 85, 149, 5.8, 85]}], "mirpur": FAR + [{"every": 3.6, "p": [55.4, 5.8, 84.4, 104.6, 5.8, 84.4, 104.6, 5.8, 101.2, 55.4, 5.8, 101.2, 55.4, 5.8, 84.4]}]}[MAP]  # round the footbridges
+
 # paper flags over the market lanes
 R = rnd("flags")
 for r in range(2, H - 2):
@@ -1081,8 +1151,9 @@ for r in range(2, H - 2):
                 for i in range(1, m):
                     t = i / m
                     p, y0, c2 = lerp(a, b, t), y - 1.4 * t * (1 - t), PAINT[i % 4]
+                    blow = 0.49 * 4 * t * (1 - t)
                     for s in (1, -1):
-                        bucket("plain").face([(p[0] - 0.17 * dc, y0, p[1] - 0.17 * dr), (p[0] + 0.17 * dc, y0, p[1] + 0.17 * dr), (p[0], y0 - 0.38, p[1])], c2, (s * dr, 0, s * dc))
+                        bucket("cloth").face([(p[0] - 0.17 * dc, y0, p[1] - 0.17 * dr), (p[0] + 0.17 * dc, y0, p[1] + 0.17 * dr), (p[0], y0 - 0.38, p[1])], c2, (s * dr, 0, s * dc), [(blow, 0), (blow, 0), (blow, 1)])
 
 # ---------------- outside the box: the real footprints ----------------
 backdrop = 0
@@ -1097,8 +1168,8 @@ for f in buildings:
     if out > REACH or h < 6 + out * 0.09:  # too far, or hidden behind the box's own outer row
         continue
     touches = any(-2 <= x <= X1 + 2 and -2 <= z <= Z1 + 2 for x, z in ring) or any(in_poly(q, ring) for q in ((0, 0), (X1, 0), (0, Z1), (X1, Z1)))
-    if MAP == "mirpur" and abs(xm_ - 80) < 12:
-        continue  # the viaduct runs here
+    if any(-19 < z < 0 and 20 < x < 140 for x, z in ring) or (abs(xm_ - 80) < 12 if MAP == "mirpur" else min(z for _, z in ring) < 136 and max(z for _, z in ring) > 119.5 and any(-30 < x < 190 for x, _ in ring)):
+        continue  # the viaduct runs here; so does the street behind the railings
     R = rnd(p["key"] + f"{xm_:.0f}")
     mat = {"office-glass": R.choice(["facade-glass", "facade-office"]), "under-construction": "facade-net", "market": "facade-old", "mixed": R.choice(["facade-res", "facade-old"])}.get(p["use"], "facade-res")
     col = mul(R.choice(PLASTER), R.uniform(0.85, 1)) if mat in ("facade-res", "facade-old") else WHITE
@@ -1112,6 +1183,194 @@ for f in buildings:
                 facade(mat, a, b, 0, h, ((b[1] - a[1]) / L, -(b[0] - a[0]) / L), col, R)
         bucket("cement").face([(q[0], h, q[1]) for q in rg], mul(CONCRETE, 0.8), (0, 1, 0))
         backdrop += 1
+if True:  # a street behind each spawn's railings: carriageway, a far side of shops, and what drives on it
+    def street(z0, z1, spans, s):  # spans: where the far side needs buildings; s: which way they look
+        bucket("asphalt").face([(-90, -0.04, z0), (250, -0.04, z0), (250, -0.04, z1), (-90, -0.04, z1)], (0.8, 0.8, 0.8), (0, 1, 0))
+        for i in range(56):
+            bucket("paint").face([(i * 6 - 88, -0.02, (z0 + z1) / 2 - 0.08), (i * 6 - 85, -0.02, (z0 + z1) / 2 - 0.08), (i * 6 - 85, -0.02, (z0 + z1) / 2 + 0.08), (i * 6 - 88, -0.02, (z0 + z1) / 2 + 0.08)], (0.85, 0.85, 0.8), (0, 1, 0))
+        R, z = rnd(f"street{z0}"), (z0 - 2.5 if s > 0 else z1 + 2.5)
+        for xa, xb in spans:
+            for p, q in split((xa, z), (xb, z), 12):
+                h, mat, col = R.randint(3, 6) * BAY + 0.6, R.choice(["facade-res", "facade-old", "facade-office"]), mul(R.choice(PLASTER), 0.9)
+                facade("facade-shop", p, q, 0, BAY, (0, s), WHITE, R, 0.75)
+                facade(mat, p, q, BAY, h, (0, s), col, R)
+                decal(R.randrange(40), lerp(p, q, 0.08), lerp(p, q, 0.92), 3.2, 4.5, (0, s), 0.05, "signs")
+                for x, e in ((p[0], -1), (q[0], 1)):
+                    bucket("cement").face([(x, 0, z), (x, 0, z - s * 9), (x, h, z - s * 9), (x, h, z)], col, (e, 0, 0))
+    street(-17, -3, [(-40, 77), (83, 200)] if MAP == "mirpur" else [(-40, 200)], 1)
+    street(121, 132, [(69.5, 77), (83, 102)] if MAP == "mirpur" else [(-40, 200)], -1)
+
+    def rider(P, u, v, y, shirt, legs):  # someone sitting: enough at 15 m, behind railings
+        P.box("plain", u - 0.12, y, v - 0.17, u + 0.1, y + 0.5, v + 0.17, shirt)
+        P.box("plain", u - 0.09, y + 0.54, v - 0.08, u + 0.09, y + 0.76, v + 0.08, (0.36, 0.22, 0.15))
+        P.box("plain", u - 0.11, y + 0.7, v - 0.095, u + 0.05, y + 0.8, v + 0.095, (0.06, 0.05, 0.05))
+        P.box("plain", u, y - 0.12, v - 0.17, u + 0.42, y + 0.04, v + 0.17, legs, ())
+        P.box("plain", u + 0.3, y - 0.5, v - 0.17, u + 0.42, y - 0.1, v + 0.17, legs, ())
+
+    def pedalled(P, k):
+        rickshaw(P, 0, 0, 1, k, False)
+        rider(P, 1.22, 0.5, 1.06, (0.78, 0.76, 0.7), (0.24, 0.3, 0.45))
+        rider(P, 0.5, 0.5, 1.02, PAINT[(k + 1) % 6], PAINT[(k + 4) % 6])
+
+    def train(P):  # six silver cars with the line's green and red
+        car = P.L / 6
+        for i in range(6):
+            a, b = i * car + 0.25, (i + 1) * car - 0.25
+            P.box("plain", a, 0.25, 0, b, 3.5, P.D, (0.8, 0.82, 0.84), ())
+            P.box("plain", a + 0.4, 3.5, 0.5, b - 0.4, 3.72, P.D - 0.5, (0.5, 0.52, 0.54))
+            for y0, y1, col in ((0.75, 0.95, (0.75, 0.1, 0.12)), (0.95, 1.25, (0.03, 0.42, 0.28)), (1.6, 2.65, (0.08, 0.11, 0.14))):
+                P.box("plain", a - 0.01, y0, -0.02, b + 0.01, y1, P.D + 0.02, col, ("top", "bottom"))
+            for d in range(4):
+                u = a + (b - a) * (d + 0.5) / 4
+                P.box("plain", u - 0.75, 0.4, -0.04, u + 0.75, 3.0, P.D + 0.04, (0.66, 0.69, 0.72), ("top", "bottom"))
+                P.box("plain", u - 0.6, 1.6, -0.05, u + 0.6, 2.6, P.D + 0.05, (0.08, 0.11, 0.14), ("top", "bottom"))
+
+    def car(P, col, tall):  # a saloon or a jeep
+        L, D, w = P.L, P.D, 0.62 + 0.14 * tall
+        P.box("plain", 0.05, 0.26, 0.04, L - 0.05, w + 0.2, D - 0.04, col, ao=0.75)
+        a, b, top = (0.12, L - 1.35, 1.72) if tall else (0.75, L - 1.5, 1.42)
+        P.box("plain", a + 0.2, w + 0.2, 0.14, b, top, D - 0.14, (0.08, 0.1, 0.12), ("bottom",))
+        P.box("plain", a + 0.25, top, 0.16, b - 0.1, top + 0.05, D - 0.16, col, ())
+        for u0, u1, s in ((a + 0.2, a - 0.15, -1), (b, b + 0.55, 1)):  # the sloping glass
+            P.face("plain", [(u0, top, 0.16), (u0, top, D - 0.16), (u1, w + 0.2, D - 0.1), (u1, w + 0.2, 0.1)], (0.12, 0.16, 0.19), (s, 0.6, 0))
+            for v, t in ((0.13, -1), (D - 0.13, 1)):
+                P.face("plain", [(u0, top, v), (u1, w + 0.2, v), (u0, w + 0.2, v)], (0.08, 0.1, 0.12), (0, 0, t))
+        for u, c2 in ((L - 0.06, (0.98, 0.96, 0.84)), (0.03, (0.7, 0.06, 0.05))):
+            for v in (0.12, D - 0.46):
+                P.box("plain", u, 0.55, v, u + 0.04, 0.7, v + 0.34, c2, ())
+        for v in (0.1, D - 0.1):
+            for u in (0.8, L - 0.85):
+                P.wheel(u, v, 0.34 if tall else 0.3)
+
+    def truck(P, k):  # painted wooden sides, a yellow cab
+        L, D = P.L, P.D
+        P.box("plain", 0.1, 0.5, 0.3, L - 0.3, 0.75, D - 0.3, DARK)
+        P.box("plain", 0.02, 0.75, 0.04, L - 1.9, 2.3, D - 0.04, (0.72, 0.18, 0.12), ("bottom",))
+        for v, s in ((0.04, -1), (D - 0.04, 1)):
+            for i in range(3):
+                w = (L - 2.1) / 3
+                P.decal(f"rick{(k + i) % 4}", 0.1 + i * w, 0.02 + (i + 1) * w, 0.9, 2.15, v, s, 0.02)
+        P.end(f"rick{k}", 0.15, D - 0.15, 0.9, 2.15, 0.02, -1, 0.02)
+        P.box("plain", L - 1.85, 0.55, 0.05, L - 0.05, 1.45, D - 0.05, (0.9, 0.62, 0.1), ao=0.8)
+        P.box("plain", L - 1.8, 1.45, 0.1, L - 0.15, 2.15, D - 0.1, (0.1, 0.13, 0.15))
+        P.box("plain", L - 1.88, 2.15, 0.02, L - 0.02, 2.55, D - 0.02, (0.9, 0.62, 0.1), ())
+        P.end(f"rick{(k + 1) % 4}", 0.3, D - 0.3, 2.17, 2.53, L - 0.02, 1, 0.02)
+        for v in (0.12, D - 0.12):
+            for u in (0.95, 1.95, L - 0.95):
+                P.wheel(u, v, 0.48, 0.24)
+
+    def plane(P):  # a jet on its way down to the airport, wheels out
+        L, m, W2 = P.L, P.D / 2, (0.94, 0.95, 0.96)
+        for i in range(10):  # the body: a ten-sided tube with a tapered nose and tail
+            t0, t1 = 2 * math.pi * i / 10, 2 * math.pi * (i + 1) / 10
+            rings = [(0, 0.35, 1.2), (7, 2.0, 0), (L - 4, 2.0, 0), (L - 1.2, 1.2, -0.3), (L, 0.2, -0.6)]
+            for (ua, ra, ya), (ub, rb, yb) in zip(rings, rings[1:]):
+                q = [(ua, 3 + ya + ra * math.sin(t0), m + ra * math.cos(t0)), (ub, 3 + yb + rb * math.sin(t0), m + rb * math.cos(t0)), (ub, 3 + yb + rb * math.sin(t1), m + rb * math.cos(t1)), (ua, 3 + ya + ra * math.sin(t1), m + ra * math.cos(t1))]
+                P.face("plain", q, (0.1, 0.42, 0.3) if ua == 0 else W2, (0, math.sin((t0 + t1) / 2), math.cos((t0 + t1) / 2)))
+        for s in (1, -1):
+            for n in (1, -1):
+                P.face("plain", [(L * 0.62, 2.0, m + s * 1.6), (L * 0.42, 2.9, m + s * 16), (L * 0.38, 2.9, m + s * 16), (L * 0.42, 2.0, m + s * 1.6)], (0.72, 0.74, 0.77), (0, n, 0))
+                P.face("plain", [(5.5, 3.9, m + s * 0.8), (2.6, 4.2, m + s * 6), (1.4, 4.2, m + s * 6), (1.6, 3.9, m + s * 0.8)], (0.72, 0.74, 0.77), (0, n, 0))
+            P.box("plain", L * 0.5, 0.7, m + s * 5.5 - 0.8, L * 0.62, 2.1, m + s * 5.5 + 0.8, (0.3, 0.32, 0.36), ())
+            P.box("plain", L * 0.47, -0.2, m + s * 2.2 - 0.4, L * 0.5, 1.8, m + s * 2.2 + 0.4, DARK, ())
+            P.face("plain", [(7.5, 4.9, m + s * 0.05), (2.2, 10, m + s * 0.05), (0.4, 10, m + s * 0.05), (1.2, 4.6, m + s * 0.05)], (0.1, 0.42, 0.3), (0, 0, s))
+            P.box("plain", 8, 3.5, m + s * 1.98 - 0.03, L - 5, 3.85, m + s * 1.98 + 0.03, (0.12, 0.16, 0.2), ())
+        P.box("plain", L - 6, -0.2, m - 0.25, L - 5.4, 1.4, m + 0.25, DARK, ())
+
+    def jib(P):  # a tower crane's arm: turns about its middle, a load on the hook
+        m, Y3 = P.D / 2, (0.9, 0.62, 0.08)
+        for (u0, u1) in ((P.L / 2 - 9, P.L - 0.5),):
+            for y, v in ((0, 0.1), (0, P.D - 0.1), (1.3, m)):
+                P.box("plain", u0, y, v - 0.07, u1, y + 0.14, v + 0.07, Y3, ())
+            for i in range(int((u1 - u0) / 1.6)):
+                for v in (0.1, P.D - 0.1):
+                    a, b = P.p(u0 + i * 1.6, v), P.p(u0 + (i + 0.5) * 1.6, m)
+                    beam("plain", (a[0], 0.07, a[1]), (b[0], 1.37, b[1]), 0.09, Y3)
+                    a = P.p(u0 + (i + 1) * 1.6, v)
+                    beam("plain", (b[0], 1.37, b[1]), (a[0], 0.07, a[1]), 0.09, Y3)
+        P.box("plain", P.L / 2 - 9, -1.6, 0.1, P.L / 2 - 6.5, 0.1, P.D - 0.1, (0.45, 0.46, 0.47), ())
+        P.box("plain", P.L / 2 - 1, -0.4, -0.2, P.L / 2 + 1, 2.2, P.D + 0.2, (0.85, 0.87, 0.88), ())
+        for u in (P.L / 2 - 8.5, P.L / 2 + 18):
+            a, b = P.p(P.L / 2, m), P.p(u, m)
+            beam("plain", (a[0], 5.4, a[1]), (b[0], 1.4, b[1]), 0.08, DARK)
+        P.box("plain", P.L / 2 - 0.2, 2.2, m - 0.2, P.L / 2 + 0.2, 5.5, m + 0.2, Y3, ())
+        P.box("plain", P.L / 2 + 16, -11, m - 0.04, P.L / 2 + 16.08, 0, m + 0.04, DARK, ())
+        P.box("plain", P.L / 2 + 14.6, -12.2, m - 0.7, P.L / 2 + 17.4, -11.4, m + 0.7, (0.62, 0.42, 0.24), ())
+
+    def lift(P):  # two window cleaners on their hanging platform, facing the glass (−z)
+        L, D = P.L, P.D
+        P.box("plain", 0, 0, 0, L, 0.1, D, STEEL, ())
+        for y in (0.55, 1.0):
+            for v in (0, D - 0.05):
+                P.box("plain", 0, y, v, L, y + 0.06, v + 0.05, (0.85, 0.35, 0.08), ())
+        for u in (0, L / 2, L - 0.06):
+            for v in (0, D - 0.05):
+                P.box("plain", u, 0.1, v, u + 0.06, 1.05, v + 0.05, (0.85, 0.35, 0.08), ())
+        for u, up in ((L * 0.27, 0.5), (L * 0.72, 0.15)):
+            m = D / 2
+            for du in (-0.13, 0.03):
+                P.box("plain", u + du, 0.1, m - 0.07, u + du + 0.11, 0.92, m + 0.07, (0.16, 0.24, 0.4), ())
+            P.box("plain", u - 0.2, 0.9, m - 0.12, u + 0.2, 1.48, m + 0.12, (0.95, 0.5, 0.08), ())
+            P.box("plain", u - 0.09, 1.52, m - 0.1, u + 0.09, 1.74, m + 0.09, (0.4, 0.24, 0.15), ())
+            P.box("plain", u - 0.13, 1.68, m - 0.14, u + 0.13, 1.82, m + 0.13, (0.95, 0.85, 0.1), ())
+            P.box("plain", u + 0.2, 1.3, m - 0.62, u + 0.29, 1.4 + up * 0.5, m + 0.02, (0.95, 0.5, 0.08), ())
+            P.box("plain", u - 0.29, 1.0, m - 0.3, u - 0.2, 1.42, m + 0.05, (0.95, 0.5, 0.08), ())
+
+    CARS = {"car0": ((0.92, 0.92, 0.9), 0), "car1": ((0.09, 0.1, 0.12), 1), "car2": ((0.5, 0.06, 0.07), 0), "car3": ((0.6, 0.63, 0.66), 1)}
+    LANES = {
+        "mirpur": [["rick0", "rick1", "rick2", "rick3"], ["bus0", "cng", "cng", "bus1", "bus2", "cng", "cng", "bus3"], ["cng", "bus3", "bus1", "cng", "cng", "bus0", "bus2", "cng"]],
+        "gulshan2": [["rick0", "car0", "rick2", "car3"], ["car1", "cng", "car2", "car0", "car3", "bus1", "car0", "cng"], ["car0", "car3", "cng", "car1", "bus2", "car2", "car1", "car0"]],
+        "uttara": [["rick1", "cng", "rick3", "cng"], ["bus0", "truck0", "car0", "bus2", "truck1", "cng", "car3", "bus3"], ["truck2", "bus1", "cng", "car1", "bus0", "car2", "truck3", "bus2"]],
+    }[MAP]
+    lane = lambda z, dr, v, n, kinds: {"z": z, "dir": dr, "speed": v, "n": n, "kinds": kinds}
+    LANES = [lane(-5.2, -1, 2.8, 10, LANES[0]), lane(-8.7, -1, 6.5, 8, LANES[1]), lane(-13.4, 1, 5.5, 8, LANES[2]),
+             lane(122.6, 1, 2.8, 10, LANES[0][::-1]), lane(125.6, 1, 6, 8, LANES[1][::-1]), lane(129.6, -1, 5, 8, LANES[2][::-1])]
+    for k in sorted({k for ln in LANES for k in ln["kinds"]}):
+        n = int(k[-1]) if k[-1].isdigit() else 0
+        if k.startswith("bus"):
+            vehicle(k, 8.0, 2.4, lambda P: bus(P, n))
+        elif k.startswith("rick"):
+            vehicle(k, 2.0, 1.0, lambda P: pedalled(P, n))
+        elif k.startswith("car"):
+            vehicle(k, 4.3, 1.75, lambda P: car(P, *CARS[k]))
+        elif k.startswith("truck"):
+            vehicle(k, 7.2, 2.3, lambda P: truck(P, n))
+        else:
+            vehicle(k, 2.6, 1.4, lambda P: cng(P, 0, P.L, 0, P.D))
+
+    # each neighbourhood's own: how = "pass" (a → b, then nothing until the next), "shuttle" (a ⇄ b), "swing" (turns about a)
+    MOVERS, side = [], [(x, 5.1, 3.9 if i % 2 else {"gulshan2": 108.1, "mirpur": 112.1, "uttara": 110.1}[MAP]) for i, x in enumerate((73, 75.5, 76.6, 86, 82.4, 79))]
+    PERCHES = side + {"mirpur": [(75.5, 11.35, 9), (84.5, 11.35, 13), (75.5, 11.35, 92), (84.5, 11.35, 97), (84.5, 11.35, 98.2), (64.9, 13.6, 34), (64.9, 13.6, 61), (95.1, 13.6, 42), (95.1, 13.6, 43.5), (95.1, 13.6, 70)],
+                      "gulshan2": [], "uttara": [(x, 7.28, 83.72) for x in (120, 121.2, 131, 140)]}[MAP]
+    if MAP == "mirpur":
+        vehicle("train", 118.0, 2.8, train)
+    elif MAP == "gulshan2":
+        top, x, z = b_height(2), 57.0, 7.0  # the tower crane on the glass block beside the north spawn
+        for dx in (-0.7, 0.7):
+            for dz in (-0.7, 0.7):
+                box("plain", x + dx - 0.09, top, z + dz - 0.09, x + dx + 0.09, top + 12, z + dz + 0.09, (0.9, 0.62, 0.08), ("top", "bottom"))
+        for i in range(8):
+            for s in (-0.7, 0.7):
+                y0, y1 = top + i * 1.5, top + (i + 1) * 1.5
+                e = 0.7 if i % 2 else -0.7
+                beam("plain", (x - e, y0, z + s), (x + e, y1, z + s), 0.1, (0.9, 0.62, 0.08))
+                beam("plain", (x + s, y0, z - e), (x + s, y1, z + e), 0.1, (0.9, 0.62, 0.08))
+        vehicle("jib", 60.0, 1.4, jib)
+        MOVERS.append({"kind": "jib", "how": "swing", "a": [x, top + 12.4, z], "every": 95, "turn": 2.2})
+        vehicle("lift", 3.6, 0.9, lift)
+        R = rnd("lifts")
+        R.shuffle(LIFTS)
+        seen = []
+        for m, n, h, main in sorted(LIFTS, key=lambda q: q[3] != "road"):
+            if len(seen) < 4 and all(math.dist(m, s) > 24 for s in seen):
+                seen.append(m)
+                x, z = m[0] + n[0] * 0.75, m[1] + n[1] * 0.75
+                for t in (-1.7, 1.7):
+                    beam("plain", (x + n[1] * t, 7.2, z + n[0] * t), (x + n[1] * t, h + 0.4, z + n[0] * t + 0.001), 0.03, DARK)
+                MOVERS.append({"kind": "lift", "how": "shuttle", "a": [x, 7.4, z], "b": [x, min(h - 3, 24), z], "every": 60 + 13 * len(seen), "yaw": round(math.atan2(n[0], n[1]), 3)})
+    else:
+        vehicle("plane", 38.0, 33.0, plane)
+        MOVERS.append({"kind": "plane", "how": "pass", "a": [128, 88, 420], "b": [136, 50, -330], "every": 34, "secs": 11})
 G = REACH + 160
 bucket("cement").face([(-G, -0.06, -G), (X1 + G, -0.06, -G), (X1 + G, -0.06, Z1 + G), (-G, -0.06, Z1 + G)], (0.6, 0.58, 0.54), (0, 1, 0))
 
@@ -1162,9 +1421,11 @@ def add(fmt, rows, ctype, typ, target, norm=False, minmax=False):
     return len(accessors) - 1
 
 
-for name in ("plain", "paint"):  # untextured: the colours above are what the eye sees, the engine wants them linear
-    B[name].c = [tuple(max(0, v) ** 2.2 for v in c) for c in B[name].c]
-for name, b in sorted(B.items()):
+out = {f"M_{k}": b for k, b in sorted(B.items())} | {f"V_{v}_{k}": b for v, bs in MOVING.items() for k, b in sorted(bs.items())}
+for name, b in out.items():
+    if name.split("_")[-1] in ("plain", "paint", "cloth"):  # untextured: the colours above are what the eye sees, the engine wants them linear
+        b.c = [tuple(max(0, v) ** 2.2 for v in c) for c in b.c]
+for name, b in out.items():
     nrm, ind = [], []
     for f in b.f:
         t, nm = triangulate([b.v[i] for i in f])
@@ -1176,10 +1437,10 @@ for name, b in sorted(B.items()):
     if any(u != (0.0, 0.0) for u in b.uv):
         attrs["TEXCOORD_0"] = add("2f", b.uv, 5126, "VEC2", 34962)
     big = len(b.v) > 65535
-    meshes.append({"name": f"M_{name}", "primitives": [{"attributes": attrs, "indices": add("I" if big else "H", ind, 5125 if big else 5123, "SCALAR", 34963)}]})
+    meshes.append({"name": name, "primitives": [{"attributes": attrs, "indices": add("I" if big else "H", ind, 5125 if big else 5123, "SCALAR", 34963)}]})
 
 blob = b"".join(bins)
-gltf = {"asset": {"version": "2.0", "generator": "tokkor dress.py"}, "scene": 0, "scenes": [{"nodes": list(range(len(meshes)))}],
+gltf = {"asset": {"version": "2.0", "generator": "tokkor dress.py"}, "scene": 0, "scenes": [{"nodes": list(range(len(meshes))), "extras": {"lanes": LANES, "movers": MOVERS, "perches": PERCHES, "ways": WAYS, "stands": [v for s in STANDS[:130] for v in s]}}],
         "nodes": [{"mesh": i, "name": m["name"]} for i, m in enumerate(meshes)], "meshes": meshes,
         "accessors": accessors, "bufferViews": views, "buffers": [{"byteLength": len(blob)}]}
 js = json.dumps(gltf, separators=(",", ":")).encode()
@@ -1189,4 +1450,5 @@ glb = os.path.join(SRC, "06-export", f"{MAP}.raw.glb")
 with open(glb, "wb") as fh:
     fh.write(struct.pack("<III", 0x46546C67, 2, 28 + len(js) + len(blob)))
     fh.write(struct.pack("<II", len(js), 0x4E4F534A) + js + struct.pack("<II", len(blob), 0x004E4942) + blob)
-print(f"DRESS {MAP}: {len(B)} surfaces, {tris} triangles, {backdrop} real buildings outside, glb {os.path.getsize(glb) // 1024} KB")
+print(f"{len(STANDS)} people on {len(BALCONIES)} balconies")
+print(f"DRESS {MAP}: {len(out)} surfaces, {tris} triangles, {backdrop} real buildings outside, glb {os.path.getsize(glb) // 1024} KB")

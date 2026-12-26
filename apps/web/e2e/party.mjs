@@ -68,7 +68,7 @@ class Game {
     page.on("dialog", (d) => d.accept().catch(() => {}));
     await page.goto(`${BASE}/how-to-play`);
     await page.evaluate((n) => {
-      localStorage.setItem("tokkor:v1:profile", JSON.stringify({ name: n, hero: "kestrel", difficulty: "normal", mode: "standard" }));
+      localStorage.setItem("tokkor:v1:profile", JSON.stringify({ name: n, hero: "rider", difficulty: "normal", mode: "standard" }));
       localStorage.setItem("tokkor:v1:settings", JSON.stringify({ preset: "low", volume: 0 }));
     }, name);
     this.players.push(p);

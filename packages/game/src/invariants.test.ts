@@ -581,7 +581,7 @@ describe("economy: credits are conserved and nothing is free", () => {
 
 describe("physics: random moves, jumps and crouches against every box", () => {
   function lone(map: MapId) {
-    const m = createMatch({ map, mode: "practice", players: [{ id: "p", name: "P", team: 0, hero: "ember", bot: false }] });
+    const m = createMatch({ map, mode: "practice", players: [{ id: "p", name: "P", team: 0, hero: "mama", bot: false }] });
     m.players = m.players.filter((p) => !p.dummy);
     return { m, p: m.players[0]! };
   }
@@ -701,7 +701,7 @@ describe("physics: random moves, jumps and crouches against every box", () => {
 describe("climbing", () => {
   /** Run from on top of `from` towards `to`, jumping on frame k; true if the body ends up standing on `to`. */
   function reaches(map: MapId, from: Box, to: Box, extra: Box[] = []) {
-    const m = createMatch({ map, mode: "practice", players: [{ id: "p", name: "P", team: 0, hero: "anvil", bot: false }] });
+    const m = createMatch({ map, mode: "practice", players: [{ id: "p", name: "P", team: 0, hero: "guard", bot: false }] });
     m.players = m.players.filter((q) => !q.dummy);
     const p = m.players[0]!;
     for (const box of extra) m.effects.push({ id: 9000 + m.effects.length, kind: "wall", owner: "p", team: 0, pos: { x: 0, y: 0, z: 0 }, radius: 0, start: 0, until: 1e9, amount: 2, hp: 300, box });
@@ -725,7 +725,7 @@ describe("climbing", () => {
         const gap = Math.max(high.min[0] - low.max[0], low.min[0] - high.max[0], high.min[2] - low.max[2], low.min[2] - high.max[2]);
         if (gap < 3.5 && reaches(map, low, high)) climbs.push(`${map}: low ${JSON.stringify(low.min)} → high ${JSON.stringify(high.min)}`);
       }
-      // a Bulwark (Anvil's Q: 1.1 m, stood on like low cover) put down 1 m in front of each high box's west face
+      // a Bulwark (Darwan Chacha's Q: 1.1 m, stood on like low cover) put down 1 m in front of each high box's west face
       for (const high of highs) {
         const cz = (high.min[2] + high.max[2]) / 2, x1 = high.min[0] - 1;
         const bulwark: Box = { min: [x1 - 0.4, 0, cz - 1], max: [x1, 1.1, cz + 1], kind: "ability" };
@@ -738,12 +738,12 @@ describe("climbing", () => {
 
 describe("area abilities and walls", () => {
   it("a firepot or slow thrown at a 5 m wall doesn't reach a player on the other side of it", () => {
-    // Kiln: row 2 is open floor, row 4 a one-cell (2 m) wall, row 5 the A site. Ember (atk) throws at the wall; the
+    // Kiln: row 2 is open floor, row 4 a one-cell (2 m) wall, row 5 the A site. Cha-er Mama (atk) throws at the wall; the
     // defender stands in A, 2.8 m from where the pot lands but behind 5 m of wall.
     const leaks: string[] = [];
-    for (const [hero, key] of [["ember", "E"], ["murk", "C"], ["mend", "C"]] as const) {
+    for (const [hero, key] of [["mama", "E"], ["helper", "C"], ["ammu", "C"]] as const) {
       const m = createMatch({ map: "kiln", seed: 1, players: [
-        { id: "a", name: "A", team: 0, hero, bot: false }, { id: "d", name: "D", team: 1, hero: "anvil", bot: false },
+        { id: "a", name: "A", team: 0, hero, bot: false }, { id: "d", name: "D", team: 1, hero: "guard", bot: false },
       ] });
       for (let t = 0; t < TIMINGS.buyPistol + 0.1; t += DT) step(m, DT, {});
       const a = playerById(m, "a")!, d = playerById(m, "d")!;
@@ -769,7 +769,7 @@ describe("area abilities and walls", () => {
 
   it("a firepot still burns around low cover (a crate is no wall): crouched behind one, you burn", () => {
     const m = createMatch({ map: "kiln", seed: 1, players: [
-      { id: "a", name: "A", team: 0, hero: "ember", bot: false }, { id: "d", name: "D", team: 1, hero: "anvil", bot: false },
+      { id: "a", name: "A", team: 0, hero: "mama", bot: false }, { id: "d", name: "D", team: 1, hero: "guard", bot: false },
     ] });
     for (let t = 0; t < TIMINGS.buyPistol + 0.1; t += DT) step(m, DT, {});
     expect(MAPS.kiln.rows[6]![10]).toBe("o"); // low cover at x 20–22, z 12–14
@@ -785,10 +785,10 @@ describe("area abilities and walls", () => {
 // ---------- the rules guard themselves against bad numbers ----------
 
 describe("rules robustness", () => {
-  it("a dead Ember's firepot kill during her Furnace doesn't bring her body back to 100 hp", () => {
+  it("a dead Cha-er Mama's firepot kill during her Furnace doesn't bring her body back to 100 hp", () => {
     const m = createMatch({ map: "kiln", seed: 1, players: [
-      { id: "a", name: "A", team: 0, hero: "ember", bot: false }, { id: "a2", name: "A2", team: 0, hero: "anvil", bot: false },
-      { id: "d", name: "D", team: 1, hero: "anvil", bot: false }, { id: "d2", name: "D2", team: 1, hero: "anvil", bot: false },
+      { id: "a", name: "A", team: 0, hero: "mama", bot: false }, { id: "a2", name: "A2", team: 0, hero: "guard", bot: false },
+      { id: "d", name: "D", team: 1, hero: "guard", bot: false }, { id: "d2", name: "D2", team: 1, hero: "guard", bot: false },
     ] });
     for (let t = 0; t < TIMINGS.buyPistol + 0.1; t += DT) step(m, DT, {});
     const a = playerById(m, "a")!, d = playerById(m, "d")!;

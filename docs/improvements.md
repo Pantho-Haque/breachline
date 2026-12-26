@@ -79,6 +79,32 @@ Checked for every hero in ten poses and three directions, every 2 cm (against bo
 - [ ] Online the host has no screen, so it uses one average body per pose: about 15–20% air and 13–22% missed (it was a fixed box)
 - [ ] The backpack of the Delivery Bhai counts as body, so he is a little wider than the others
 
+## Round 9: a living Mirpur 10
+
+- [x] Buses, CNGs and rickshaws drive on a street behind each spawn, seen through railings that used to be a blank wall
+- [x] A metro train each way stops at the station; crows sit on the fence and fly off when someone shoots near them
+- [x] Wires, paper flags and rickshaw tinsel move in the wind
+- [x] A very quiet street hum with a rare horn or bell. It stops while another player can be heard walking
+- [x] Cost: 3 more draws, under half a millisecond of a frame with the processor slowed 6 times
+- [x] People: walking round the footbridges and on the far pavements, and on 80-odd balconies. They duck at a shot, then lean out to watch, and cheer a kill
+- [x] Longer, more frequent trains: six cars, and nearly always one in sight of each spawn
+- [x] Washing on the balconies moves in the wind
+- [x] The same for Gulshan 2 (lifts, a tower crane) and Uttara (airliners, a walked footbridge)
+
+## Round 10: six real people
+
+- [x] Every hero holds every gun: stock in the shoulder, both hands closed on that gun's own grips. The left hand used to float open beside the barrel
+- [x] Arms have elbows and a person's proportions. They used to curve like a hose
+- [x] The menu heroes hold the gun with both hands, as in a match
+- [x] Pistols are held properly in both hands: the left hand used to stand open beside the grip
+- [x] The guard's beard no longer sparkles, and his shirt pockets lie on the shirt
+- [x] The gun follows where the enemy looks, up and down, and comes down on a run
+- [x] Six different bodies and heights, each with their own way of standing. They used to be one body in six costumes
+- [x] Nobody steps or breathes in time with the others
+- [x] Shirts and jackets no longer split at the back in a jump
+- [x] The enemy highlight is a fine line round the silhouette. It used to paint whole heads, caps and the end of a saree red
+- [x] Heroes, files and bots carry their real names. Old saves and duel links still open
+
 ## Next
 
 - [ ] Two rare habits of bots, older than this round: two defenders standing in each other at a Charge in a corner (1 in about 100 matches), and two bots 40 m apart that wait behind cover and never shoot

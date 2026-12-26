@@ -105,7 +105,7 @@ describe("p2p party session", () => {
     await tick();
     expect([host.phase, g!.phase]).toEqual(["select", "select"]);
     expect(g!.selectEnds - performance.now()).toBeGreaterThan(39_000);
-    g!.change({ t: "hero", hero: "mend" }); g!.change({ t: "lock" });
+    g!.change({ t: "hero", hero: "ammu" }); g!.change({ t: "lock" });
     host.change({ t: "lock" });
     await tick(300); // the host's 200 ms check: everyone's in, a 2 s reveal
     expect(host.match).toBeNull();
@@ -116,7 +116,7 @@ describe("p2p party session", () => {
     expect(g!.map).toBe(host.map);
     const init = FakeWorker.last!.got[0]!;
     expect(init).toMatchObject({ t: "init", mid: host.match, map: host.map });
-    expect((init.seats as { pid: string; hero: string }[]).find((s) => s.pid === "g0")!.hero).toBe("mend");
+    expect((init.seats as { pid: string; hero: string }[]).find((s) => s.pid === "g0")!.hero).toBe("ammu");
   });
 
   it("time up with nobody locked: everyone is locked on what they hover, no two teammates on one hero", async () => {
@@ -126,7 +126,7 @@ describe("p2p party session", () => {
     await tick();
     host.start();
     await tick();
-    for (const g of guests) g.change({ t: "hero", hero: "anvil" }); // both hover the same hero
+    for (const g of guests) g.change({ t: "hero", hero: "guard" }); // both hover the same hero
     await tick();
     await tick(40_500);
     await tick(2_500);
@@ -191,7 +191,7 @@ describe("p2p party session", () => {
   it("someone who isn't the host can't steer a guest: a fake lobby, start or over from another peer is ignored", async () => {
     const { host, guests: [g] } = await party(2);
     const rogue = (to: string, data: unknown) => { for (const r of NET.rooms) if (r.id === to) r.actions.get("ctl")!.onMessage?.(JSON.parse(JSON.stringify(data)), { peerId: "g1" }); };
-    rogue("g0", { t: "lobby", members: [{ pid: "g1", name: "Boss", host: true, team: 0, hero: "kestrel", ready: true, locked: false, joined: 0 }], phase: "match", ms: 0 });
+    rogue("g0", { t: "lobby", members: [{ pid: "g1", name: "Boss", host: true, team: 0, hero: "rider", ready: true, locked: false, joined: 0 }], phase: "match", ms: 0 });
     expect([g!.phase, g!.members[0]!.pid]).toEqual(["lobby", "host"]);
     rogue("g0", { t: "start", mid: "fake", map: "kiln" });
     expect([g!.phase, g!.match]).toEqual(["lobby", null]);
@@ -213,7 +213,7 @@ describe("p2p party session", () => {
     await tick(0); // the import of trystero settles (no peer has met yet: that's 1 ms away)
     const fresh = N.Party.current!;
     // before the host answers, another peer (g0) sends a lobby naming the host as host: not from the host, so not trusted
-    for (const r of NET.rooms) if (r.id === "new") r.actions.get("ctl")!.onMessage?.({ t: "lobby", members: [{ pid: "host", name: "Hana", host: true, team: 0, hero: "kestrel", ready: false, locked: false, joined: 0 }], phase: "lobby", ms: 0 }, { peerId: "g0" });
+    for (const r of NET.rooms) if (r.id === "new") r.actions.get("ctl")!.onMessage?.({ t: "lobby", members: [{ pid: "host", name: "Hana", host: true, team: 0, hero: "rider", ready: false, locked: false, joined: 0 }], phase: "lobby", ms: 0 }, { peerId: "g0" });
     expect(fresh.members).toEqual([]);
     await tick(10);
     await joining;

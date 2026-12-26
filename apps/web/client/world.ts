@@ -13,6 +13,7 @@ import type { Settings } from "@/lib/storage";
 import { isTouch } from "../lib/touch";
 import { siteSigns, type SiteSigns } from "./sites";
 import { fileUrl } from "./store";
+import { Traffic, windy, type Places } from "./traffic";
 
 // CC0 PBR sets from Poly Haven (see CREDITS.md), shipped as WebP in public/textures/<dir>/. size = metres per tile.
 const SURFACES = {
@@ -40,6 +41,7 @@ const SURFACES = {
   leaf: { dir: "leaf", size: 2 },
   plain: { dir: "", size: 1 }, // vehicles, cables, railings: vertex colour only
   paint: { dir: "", size: 1 }, // road markings, a centimetre above the floor
+  cloth: { dir: "", size: 1 }, // wires, flags and tinsel: they move in the wind (traffic.ts)
 } as const;
 type Surface = keyof typeof SURFACES;
 
@@ -563,17 +565,34 @@ THEMES.uttara = dhaka("/maps/uttara.glb");
  * quantises), flattened to world space and given the surface's material and metre UVs, like the procedural maps.
  * Facades bring their own UVs (whole bays), and the two sign atlases are drawn as they are.
  */
-function model(scene: THREE.Scene, url: string, settings: Settings, manager: THREE.LoadingManager) {
+function model(scene: THREE.Scene, url: string, settings: Settings, manager: THREE.LoadingManager, traffic: Traffic) {
+  // the compressed file's numbers as plain floats, in world space
+  const floats = (src: THREE.Mesh) => {
+    const g = new THREE.BufferGeometry();
+    for (const [k, a] of Object.entries(src.geometry.attributes)) {
+      const n = a.itemSize, f = new Float32Array(a.count * n), get = [a.getX, a.getY, a.getZ, a.getW];
+      for (let i = 0; i < a.count; i++) for (let j = 0; j < n; j++) f[i * n + j] = get[j]!.call(a, i);
+      g.setAttribute(k, new THREE.BufferAttribute(f, n));
+    }
+    g.setIndex(src.geometry.index);
+    return g.applyMatrix4(src.matrixWorld);
+  };
   new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).load(fileUrl(url), (gltf) => {
     gltf.scene.updateMatrixWorld(true);
+    const parts: Parameters<Traffic["add"]>[0] = [];
+    let atlas: THREE.Material | undefined;
     gltf.scene.traverse((o) => {
+      const moving = /^V_(.+)_(.+)$/.exec(o.name);
+      if (moving && (o as THREE.Mesh).isMesh) parts.push({ kind: moving[1]!, surface: moving[2]!, geometry: floats(o as THREE.Mesh) });
       const src = o as THREE.Mesh, s = /^M_(.+)$/.exec(src.name)?.[1];
       if (src.isMesh && (s === "signs" || s === "banners")) { // UVs into an atlas (tools/maps/textures.mjs)
         const map = new THREE.TextureLoader(manager).load(fileUrl(`/textures/${s}/color.webp`));
         map.flipY = false; // glTF UVs: origin top left
         map.colorSpace = THREE.SRGBColorSpace;
         map.anisotropy = settings.preset === "high" ? 8 : 4;
-        const mesh = new THREE.Mesh(src.geometry, new THREE.MeshStandardMaterial({ map, roughness: 0.7, metalness: 0 }));
+        const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.7, metalness: 0 });
+        if (s === "banners") atlas = mat;
+        const mesh = new THREE.Mesh(src.geometry, mat);
         mesh.applyMatrix4(src.matrixWorld);
         mesh.receiveShadow = true;
         mesh.updateMatrix();
@@ -583,30 +602,26 @@ function model(scene: THREE.Scene, url: string, settings: Settings, manager: THR
         return;
       }
       if (!src.isMesh || !s || !(s in SURFACES)) return;
-      const g = new THREE.BufferGeometry();
-      for (const [k, a] of Object.entries(src.geometry.attributes)) {
-        const n = a.itemSize, f = new Float32Array(a.count * n), get = [a.getX, a.getY, a.getZ, a.getW];
-        for (let i = 0; i < a.count; i++) for (let j = 0; j < n; j++) f[i * n + j] = get[j]!.call(a, i);
-        g.setAttribute(k, new THREE.BufferAttribute(f, n));
-      }
-      g.setIndex(src.geometry.index);
-      g.applyMatrix4(src.matrixWorld);
-      if (!s.startsWith("facade-")) {
+      const g = floats(src);
+      if (!s.startsWith("facade-") && s !== "cloth") {
         g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(g.attributes.position!.count * 2), 2));
         worldUV(g);
       }
-      const mesh = new THREE.Mesh(g, material(s as Surface, settings.preset, manager));
+      const mat = material(s as Surface, settings.preset, manager);
+      const mesh = new THREE.Mesh(g, s === "cloth" ? windy(mat, traffic.wind) : mat);
       mesh.castShadow = s !== "paint";
-      mesh.userData.solid = s !== "paint";
+      mesh.userData.solid = s !== "paint" && s !== "cloth";
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
       scene.add(mesh);
     });
+    if (atlas) traffic.add(parts, { plain: material("plain", settings.preset, manager), banners: atlas }, gltf.scene.userData as Places);
   });
 }
 
 /** `ready` resolves once every texture and the sky have arrived, so the renderer can warm up before play. */
-export function buildWorld(scene: THREE.Scene, map: GameMap, settings: Settings): { barrier: THREE.Group; ready: Promise<void>; sites: SiteSigns; exposure: number } {
+export function buildWorld(scene: THREE.Scene, map: GameMap, settings: Settings): { barrier: THREE.Group; ready: Promise<void>; sites: SiteSigns; exposure: number; traffic: Traffic } {
+  const traffic = new Traffic(scene, settings.preset);
   const manager = new THREE.LoadingManager();
   const ready = new Promise<void>((done) => { manager.onLoad = done; });
   const theme = THEMES[map.id] ?? THEMES.kiln!;
@@ -615,7 +630,7 @@ export function buildWorld(scene: THREE.Scene, map: GameMap, settings: Settings)
   lights(scene, map, settings, sky(scene, theme), manager, theme);
 
   const parts = Object.fromEntries(Object.keys(SURFACES).map((k) => [k, []])) as unknown as Parts;
-  if (theme.model) model(scene, theme.model, settings, manager);
+  if (theme.model) model(scene, theme.model, settings, manager, traffic);
   else { solids(map, parts, theme); floors(map, parts, theme); }
   theme.landmarks(map, parts);
   for (const s of Object.keys(parts) as Surface[]) {
@@ -631,7 +646,7 @@ export function buildWorld(scene: THREE.Scene, map: GameMap, settings: Settings)
 
   const b = barrier(map);
   scene.add(b);
-  return { barrier: b, ready, sites: siteSigns(scene, map), exposure: theme.exposure };
+  return { barrier: b, ready, sites: siteSigns(scene, map), exposure: theme.exposure, traffic };
 }
 
 let blobMat: THREE.MeshBasicMaterial | null = null;

@@ -9,6 +9,7 @@ beforeAll(() => {
   (globalThis as { document?: unknown }).document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => ctx, style: {} }) };
 });
 const { Fx, SURFACES } = await import("./fx");
+const { Solid } = await import("./solid");
 
 /** A 2 m-grid room: a wall row on top, a crate (o) and a shed (O) in the open. Cells are 2 m. */
 function room(id: string) {
@@ -44,6 +45,14 @@ describe("bullet holes by surface", () => {
     const fx = new Fx(new THREE.Scene(), room("kiln"), "medium");
     shoot(fx, [7, 0.8, 8], [7, 0, 3]); // in through the crate's +z face (z = 6), down to the floor beyond it
     expect(holes(fx)).toEqual([1, 0]);
+  });
+  it("a shot between railings leaves no hole in the air: it marks what stands behind them, or nothing", () => {
+    const fx = new Fx(new THREE.Scene(), room("mirpur"), "medium"), shop = new THREE.Mesh(new THREE.PlaneGeometry(4, 4).translate(5, 1, -9));
+    fx.solid = new Solid([shop]);
+    shoot(fx, [5, 1.5, 3], [5, 1.5, 2]);
+    expect(holes(fx).length).toBe(1);
+    shoot(fx, [13, 1.5, 3], [13, 1.5, 2]);
+    expect(holes(fx).length).toBe(1);
   });
   it("a hit on a player leaves no hole of its own; an unknown map falls back to Kiln's materials", () => {
     const fx = new Fx(new THREE.Scene(), room("somewhere"), "medium");

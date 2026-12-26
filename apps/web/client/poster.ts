@@ -208,7 +208,7 @@ const DRAW: Record<PosterId, (s: Scene) => void> = {
 
 export async function drawPoster(canvas: HTMLCanvasElement, id: PosterId, d: PosterData): Promise<void> {
   const rival = d.duel.rival, pts = d.stats.score, theirs = rival?.score ?? 0;
-  const [me, foe, place] = await Promise.all([picture(pub(`/portraits/${d.hero}-card.webp`)), picture(pub(`/portraits/${rival?.hero ?? (d.hero === "lumen" ? "anvil" : "lumen")}-card.webp`)), picture(pub(`/ui/scenes/${d.duel.map}-day.webp`)), posterFont()]);
+  const [me, foe, place] = await Promise.all([picture(pub(`/portraits/${d.hero}-card.webp`)), picture(pub(`/portraits/${rival?.hero ?? (d.hero === "news" ? "guard" : "news")}-card.webp`)), picture(pub(`/ui/scenes/${d.duel.map}-day.webp`)), posterFont()]);
   canvas.width = POSTER.w; canvas.height = POSTER.h;
   DRAW[id]({ ...d, g: canvas.getContext("2d")!, me, foe, place, ...POSTER, pts, theirs, tie: !!rival && pts === theirs, won: !rival || pts >= theirs });
 }

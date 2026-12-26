@@ -33,7 +33,7 @@ const fire = (type: string, init: Record<string, unknown> = {}) => {
 beforeEach(() => { handlers = new Map(); doc.pointerLockElement = null; (globalThis as { document?: unknown }).document = doc; });
 afterEach(() => { delete (globalThis as { document?: unknown }).document; });
 
-const six = (): PlayerSetup[] => ["me", "b1", "b2", "b3", "b4", "b5"].map((id, i) => ({ id, name: id, team: i < 3 ? 0 : 1, hero: ["kestrel", "ember", "murk", "lumen", "anvil", "mend"][i]!, bot: i > 0 }));
+const six = (): PlayerSetup[] => ["me", "b1", "b2", "b3", "b4", "b5"].map((id, i) => ({ id, name: id, team: i < 3 ? 0 : 1, hero: ["rider", "mama", "helper", "news", "guard", "ammu"][i]!, bot: i > 0 }));
 type Priv = { m: Match; paused: boolean; buyOpen: boolean };
 
 async function game() {
@@ -41,7 +41,7 @@ async function game() {
   const locks = { n: 0 };
   const el = () => ({ style: { setProperty() {} }, classList: { add() {}, remove() {} } }) as unknown as HTMLElement;
   const canvas = { getBoundingClientRect: () => ({ width: 800, height: 600 }), requestPointerLock() { locks.n++; } } as unknown as HTMLCanvasElement;
-  const g = new LocalGame(canvas, {} as never, { hero: "kestrel", difficulty: "normal", name: "Ada", settings: structuredClone(DEFAULTS.settings) }, () => {}, { blind: el(), crosshair: el(), perf: el() });
+  const g = new LocalGame(canvas, {} as never, { hero: "rider", difficulty: "normal", name: "Ada", settings: structuredClone(DEFAULTS.settings) }, () => {}, { blind: el(), crosshair: el(), perf: el() });
   const p = g as unknown as Priv;
   p.m = createMatch({ players: six(), seed: 7 });
   return { g: g as LocalGameT, p, locks };

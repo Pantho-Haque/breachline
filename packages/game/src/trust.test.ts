@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { buy, buyFor, createMatch, requestGun, sell, snapshot, step, visibleEvents, type GameEvent, type PlayerSetup } from "./index";
 
-const six = (): PlayerSetup[] => ["p0", "b1", "b2", "b3", "b4", "b5"].map((id, i) => ({ id, name: id, team: i < 3 ? 0 : 1, hero: ["kestrel", "anvil", "murk", "ember", "lumen", "mend"][i]!, bot: i > 0 }));
+const six = (): PlayerSetup[] => ["p0", "b1", "b2", "b3", "b4", "b5"].map((id, i) => ({ id, name: id, team: i < 3 ? 0 : 1, hero: ["rider", "guard", "helper", "mama", "news", "ammu"][i]!, bot: i > 0 }));
 
 describe("untrusted item names", () => {
   it("prototype names (toString, __proto__, constructor, hasOwnProperty) neither buy, sell, request nor gift anything", () => {

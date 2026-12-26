@@ -57,13 +57,13 @@ describe("guided training", () => {
   });
   it("names your own key bindings", () => {
     const k = (a: string) => (a === "forward" ? "Z" : a === "left" ? "Q" : a.slice(0, 1).toUpperCase());
-    expect(STEPS.find((x) => x.id === "move")!.text(k, "kestrel")).toContain("Z Q B R");
+    expect(STEPS.find((x) => x.id === "move")!.text(k, "rider")).toContain("Z Q B R");
     expect(new Tutorial().view(k).text).toBe("Move the mouse to look around.");
   });
   it("the ult card names the hero's ultimate; a revive ult (nobody down on the range) is done by trying it", () => {
     const ult = STEPS.find((x) => x.id === "ult")!, k = (a: string) => a.toUpperCase();
-    expect(ult.text(k, "kestrel")).toContain("Talon Fan");
-    expect(ult.text(k, "mend")).toMatch(/Second Spring.*nobody down on the range/);
+    expect(ult.text(k, "rider")).toContain("Talon Fan");
+    expect(ult.text(k, "ammu")).toMatch(/Second Spring.*nobody down on the range/);
     const s = idle(), p = idle();
     expect(ult.count({ ...s, refused: ["X"] }, p, 1 / 60)).toBe(1);
     expect(ult.count({ ...s, refused: ["Q"] }, p, 1 / 60)).toBe(0);

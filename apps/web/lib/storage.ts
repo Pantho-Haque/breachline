@@ -1,6 +1,6 @@
 // Everything a player keeps, in this browser's local storage, under versioned keys.
 // Blocked or empty storage (private windows, cleared data) never breaks the game: reads fall back to defaults.
-import { MAPS, type Difficulty, type Mode } from "@tokkor/game";
+import { MAPS, heroId, type Difficulty, type Mode } from "@tokkor/game";
 import { today, xpFor, type XpGain } from "./progress";
 
 export type Action =
@@ -53,7 +53,7 @@ export const DEFAULT_KEYS: Record<Action, string> = {
   dropCharge: "Digit4", tacmap: "KeyM",
 };
 export const DEFAULTS = {
-  profile: { name: "Player", hero: "kestrel", difficulty: "easy", mode: "standard", trained: false, map: "random", thumbs: false } as Profile,
+  profile: { name: "Player", hero: "rider", difficulty: "easy", mode: "standard", trained: false, map: "random", thumbs: false } as Profile,
   settings: { sensitivity: 1, aimSensitivity: 1, fov: 103, volume: 0.6, musicVolume: 0.5, menuSound: true, voice: true, preset: "medium", highlight: "#ff3b6b", reducedFlash: false, aimToggle: false, minimapRotate: false, keys: DEFAULT_KEYS, crosshair: DEFAULT_CROSSHAIR, touch: DEFAULT_TOUCH } as Settings,
   history: [] as MatchRecord[],
   stats: { matches: 0, wins: 0, losses: 0, draws: 0, kills: 0, deaths: 0, headshots: 0, shots: 0, hits: 0, xp: 0, winDay: "" } as Stats,
@@ -87,7 +87,7 @@ export function load<K extends Key>(k: K): (typeof DEFAULTS)[K] {
   try {
     const raw = savedItem(storageKey(k));
     if (!raw) return structuredClone(fallback);
-    const value = JSON.parse(raw);
+    const value = JSON.parse(raw.replace(/([{,]\s*"(?:hero":\s*")?)([a-z]+)(?=")/g, (_, before: string, id: string) => before + heroId(id))); // heroes saved under their first ids
     if (k === "history") return (Array.isArray(value) ? value.filter(isRecord) : []) as (typeof DEFAULTS)[K];
     if (k === "mastery" || k === "best") return Object.fromEntries(Object.entries(isObj(value) ? value : {}).filter(([, v]) => typeof v === "number" && Number.isFinite(v) && v >= 0)) as (typeof DEFAULTS)[K];
     const merged = typed(fallback as object, value) as Record<string, unknown>;

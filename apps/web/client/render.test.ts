@@ -10,11 +10,8 @@ describe("teamMaterial", () => {
   const team = { ally: ALLY, enemy: ENEMY };
   const src = () => new THREE.MeshStandardMaterial({ emissiveMap: new THREE.Texture(), map: new THREE.Texture() });
 
-  it("an enemy glows its team colour everywhere: no emissive map masking it (Murk's had one)", () => {
-    const m = teamMaterial(src(), true, team) as THREE.MeshStandardMaterial;
-    expect(m.emissiveMap).toBeNull();
-    expect(m.emissiveIntensity).toBeGreaterThan(0);
-    expect(`#${m.emissive.getHexString()}`).toBe(ENEMY);
+  it("an enemy keeps its own colours: no tint over the body (the edge line says whose side it is on)", () => {
+    expect((teamMaterial(src(), true, team) as THREE.MeshStandardMaterial).emissiveIntensity).toBe(0);
   });
 
   it("an ally keeps its look (no glow) and the source material is never changed", () => {
@@ -39,7 +36,7 @@ describe("makeOrb", () => {
   });
 });
 
-/** A cloak like Kestrel's: 7 bones off a spine bone at `top` m, each 0.18 m on along its +y, hanging `lean` rad back. */
+/** A cloak like Delivery Bhai's: 7 bones off a spine bone at `top` m, each 0.18 m on along its +y, hanging `lean` rad back. */
 function cloakRig(top: number, lean: number) {
   const root = new THREE.Group(), spine = new THREE.Bone();
   spine.name = "mixamorigSpine2";
@@ -116,7 +113,7 @@ describe("clip preparation (assets.ts)", () => {
   });
 
   it("groundFit puts both measured poses, and every hips height between, on the floor", () => {
-    // Ember before the fix: standing 4.7 cm under the floor, crouched 14.7 cm
+    // Cha-er Mama before the fix: standing 4.7 cm under the floor, crouched 14.7 cm
     const stand = { lowest: -0.047, hips: 0.937 }, crouch = { lowest: -0.147, hips: 0.445 };
     const fit = groundFit(stand, crouch)!;
     const lowest = (h: number) => stand.lowest + ((stand.lowest - crouch.lowest) / (stand.hips - crouch.hips)) * (h - stand.hips);

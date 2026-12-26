@@ -39,7 +39,7 @@ async function player(name) {
   // a public relay being down is normal (several are used at once): only the browser logs it
   page.on("console", (m) => { if (m.type() === "error" && !/favicon|Failed to load resource|WebSocket connection to .wss:/.test(m.text())) errors.push(`${name}: ${m.text().slice(0, 200)}`); });
   await page.goto(`${BASE}/how-to-play`);
-  await page.evaluate((n) => { localStorage.clear(); localStorage.setItem("tokkor:v1:profile", JSON.stringify({ name: n, hero: "kestrel", difficulty: "normal", mode: "standard" })); }, name);
+  await page.evaluate((n) => { localStorage.clear(); localStorage.setItem("tokkor:v1:profile", JSON.stringify({ name: n, hero: "rider", difficulty: "normal", mode: "standard" })); }, name);
   return { page, name };
 }
 

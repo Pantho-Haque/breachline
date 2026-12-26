@@ -39,7 +39,7 @@ export default function Select() {
   const router = useRouter();
   // Random choices happen on the client only, so the server render and hydration agree.
   const [setup, setSetup] = useState<Setup | null>(null);
-  const [pick, setPick] = useState("kestrel");
+  const [pick, setPick] = useState("rider");
   const [locked, setLocked] = useState(false);
   const [mastery, setMastery] = useState<Record<string, number>>({}); // this browser's hero mastery XP (after mount: it's local storage)
   useEffect(() => setMastery(load("mastery")), []);

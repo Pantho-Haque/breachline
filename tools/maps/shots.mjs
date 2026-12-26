@@ -17,7 +17,7 @@ const [width, height] = (process.env.SIZE ?? "1280x720").split("x").map(Number);
 const page = await browser.newPage({ viewport: { width, height } });
 page.on("pageerror", (e) => console.log("pageerror", e.message));
 page.on("console", (m) => m.type() === "error" && console.log("console", m.text().slice(0, 300)));
-await page.goto(`${process.env.E2E_URL ?? "http://localhost:3200"}/play?map=${id}&hero=kestrel&allies=ember,murk&enemies=lumen,anvil,mend&difficulty=normal&mode=standard`);
+await page.goto(`${process.env.E2E_URL ?? "http://localhost:3200"}/play?map=${id}&hero=rider&allies=mama,helper&enemies=news,guard,ammu&difficulty=normal&mode=standard`);
 await page.waitForFunction(() => window.__bl?.m?.time > 0, null, { timeout: 120_000 });
 await page.waitForTimeout(2500); // textures upload, static shadows settle
 for (const [name, r, c, yaw, pitch = 0, eye = 1.6] of views) {

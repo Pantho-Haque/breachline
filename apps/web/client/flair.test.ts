@@ -18,7 +18,7 @@ const doc = { pointerLockElement: null, fullscreenElement: null, documentElement
 beforeEach(() => { (globalThis as { document?: unknown }).document = doc; });
 afterEach(() => { delete (globalThis as { document?: unknown }).document; });
 
-const six = (): PlayerSetup[] => ["me", "b1", "b2", "b3", "b4", "b5"].map((id, i) => ({ id, name: ["Ada", "Rook", "Sable", "Vane", "Fen", "Iris"][i]!, team: i < 3 ? 0 : 1, hero: ["kestrel", "ember", "murk", "lumen", "anvil", "mend"][i]!, bot: i > 0 }));
+const six = (): PlayerSetup[] => ["me", "b1", "b2", "b3", "b4", "b5"].map((id, i) => ({ id, name: ["Ada", "Rakib", "Shuvo", "Tanvir", "Nila", "Mitu"][i]!, team: i < 3 ? 0 : 1, hero: ["rider", "mama", "helper", "news", "guard", "ammu"][i]!, bot: i > 0 }));
 type Priv = { m: Match; pushHud(): void; handle(e: GameEvent[]): void; sound: { kill: (n?: number, head?: boolean) => void; ultReady: () => void; hit: (h: boolean) => void } };
 
 async function game(mode: Mode = "standard") {
@@ -28,7 +28,7 @@ async function game(mode: Mode = "standard") {
   const cross = { style: { setProperty() {} }, classList: { add: (...c: string[]) => c.forEach((x) => classes.add(x)), remove: (...c: string[]) => c.forEach((x) => classes.delete(x)) } } as unknown as HTMLElement;
   const el = () => ({ style: { setProperty() {} }, classList: { add() {}, remove() {} } }) as unknown as HTMLElement;
   const canvas = { getBoundingClientRect: () => ({ width: 800, height: 600 }), requestPointerLock() {} } as unknown as HTMLCanvasElement;
-  const g = new LocalGame(canvas, {} as never, { hero: "kestrel", difficulty: "normal", name: "Ada", settings: structuredClone(DEFAULTS.settings), mode }, (s) => { hud = s; }, { blind: el(), crosshair: cross, perf: el() });
+  const g = new LocalGame(canvas, {} as never, { hero: "rider", difficulty: "normal", name: "Ada", settings: structuredClone(DEFAULTS.settings), mode }, (s) => { hud = s; }, { blind: el(), crosshair: cross, perf: el() });
   const p = g as unknown as Priv;
   p.m = createMatch({ players: six(), seed: 7, mode });
   const sounds: string[] = [];
@@ -142,7 +142,7 @@ describe("credits pop", () => {
 describe("ultimate ready", () => {
   it("toasts once, with a chime, when the ultimate fills", async () => {
     const { pl, push, sounds } = await game();
-    const cost = heroById("kestrel").abilities.X.cost!;
+    const cost = heroById("rider").abilities.X.cost!;
     pl("me").ult = cost - 1; expect(push().ult).toBeNull();
     pl("me").ult = cost; const id = push().ult; expect(id).not.toBeNull();
     expect(push().ult).toBe(id); // still the same toast
@@ -150,7 +150,7 @@ describe("ultimate ready", () => {
   });
   it("toasts again after it's spent and refilled, and leaves after 2.6 s", async () => {
     const { m, pl, push } = await game();
-    const cost = heroById("kestrel").abilities.X.cost!;
+    const cost = heroById("rider").abilities.X.cost!;
     pl("me").ult = cost; const a = push().ult;
     m.time += 2.7; expect(push().ult).toBeNull();
     pl("me").ult = 0; push(); pl("me").ult = cost;

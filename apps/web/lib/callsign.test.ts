@@ -37,13 +37,13 @@ describe("botNames", () => {
     expect(b).toEqual(NAMES.slice(0, 5));
   });
   it("never reuses your callsign, ignoring case and stray spaces", () => {
-    for (const you of ["Rook", "rook", "  ROOK ", "Iris", "Sable"]) {
+    for (const you of ["Rakib", "rook", "  ROOK ", "Mitu", "Shuvo"]) {
       const b = botNames(you);
       expect(b).toHaveLength(5);
       expect(b.map((n) => n.toLowerCase())).not.toContain(callsign(you).toLowerCase());
     }
   });
   it("keeps the order otherwise, so b1/b2 stay your teammates' names", () => {
-    expect(botNames("Rook")).toEqual(["Sable", "Vane", "Fen", "Iris", "Juno"]);
+    expect(botNames("Rakib")).toEqual(["Shuvo", "Tanvir", "Nila", "Mitu", "Jamal"]);
   });
 });

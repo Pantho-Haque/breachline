@@ -61,7 +61,7 @@ game's own effects, with a caption giving its real numbers (`components/AbilityP
 the hero throws (rifle away, a trail from the hand to the landing spot), rolls a disc or kneels to place, and two red
 training dummies (a hero model) show what it does to an enemy, tagged with the numbers: walking slowed through a disc,
 blinded by a flash while the one facing away is spared, sight cut by a smoke or wall, lit up through cover by a reveal.
-An agent a bot teammate already took still opens for a look ("Taken by Rook"); only locking it is blocked.
+An agent a bot teammate already took still opens for a look ("Taken by Rakib"); only locking it is blocked.
 
 | Key | Action | Key | Action |
 | --- | --- | --- | --- |

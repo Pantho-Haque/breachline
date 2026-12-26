@@ -4,12 +4,12 @@ import { clearLine, findPath, walkable } from "./index";
 import { ADS, BotController, ECONOMY, MAPS, MOVE, TIMINGS, WEAPONS, buy, createMatch, damage, idleInput, inRect, moveAndCollide, recoilOf, sell, sideOf, siteAt, step, teamOf, type Box, type MapId, type Match, type PlayerSetup } from "./index";
 
 const six = (bot = true): PlayerSetup[] => [
-  { id: "p0", name: "You", team: 0, hero: "kestrel", bot },
-  { id: "b1", name: "Rook", team: 0, hero: "anvil", bot: true },
-  { id: "b2", name: "Sable", team: 0, hero: "murk", bot: true },
-  { id: "b3", name: "Vane", team: 1, hero: "ember", bot: true },
-  { id: "b4", name: "Fen", team: 1, hero: "lumen", bot: true },
-  { id: "b5", name: "Iris", team: 1, hero: "mend", bot: true },
+  { id: "p0", name: "You", team: 0, hero: "rider", bot },
+  { id: "b1", name: "Rakib", team: 0, hero: "guard", bot: true },
+  { id: "b2", name: "Shuvo", team: 0, hero: "helper", bot: true },
+  { id: "b3", name: "Tanvir", team: 1, hero: "mama", bot: true },
+  { id: "b4", name: "Nila", team: 1, hero: "news", bot: true },
+  { id: "b5", name: "Mitu", team: 1, hero: "ammu", bot: true },
 ];
 const tick = (m: Match, seconds: number, inputs = {}) => { for (let t = 0; t < seconds; t += 1 / 30) step(m, 1 / 30, inputs); };
 
@@ -383,7 +383,7 @@ describe("drops, penetration, Cells, pings, combat report", () => {
     damage(m, p0, 500, m.players[3]!, "lancer", false);
     expect(p0.ult).toBe(2);
     p0.ult = 99; addUlt(p0, 1);
-    expect(p0.ult).toBe(7); // Kestrel's Talon Fan costs 7
+    expect(p0.ult).toBe(7); // Delivery Bhai's Talon Fan costs 7
   });
 
   it("keeps a combat report per enemy and a death recap", () => {
@@ -630,15 +630,15 @@ describe("modes", () => {
     step(m, 1 / 30, { p0: { ...idleInput(), reset: true } }); // T: cooldowns reset too
     expect(p0.charges).toEqual({ C: 2, Q: 2, E: 1 });
     expect(p0.ult).toBe(7);
-    expect(practiceHero(m, "p0", "mend")).toBe(true);
-    expect(p0.hero).toBe("mend");
+    expect(practiceHero(m, "p0", "ammu")).toBe(true);
+    expect(p0.hero).toBe("ammu");
     expect(p0.ult).toBe(7); // Second Spring costs 7
     expect(p0.special).toBeNull(); // the Talon Fan went with the hero
     expect(practiceHero(m, "p0", "nobody")).toBe(false);
-    expect(practiceHero(m, "dummy10", "ember")).toBe(false);
+    expect(practiceHero(m, "dummy10", "mama")).toBe(false);
     const std = createMatch({ players: six(false) });
     expect(std.practice).toBeUndefined();
-    expect(practiceHero(std, "p0", "mend")).toBe(false);
+    expect(practiceHero(std, "p0", "ammu")).toBe(false);
   });
 
   it("practice dummies react to abilities: slowed, flashed, revealed, burned", () => {
@@ -654,15 +654,15 @@ describe("modes", () => {
       for (let t = 0; t < hold; t += 1 / 30) step(m, 1 / 30, { p0: inp });
     };
     const dist = Math.hypot(d.pos.x - p0.pos.x, d.pos.z - p0.pos.z);
-    cast("Q", 0, 25, 0.8); // Kestrel's Glint pops 9 m out, between you and the dummy, which faces you
+    cast("Q", 0, 25, 0.8); // Delivery Bhai's Glint pops 9 m out, between you and the dummy, which faces you
     expect(d.buffs.blind).toBeGreaterThan(m.time);
-    practiceHero(m, "p0", "murk");
+    practiceHero(m, "p0", "helper");
     cast("C", dist, 25); // Drizzle on the dummy
     expect(d.buffs.mired).toBeGreaterThan(m.time);
-    practiceHero(m, "p0", "lumen");
+    practiceHero(m, "p0", "news");
     cast("E", dist, 30); // a Lantern at the dummy's feet sees it
     expect(d.buffs.revealed).toBeGreaterThan(m.time);
-    practiceHero(m, "p0", "ember");
+    practiceHero(m, "p0", "mama");
     const hp = d.hp;
     cast("E", dist, 22); // Kindling under the dummy
     run(m, 0.5);
@@ -840,28 +840,28 @@ describe("defuse checkpoint, dropping the Charge, buy-phase abilities, burst, pi
 
   it("buy phase: ultimates and scouting abilities are refused for free; placed abilities stay in your spawn", () => {
     const m = createMatch({ players: six() });
-    const murk = m.players.find((p) => p.hero === "murk")!;
-    const zone = m.map.spawnZone[sideOf(m, murk.team)];
-    murk.ult = 7;
-    step(m, 1 / 30, { [murk.id]: { ...idleInput(murk.yaw), ability: "X" } });
-    expect(murk.ult).toBe(7);
+    const helper = m.players.find((p) => p.hero === "helper")!;
+    const zone = m.map.spawnZone[sideOf(m, helper.team)];
+    helper.ult = 7;
+    step(m, 1 / 30, { [helper.id]: { ...idleInput(helper.yaw), ability: "X" } });
+    expect(helper.ult).toBe(7);
     expect(m.effects).toHaveLength(0);
-    expect(m.events.some((e) => e.t === "refused" && e.id === murk.id && e.key === "X" && e.why === "buy")).toBe(true);
-    step(m, 1 / 30, { [murk.id]: { ...idleInput(murk.yaw), ability: "E" } });
+    expect(m.events.some((e) => e.t === "refused" && e.id === helper.id && e.key === "X" && e.why === "buy")).toBe(true);
+    step(m, 1 / 30, { [helper.id]: { ...idleInput(helper.yaw), ability: "E" } });
     tick(m, 0.4); // the Fog Bank windup
     const smoke = m.effects.find((e) => e.kind === "smoke")!;
     expect(smoke.pos.x).toBeGreaterThanOrEqual(zone.x0 + 0.5); expect(smoke.pos.x).toBeLessThanOrEqual(zone.x1 - 0.5);
     expect(smoke.pos.z).toBeGreaterThanOrEqual(zone.z0 + 0.5); expect(smoke.pos.z).toBeLessThanOrEqual(zone.z1 - 0.5);
-    // Lumen's Sunstroke (hits through the barrier) is refused and the charge kept
-    const lumen = m.players.find((p) => p.hero === "lumen")!;
-    lumen.charges.Q = 1;
-    step(m, 1 / 30, { [lumen.id]: { ...idleInput(lumen.yaw), ability: "Q" } });
-    expect(lumen.charges.Q).toBe(1);
+    // News Reader's Sunstroke (hits through the barrier) is refused and the charge kept
+    const news = m.players.find((p) => p.hero === "news")!;
+    news.charges.Q = 1;
+    step(m, 1 / 30, { [news.id]: { ...idleInput(news.yaw), ability: "Q" } });
+    expect(news.charges.Q).toBe(1);
     // the same smoke in combat goes where it's aimed
     const c = createMatch({ players: six() });
     tick(c, TIMINGS.buyPistol + 0.1);
-    const cm = c.players.find((p) => p.hero === "murk")!;
-    cm.pos = { ...murk.pos }; cm.yaw = murk.yaw;
+    const cm = c.players.find((p) => p.hero === "helper")!;
+    cm.pos = { ...helper.pos }; cm.yaw = helper.yaw;
     step(c, 1 / 30, { [cm.id]: { ...idleInput(cm.yaw), ability: "E" } });
     tick(c, 0.4);
     const free = c.effects.find((e) => e.kind === "smoke")!;

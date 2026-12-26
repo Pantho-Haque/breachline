@@ -11,7 +11,7 @@ let store: ReturnType<typeof memory>;
 const put = (k: string, raw: string) => store.setItem(`tokkor:v1:${k}`, raw);
 const KEYS = ["profile", "settings", "history", "stats", "mastery"] as const;
 const JUNK = ["{not json", "null", "42", "\"text\"", "true", "[]", "{}", "[1,2,3]", "{\"keys\":null,\"crosshair\":null}"];
-const rec = (over: Partial<MatchRecord> = {}): MatchRecord => ({ at: 1, result: "win", score: [5, 3], hero: "kestrel", map: "kiln", difficulty: "normal", kills: 2, deaths: 1, assists: 0, headshots: 1, seconds: 600, ...over });
+const rec = (over: Partial<MatchRecord> = {}): MatchRecord => ({ at: 1, result: "win", score: [5, 3], hero: "rider", map: "kiln", difficulty: "normal", kills: 2, deaths: 1, assists: 0, headshots: 1, seconds: 600, ...over });
 
 beforeEach(() => { store = memory(); (globalThis as { localStorage?: unknown }).localStorage = store; });
 
@@ -65,7 +65,7 @@ describe("storage: values of the wrong type fall back per field", () => {
   });
 
   it("a profile with an unknown mode or difficulty falls back to the default", () => {
-    put("profile", JSON.stringify({ name: "Ada", hero: "kestrel", difficulty: "nightmare", mode: "battle-royale", map: "atlantis" }));
+    put("profile", JSON.stringify({ name: "Ada", hero: "rider", difficulty: "nightmare", mode: "battle-royale", map: "atlantis" }));
     const p = load("profile");
     expect(p.name).toBe("Ada");
     expect(p.map).toBe("random"); // a map that no longer exists plays a random one
@@ -104,11 +104,11 @@ describe("storage: key-map migration", () => {
 
   it("save then load round-trips every key", () => {
     const values = {
-      profile: { name: "Ada", hero: "murk", difficulty: "hard", mode: "fast", trained: true, map: "uttara", thumbs: false },
+      profile: { name: "Ada", hero: "helper", difficulty: "hard", mode: "fast", trained: true, map: "uttara", thumbs: false },
       settings: { ...structuredClone(DEFAULTS.settings), fov: 105, keys: { ...DEFAULT_KEYS, jump: "KeyJ" }, crosshair: { ...DEFAULT_CROSSHAIR, dot: false } },
       history: [rec()],
       stats: { ...DEFAULTS.stats, kills: 3 },
-      mastery: { kestrel: 1200, mend: 40 },
+      mastery: { rider: 1200, ammu: 40 },
     } as const;
     for (const k of KEYS) { save(k, values[k] as never); expect(load(k)).toEqual(values[k]); }
   });

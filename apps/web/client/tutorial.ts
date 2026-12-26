@@ -57,7 +57,7 @@ export interface TutorialView { n: number; total: number; id: string; title: str
 
 export class Tutorial {
   /** `hero`: whose abilities the cards name (the range's agent swap changes it). */
-  constructor(public hero = "kestrel") {}
+  constructor(public hero = "rider") {}
   step = 0;
   private n = 0;
   private prev: Sense | null = null;

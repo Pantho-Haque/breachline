@@ -59,7 +59,7 @@ const begin = async (page) => { await page.mouse.click(640, 300); await page.wai
 const over = (page, ms = LOAD) => page.locator(".duel-over canvas.on").waitFor({ timeout: ms });
 /** Skips to the end with these numbers on the board (the full 75 seconds are played once, by Rafi). */
 const cut = async (page, stats) => { await page.evaluate((s) => { Object.assign(window.__bl.me, s); window.__bl.m.clock = 0.05; }, stats); await over(page); };
-const quick = async (page, q) => { await page.goto(`${BASE}/play?duel=1&hero=ember&${q}`); await waitMatch(page); await begin(page); };
+const quick = async (page, q) => { await page.goto(`${BASE}/play?duel=1&hero=mama&${q}`); await waitMatch(page); await begin(page); };
 const urlIn = (s) => s.match(/https?:\S+/)[0];
 
 /** What is wrong with the layout on screen now: words too small to read, buttons too small to press, things cut off or lying over each other. */
@@ -133,7 +133,7 @@ const scenarios = {
   },
 
   async "story: Rafi plays it all and shares, Nadia loses, tries again, wins, and dares Rafi back"(note) {
-    const rafi = await person("Rafi", { share: "ok", profile: { name: "Player", hero: "ember", difficulty: "easy" } });
+    const rafi = await person("Rafi", { share: "ok", profile: { name: "Player", hero: "mama", difficulty: "easy" } });
     await rafi.addInitScript(() => { // a slow phone: its last pictures take a while, and a quick tap on share must wait for them
       const flush = window.VideoEncoder?.prototype.flush;
       if (flush) VideoEncoder.prototype.flush = async function () { await new Promise((done) => setTimeout(done, 1500)); return flush.call(this); };
@@ -182,13 +182,13 @@ const scenarios = {
     assert.match(sent.file.type, /^video\//, "his best kill goes with the link");
     assert.ok(sent.file.size > 200_000 && sent.file.size < 9_000_000, `small enough to send (${sent.file.size} bytes)`);
 
-    const nadia = await person("Nadia", { profile: { name: "নাদিয়া", hero: "mend", difficulty: "hard" } });
+    const nadia = await person("Nadia", { profile: { name: "নাদিয়া", hero: "ammu", difficulty: "hard" } });
     await nadia.goto(link);
     await text(nadia, ".duel-card", new RegExp(`Rafi scored ${shown} in`));
     await nadia.getByRole("button", { name: "Beat Rafi" }).click();
     const second = await waitMatch(nadia);
     assert.deepEqual(second, first, "her match is his: map, spots, guns, dice");
-    assert.equal(await nadia.evaluate(() => window.__bl.me.hero), "mend", "with her own hero");
+    assert.equal(await nadia.evaluate(() => window.__bl.me.hero), "ammu", "with her own hero");
     await begin(nadia);
     await text(nadia, ".duel-chip", new RegExp(`beat Rafi: ${shown}`, "i"));
     await cut(nadia, { kills: 0, headshots: 0, deaths: 4 });
@@ -236,7 +236,7 @@ const scenarios = {
     assert.equal(await p.evaluate(() => window.__bad), undefined, "a name is only ever text");
     await p.goto(`${BASE}/duel?m=uttara&s=5&n=Rafi&p=-50`);
     await text(p, "h1", /পাড়ার লড়াই/); // an impossible score: the match without a rival
-    await p.goto(`${BASE}/duel?m=mirpur&s=5&n=Rafi&h=ember&p=1200&fbclid=abc`);
+    await p.goto(`${BASE}/duel?m=mirpur&s=5&n=Rafi&h=mama&p=1200&fbclid=abc`);
     const og = (k) => p.locator(`meta[property="og:${k}"]`).getAttribute("content");
     assert.match(await og("title"), /Rafi.*মিরপুর.*1,200/);
     const pic = await p.request.get(new URL(new URL(await og("image")).pathname, BASE).href);
@@ -272,7 +272,7 @@ const scenarios = {
   },
 
   async "video: a real kill becomes an upright clip with sound, sent with the link"(note) {
-    const p = await person("video", { share: "ok", profile: { name: "রাফি", hero: "ember", difficulty: "easy" } });
+    const p = await person("video", { share: "ok", profile: { name: "রাফি", hero: "mama", difficulty: "easy" } });
     await p.goto(`${BASE}/duel?test=1`);
     await p.getByLabel(/Friend to beat/).fill("Nadia");
     await p.getByRole("button", { name: "Start" }).click();
@@ -353,7 +353,7 @@ const scenarios = {
     await p.getByRole("link", { name: /Play/ }).waitFor();
     assert.equal(await p.getByRole("button", { name: /Create a party/i }).isVisible(), false, "no 3v3 on a phone");
     await fits("Home");
-    await p.goto(`${BASE}/duel?m=uttara&s=9&n=Rafi&h=mend&p=875`);
+    await p.goto(`${BASE}/duel?m=uttara&s=9&n=Rafi&h=ammu&p=875`);
     await text(p, ".duel-card", /Rafi scored 875/);
     await fits("the invite");
     await p.getByLabel("Your name").fill("Nadia");
@@ -557,9 +557,9 @@ const scenarios = {
     const p = await person("offline", {}, { ...devices["Pixel 7"], viewport: { width: 839, height: 380 }, serviceWorkers: "block" }); // (its name: lost requests are logged as errors, and are the point)
     await p.addInitScript(() => { delete Element.prototype.requestFullscreen; });
     const got = []; let cut = 0;
-    await p.route(/\/(assets-glb|maps|textures)\//, async (r) => { const u = new URL(r.request().url()).pathname; got.push(u); if (/ember|anims/.test(u) && cut < 4) { cut++; return r.abort("internetdisconnected"); } return r.continue(); });
+    await p.route(/\/(assets-glb|maps|textures)\//, async (r) => { const u = new URL(r.request().url()).pathname; got.push(u); if (/mama|anims/.test(u) && cut < 4) { cut++; return r.abort("internetdisconnected"); } return r.continue(); });
     const first = p.waitForResponse((r) => r.url().includes("anims.glb"), { timeout: LOAD });
-    await p.goto(`${BASE}/duel?m=uttara&s=9&n=Rafi&h=mend&p=875`); await first; await p.getByText("Ready to play.").waitFor({ timeout: LOAD });
+    await p.goto(`${BASE}/duel?m=uttara&s=9&n=Rafi&h=ammu&p=875`); await first; await p.getByText("Ready to play.").waitFor({ timeout: LOAD });
     assert.ok(cut >= 2, "the line was cut"); assert.ok(!got.some((u) => /normal\.webp|arm\.webp|sky\.hdr/.test(u)), "nothing light graphics never use");
     await p.getByRole("button", { name: "Beat Rafi" }).tap(); await p.getByText("Tap to play").waitFor({ timeout: LOAD });
     assert.deepEqual(got.filter((u) => /normal\.webp|sky\.hdr/.test(u)), [], "nor in the match");
@@ -610,7 +610,7 @@ const scenarios = {
       await p.addInitScript(() => { delete Element.prototype.requestFullscreen; });
       const shot = async (n) => { if (process.env.DUEL_SHOTS) await p.screenshot({ path: `${process.env.DUEL_SHOTS}/teams-${w}-${n}.png` }); };
       const btn = (name) => p.getByRole("button", { name, exact: true });
-      const seen = async (l, what) => { const b = await l.boundingBox(); assert.ok(b && b.x >= 0 && b.y >= 0 && b.x + b.width <= w + 1 && b.y + b.height <= h + 1 && b.height >= 40, `${what} is on screen and big enough at ${w}×${h} (${JSON.stringify(b)})`); };
+      const seen = async (l, what) => { let b = await l.boundingBox(); for (let was = null; JSON.stringify(b) !== JSON.stringify(was);) { was = b; await p.waitForTimeout(80); b = await l.boundingBox(); } /* pages rise 14 px as they open */ assert.ok(b && b.x >= 0 && b.y >= 0 && b.x + b.width <= w + 1 && b.y + b.height <= h + 1 && b.height >= 40, `${what} is on screen and big enough at ${w}×${h} (${JSON.stringify(b)})`); };
       await p.goto(BASE);
       await seen(p.getByRole("button", { name: "3v3 against bots" }), "the 3v3 button"); await p.getByRole("button", { name: "3v3 against bots" }).tap();
       await p.waitForTimeout(500); await p.getByRole("radio", { name: /^Standard/ }).tap(); await p.getByRole("radio", { name: /Mirpur/ }).tap();

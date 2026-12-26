@@ -80,10 +80,10 @@ function skeleton(hero: string) {
   const root = new THREE.Group();
   for (const i of gltf.scenes[0].nodes as number[]) root.add(nodes[i]!);
   root.updateMatrixWorld(true);
-  // assets.ts scales each hero to 1.8 m (its bounds; the joints from heel to head top come within 2 %)
+  // assets.ts scales each hero to its height (its bounds; the joints from heel to head top come within 2 %)
   let lo = Infinity, hi = -Infinity;
   root.traverse((o) => { const y = pos(o).y; lo = Math.min(lo, y); hi = Math.max(hi, y); });
-  root.scale.setScalar((1.8 / (hi - lo)) * (VIEW_SCALE[hero] ?? 1));
+  root.scale.setScalar((HEROES.find((h) => h.id === hero)!.tall / (hi - lo)) * (VIEW_SCALE[hero] ?? 1));
   root.updateMatrixWorld(true);
   const bone = (tail: string) => nodes.find((o) => o.name.endsWith(tail))!;
   return { right: bone("RightHand"), left: bone("LeftHand") };
@@ -125,7 +125,7 @@ describe.skipIf(!built)("every hero's hands on every weapon", () => {
           const at = (f: string, p: THREE.Vector3) => `${side} ${f} at ${p.toArray().map((x) => (x * 100).toFixed(1))} cm`;
           // no finger through the part: every joint past the knuckle and every tip stays outside it
           fingers.forEach((f, i) => f.forEach((p) => expect(h.out(p), at(`finger ${i + 1}`, p)).toBeGreaterThan(-0.001)));
-          // the thumb too; the pistol support thumb's root sits in the shooting hand's knuckles on Ember's big rig
+          // the thumb too; the pistol support thumb's root sits in the shooting hand's knuckles on Cha-er Mama's big rig
           thumb!.forEach((p) => expect(h.out(p), at("thumb", p)).toBeGreaterThan(id === "pip" || id === "needle" ? -0.012 : -0.001));
           // wrapped: the middle and ring fingertips come round past the part's middle to its far side, and rest on it
           for (const f of [fingers[1]!, fingers[2]!]) {

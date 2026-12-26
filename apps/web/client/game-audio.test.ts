@@ -18,7 +18,7 @@ const doc = { pointerLockElement: null, fullscreenElement: null, documentElement
 beforeEach(() => { (globalThis as { document?: unknown }).document = doc; });
 afterEach(() => { delete (globalThis as { document?: unknown }).document; });
 
-const six = (): PlayerSetup[] => ["me", "b1", "b2", "b3", "b4", "b5"].map((id, i) => ({ id, name: id, team: i < 3 ? 0 : 1, hero: ["kestrel", "ember", "murk", "lumen", "anvil", "mend"][i]!, bot: i > 0 }));
+const six = (): PlayerSetup[] => ["me", "b1", "b2", "b3", "b4", "b5"].map((id, i) => ({ id, name: id, team: i < 3 ? 0 : 1, hero: ["rider", "mama", "helper", "news", "guard", "ammu"][i]!, bot: i > 0 }));
 type Calls = { said: string[]; hit: boolean[]; beep: number; cues: string[]; ping: boolean[] };
 type Priv = {
   m: Match; paused: boolean; call: number | null; last: number;
@@ -31,7 +31,7 @@ async function game() {
   const { LocalGame } = await import("./game");
   const el = () => ({ style: { setProperty() {} }, classList: { add() {}, remove() {} } }) as unknown as HTMLElement;
   const canvas = { getBoundingClientRect: () => ({ width: 800, height: 600 }), requestPointerLock() {} } as unknown as HTMLCanvasElement;
-  const g = new LocalGame(canvas, {} as never, { hero: "kestrel", difficulty: "normal", name: "Ada", settings: structuredClone(DEFAULTS.settings) }, () => {}, { blind: el(), crosshair: el(), perf: el() });
+  const g = new LocalGame(canvas, {} as never, { hero: "rider", difficulty: "normal", name: "Ada", settings: structuredClone(DEFAULTS.settings) }, () => {}, { blind: el(), crosshair: el(), perf: el() });
   const p = g as unknown as Priv;
   p.m = createMatch({ players: six(), seed: 7, mode: "standard" });
   const calls: Calls = { said: [], hit: [], beep: 0, cues: [], ping: [] };
@@ -50,7 +50,7 @@ describe("LocalGame audio", () => {
     m.players[0]!.hp = 20;
     for (let i = 0; i < 2; i++) p.handle([{ t: "hit", id: "me", by: "b4", dmg: 5, head: false }]);
     p.handle([{ t: "match", winner: 0, reason: "" }]);
-    expect(calls.said).toEqual(["kestrel start", "lumen ult", "ember kill", "kestrel kill", "kestrel kill", "kestrel multi", "kestrel low", "kestrel win"]);
+    expect(calls.said).toEqual(["rider start", "news ult", "mama kill", "rider kill", "rider kill", "rider multi", "rider low", "rider win"]);
   });
   it("every line a hero can say has a recording", async () => {
     const { existsSync } = await import("node:fs");

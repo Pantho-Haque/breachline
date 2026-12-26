@@ -1,6 +1,7 @@
 // Loads hero models (glb, packed by tools/cast/pack.sh) and the shared animation set. Locally the clips are the
 // Mixamo FBX files copied by `pnpm assets`; for deploys, tools/convert.mjs makes compressed .glb files and NEXT_PUBLIC_ASSET_FORMAT=glb.
 import * as THREE from "three";
+import { HEROES } from "@tokkor/game";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
@@ -137,7 +138,7 @@ export async function loadAssets(heroIds: string[]): Promise<Assets> {
       const height = new THREE.Box3().setFromObject(scene).getSize(new THREE.Vector3()).y || 180;
       let hips = 0;
       scene.traverse((o) => { if (!hips && /Hips$/.test(o.name)) hips = o.position.length(); });
-      heroes.set(id, { model: scene, scale: 1.8 / height, hips });
+      heroes.set(id, { model: scene, scale: (HEROES.find((h) => h.id === id)?.tall ?? 1.8) / height, hips });
     }),
   ]);
 

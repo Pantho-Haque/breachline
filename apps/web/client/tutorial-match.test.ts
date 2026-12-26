@@ -79,19 +79,19 @@ describe("the training against the real rules", () => {
   for (const h of HEROES) it(`${h.name}: every step finishes by doing what it says (Kiln)`, () => {
     expect(fullRun(h.id)).toBe("done");
   });
-  for (const map of Object.keys(MAPS).filter((k) => k !== "kiln")) it(`${map}: the range works there too (Kestrel)`, () => {
-    expect(fullRun("kestrel", map)).toBe("done");
+  for (const map of Object.keys(MAPS).filter((k) => k !== "kiln")) it(`${map}: the range works there too (Delivery Bhai)`, () => {
+    expect(fullRun("rider", map)).toBe("done");
   });
 
   it("doing nothing for a minute finishes nothing; walking into a wall doesn't count as moving", () => {
-    const { t, play } = range("anvil");
+    const { t, play } = range("guard");
     play(60);
     expect(t.step).toBe(0);
     expect(t.view(String).progress).toBe(0);
   });
 
   it("the steps finish in order: shooting before you're asked to doesn't skip ahead", () => {
-    const { t, m, play, me } = range("mend");
+    const { t, m, play, me } = range("ammu");
     buy(m, "me", "lancer");
     play(3, (i) => ({ slot: "primary", fire: i % 10 === 0, reload: i === 100, ads: 1 }));
     expect(t.step).toBeLessThanOrEqual(1); // looking happened (recoil turns the view), nothing past it
@@ -103,7 +103,7 @@ describe("the training against the real rules", () => {
 describe("practice range for the training", () => {
   it("you start with no primary (so 'Buy a gun' isn't done before it's asked) and standing still targets ahead", () => {
     for (const map of Object.keys(MAPS)) {
-      const { me, m } = range("kestrel", map);
+      const { me, m } = range("rider", map);
       expect(me.primary).toBeNull();
       expect(m.players.filter((p) => p.dummy && Math.hypot(p.vel.x, p.vel.z) < 0.1).length).toBeGreaterThan(0);
     }

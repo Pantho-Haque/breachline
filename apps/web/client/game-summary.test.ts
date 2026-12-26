@@ -17,7 +17,7 @@ const doc = { pointerLockElement: null, fullscreenElement: null, documentElement
 beforeEach(() => { (globalThis as { document?: unknown }).document = doc; });
 afterEach(() => { delete (globalThis as { document?: unknown }).document; });
 
-const six = (): PlayerSetup[] => ["me", "b1", "b2", "b3", "b4", "b5"].map((id, i) => ({ id, name: ["Ada", "Rook", "Sable", "Vane", "Fen", "Iris"][i]!, team: i < 3 ? 0 : 1, hero: ["kestrel", "ember", "murk", "lumen", "anvil", "mend"][i]!, bot: i > 0 }));
+const six = (): PlayerSetup[] => ["me", "b1", "b2", "b3", "b4", "b5"].map((id, i) => ({ id, name: ["Ada", "Rakib", "Shuvo", "Tanvir", "Nila", "Mitu"][i]!, team: i < 3 ? 0 : 1, hero: ["rider", "mama", "helper", "news", "guard", "ammu"][i]!, bot: i > 0 }));
 type Priv = { m: Match; finish(): void; objectives: Map<string, number> };
 
 async function ended(setup: (m: Match, p: Priv) => void) {
@@ -25,7 +25,7 @@ async function ended(setup: (m: Match, p: Priv) => void) {
   let hud: HudState | null = null;
   const el = () => ({ style: { setProperty() {} }, classList: { add() {}, remove() {} } }) as unknown as HTMLElement;
   const canvas = { getBoundingClientRect: () => ({ width: 800, height: 600 }), requestPointerLock() {} } as unknown as HTMLCanvasElement;
-  const g = new LocalGame(canvas, {} as never, { hero: "kestrel", difficulty: "normal", name: "Ada", settings: structuredClone(DEFAULTS.settings) }, (s) => { hud = s; }, { blind: el(), crosshair: el(), perf: el() });
+  const g = new LocalGame(canvas, {} as never, { hero: "rider", difficulty: "normal", name: "Ada", settings: structuredClone(DEFAULTS.settings) }, (s) => { hud = s; }, { blind: el(), crosshair: el(), perf: el() });
   const p = g as unknown as Priv;
   p.m = createMatch({ players: six(), seed: 7, mode: "standard" });
   setup(p.m, p);
@@ -43,26 +43,26 @@ describe("match MVP", () => {
 
   it("goes to the only player who did anything, even with damage alone", async () => {
     const o = await ended((m) => { pl(m, "b4").damage = 12; });
-    expect(o.mvp).toMatchObject({ name: "Fen", ally: false, kills: 0, damage: 12 });
+    expect(o.mvp).toMatchObject({ name: "Nila", ally: false, kills: 0, damage: 12 });
   });
 
   it("weighs a kill as 150 damage and a plant or defuse as 100", async () => {
     const kills = await ended((m) => { pl(m, "b1").kills = 1; pl(m, "b2").damage = 149; });
-    expect(kills.mvp?.name).toBe("Rook");
+    expect(kills.mvp?.name).toBe("Rakib");
     const dmg = await ended((m) => { pl(m, "b1").kills = 1; pl(m, "b2").damage = 151; });
-    expect(dmg.mvp?.name).toBe("Sable");
+    expect(dmg.mvp?.name).toBe("Shuvo");
     const obj = await ended((m, p) => { pl(m, "b1").damage = 150; pl(m, "me").damage = 60; p.objectives.set("me", 1); });
     expect(obj.mvp).toMatchObject({ name: "Ada", ally: true });
   });
 
   it("keeps the first of a tie (roster order) and rounds damage", async () => {
     const o = await ended((m) => { pl(m, "b3").damage = 99.6; pl(m, "b5").damage = 99.6; });
-    expect(o.mvp).toMatchObject({ name: "Vane", damage: 100 });
+    expect(o.mvp).toMatchObject({ name: "Tanvir", damage: 100 });
   });
 
   it("skips practice dummies", async () => {
     const o = await ended((m) => { const d = pl(m, "b5"); d.dummy = { anchor: d.pos, strafe: false, label: "Dummy" }; d.damage = 900; pl(m, "b1").damage = 5; });
-    expect(o.mvp?.name).toBe("Rook");
+    expect(o.mvp?.name).toBe("Rakib");
   });
 });
 

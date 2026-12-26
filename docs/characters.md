@@ -1,10 +1,11 @@
 # Characters
 
-Six original Bangladeshi characters replace the Mixamo heroes. Each takes over one hero's abilities, so the rules do not change.
+Six original Bangladeshi characters replace the Mixamo heroes. Each took over one hero's abilities, so the rules did not change.
 The source of truth for looks, voices and lines is [`tools/cast/cast.json`](../tools/cast/cast.json). Names and blurbs shown in the game are in
-`packages/game/src/data.ts`. **The ids stay the old ones** (`kestrel`, `ember`, …): saves, duel links and the net code know them.
+`packages/game/src/data.ts`. The id of each is in the table. Saves and duel links made before 26 December 2026 hold the
+first cast's ids; `heroId()` in the same file turns them into the new ones.
 
-| Character | Replaces | Voice | In the game since 2026-12-25 |
+| Character | Took over from | Voice | In the game since 2026-12-25 |
 |---|---|---|---|
 | **ডেলিভারি ভাই** (Delivery Bhai, `rider`) | kestrel | Puck | Drawn skin; photo-real face in January |
 | **চায়ের মামা** (Cha-er Mama, `mama`) | ember | Charon | Photo-real invented face |
@@ -37,8 +38,38 @@ The source of truth for looks, voices and lines is [`tools/cast/cast.json`](../t
 - Check every side, not only the front: the first helmet, strap and collar were wrong only from the side.
 - Skin is built in layers: photo, tint, blotches, darker under-eyes, oily nose and forehead, spots, pores, single beard hairs. One flat tint looks like plastic. Judge it with the `skin` and `skin_side` close-ups in `photo.py`.
 - Faces are mixed from general features plus an expression. Never model one from a photo of a known person.
-- In the game: at most 24,000 triangles, one mesh and one material each (`tools/cast/pack.py`), under 1 MB per character.
+- In the game: at most 30,000 triangles, one mesh and one material each (`tools/cast/pack.py`), under 1 MB per character.
 - Test the game's run pose, front and back. Standing still hides cloth that pokes through.
+
+## Bodies
+
+`tools/cast/build.py` gives each character their own build when they are packed: how wide, deep and long each part of the body is.
+Skin, cloth and gear change together. How they carry themselves (stoop, lean, feet) is `BEARING` in `apps/web/client/stance.ts`.
+The references are jobs, never a person.
+
+| Character | Height | Drawn from | Body | Bearing |
+|---|---|---|---|---|
+| Delivery Bhai | 1.80 m | a cyclist in his twenties | wide shoulders, flat stomach, strong legs | leans forward, on his toes |
+| Cha-er Mama | 1.70 m | a tea-stall owner of fifty | round belly, thick arms, short neck | planted, leaning back a little |
+| Bus Helper | 1.87 m | a helper hanging off the bus door all day | tall, wiry, long arms and legs | slouched, one hip out |
+| News Reader | 1.76 m | a presenter on camera | slim, long neck, narrow shoulders | upright |
+| Darwan Chacha | 1.90 m with the cap | a retired night guard | big-boned and gaunt, large hands, thin legs | bent upper back |
+| Ammu | 1.65 m | a mother in her fifties | the shortest, full hips and arms | weight low and forward |
+
+![Five of the six with the same rifle: five heights, five ways of standing](cast-bodies.png)
+
+**Hands on the gun.** The clips were made for one rifle. After each clip, `stance.ts` puts the stock to the shoulder, reaches both arms
+for that gun's own grips (`grips()` in `guns.ts`, the same as in first person) and closes the fingers on it. The gun comes down on a run.
+The menu uses the same code, with the gun carried low across the body. A pistol is held thumbs forward: the right palm behind the grip,
+the left hand round the front of the right one.
+
+![The menu pose: both hands on the rifle, elbows down](cast-hold.png)
+
+**Arms.** `arms()` in `tools/cast/build.py` makes a real elbow: extra rings of triangles round the joint, a bend within 4 cm, a
+narrower joint and a fuller forearm. The upper arm is longer than the forearm, as in a person. Before this the two were equal and the bend was
+spread over a third of the arm, so arms curved like a hose. `LOOK=<folder>` with `pack.py` shows the shapes with bent arms in seconds.
+
+Try a change with every gun and in every movement: a pose that looks right standing can split the cloth in a jump.
 
 ## Looks and lines
 

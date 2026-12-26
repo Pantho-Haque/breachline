@@ -22,8 +22,8 @@ import { keyLabel, objectiveOf, type ObjectiveState } from "./objective";
 
 const DT = 1 / 60;
 /** Bot names: b1..b5 take botNames(you)[0..4] (b1, b2 are your teammates). */
-export const NAMES = ["Rook", "Sable", "Vane", "Fen", "Iris", "Juno", "Quill", "Otter"];
-/** The five bot names for a match, skipping one that matches your callsign (no "Rook killed Rook"). */
+export const NAMES = ["Rakib", "Shuvo", "Tanvir", "Nila", "Mitu", "Jamal", "Babu", "Sumi"];
+/** The five bot names for a match, skipping one that matches your callsign (no "Rakib killed Rakib"). */
 export const botNames = (you: string) => NAMES.filter((n) => n.toLowerCase() !== callsign(you).toLowerCase()).slice(0, 5);
 
 export interface RoundResult { won: boolean; reason: string; atk: boolean }
@@ -755,6 +755,7 @@ export class LocalGame {
     }
   }
   private footsteps(ear: { x: number; y: number; z: number }) {
+    if (["mirpur", "gulshan2", "uttara"].includes(this.m.map.id)) this.sound.street(ear, this.controls.yaw);
     const view = this.viewTarget();
     for (const p of this.m.players) {
       const speed = Math.hypot(p.vel.x, p.vel.z);
