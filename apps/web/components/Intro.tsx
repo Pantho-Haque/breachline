@@ -8,6 +8,7 @@
 import { useEffect } from "react";
 import { Logo } from "@/components/Logo";
 import { goFull } from "@/lib/fullscreen";
+import "@/lib/install";
 import { isTouch } from "@/lib/touch";
 import "./intro.css";
 

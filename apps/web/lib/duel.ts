@@ -21,8 +21,9 @@ export const PLACE: Record<DuelMap, [string, string, string]> = { mirpur: ["ржор
 export const duelScore = (r: { kills: number; headshots: number; deaths: number }) =>
   Math.min(MAX_SCORE, Math.max(0, r.kills * 100 + r.headshots * 25 - r.deaths * 25));
 
-export function newDuel(difficulty: Difficulty, rnd = Math.random): Duel {
-  return { map: DUEL_MAPS[Math.floor(rnd() * DUEL_MAPS.length)]!, seed: 1 + Math.floor(rnd() * 99999), difficulty };
+/** `map`: the player's own pick; anything that isn't a duel map means a random one. */
+export function newDuel(difficulty: Difficulty, rnd = Math.random, map?: string): Duel {
+  return { map: DUEL_MAPS.find((m) => m === map) ?? DUEL_MAPS[Math.floor(rnd() * DUEL_MAPS.length)]!, seed: 1 + Math.floor(rnd() * 99999), difficulty };
 }
 
 export function duelQuery(d: Duel): string {

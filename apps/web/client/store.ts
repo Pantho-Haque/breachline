@@ -10,30 +10,66 @@ const urls = new Map<string, string>();
 /** The stored copy of a game file once download() has run; the plain path otherwise (and for files the build didn't list). */
 export const fileUrl = (path: string) => urls.get(path) ?? path;
 
+/** What a phone waits for: it plays on light graphics, which read no sky and only the colour of a surface, and only the
+ *  duel's places. Those come one at a time (place(), below); a file left out here still loads by its plain path if asked for. */
+export const forPhone = (path: string) => !path.startsWith("/maps/") && !path.endsWith(".hdr") && (!path.startsWith("/textures/") || (path.endsWith("/color.webp") && !/^\/textures\/(salt|concrete|cap)\//.test(path)));
+
 /** Bytes still to fetch this visit; `update`: an earlier version is stored, so this is an update, not the first install. */
 export interface Download { loaded: number; total: number; update: boolean }
 
 const keyOf = (u: string) => { const x = new URL(u, location.href); return x.pathname + x.search; };
 
+const STALL = 20_000; // no bytes for this long: the connection is dead even if nobody said so
+const TRIES = 5;
+/** A pause before the next try: longer each time, over at once when the phone is back online. */
+const pause = (n: number) => new Promise<void>((r) => { const go = () => { clearTimeout(t); globalThis.removeEventListener?.("online", go); r(); }, t = setTimeout(go, Math.min(8000, 500 * 2 ** n)); globalThis.addEventListener?.("online", go); });
+
 /** Fetches a file, reporting bytes as they arrive (taken back if it fails, so a retry doesn't count them twice). */
 async function fetchCounting(url: string, add: (n: number) => void): Promise<Blob> {
   let got = 0;
+  const stop = new AbortController();
+  let dead = setTimeout(() => stop.abort(), STALL);
+  const alive = () => { clearTimeout(dead); dead = setTimeout(() => stop.abort(), STALL); };
   try {
     // no-store: the copy kept is the one in Cache Storage, not a second one in the browser's HTTP cache
-    const res = await fetch(url, { cache: "no-store" });
+    const res = await fetch(url, { cache: "no-store", signal: stop.signal });
     if (!res.ok || !res.body) throw new Error(`${url}: HTTP ${res.status}`);
     const parts: BlobPart[] = [];
     const reader = res.body.getReader();
-    for (let r = await reader.read(); !r.done; r = await reader.read()) { parts.push(r.value); got += r.value.length; add(r.value.length); }
+    for (let r = await reader.read(); !r.done; r = await reader.read()) { parts.push(r.value); alive(); got += r.value.length; add(r.value.length); }
     return new Blob(parts, { type: res.headers.get("content-type") ?? "" });
   } catch (e) {
     add(-got);
     throw e;
-  }
+  } finally { clearTimeout(dead); }
 }
 
-/** Makes every listed file available from this device, fetching only those missing or changed. Rejects if one can't be fetched (twice). */
-export async function download(onProgress: (d: Download) => void): Promise<void> {
+/** A few tries, so a lift, a tunnel or a load-shedding router doesn't end the download. */
+async function fetchFile(url: string, add: (n: number) => void): Promise<Blob> {
+  for (let n = 0; ; n++) try { return await fetchCounting(url, add); } catch (e) { if (n >= TRIES - 1) throw e; await pause(n); }
+}
+
+const getting = new Map<string, Promise<void>>();
+/** One file kept on this device: a phone's map. Asked for twice at once, it is fetched once. */
+export function place(path: string): Promise<void> {
+  const known = MANIFEST[path];
+  if (!known || urls.has(path)) return Promise.resolve();
+  let job = getting.get(path);
+  if (!job) {
+    const key = `${path}?v=${known[0]}`;
+    job = (async () => {
+      const store = await globalThis.caches?.open(STORE).catch(() => null) ?? null;
+      let blob = await store?.match(key).then((r) => r?.blob()).catch(() => undefined);
+      if (!blob) { blob = await fetchFile(key, () => {}); await store?.put(key, new Response(blob, { headers: { "content-type": blob.type } })).catch(() => {}); }
+      urls.set(path, URL.createObjectURL(blob));
+    })().finally(() => getting.delete(path));
+    getting.set(path, job);
+  }
+  return job;
+}
+
+/** Makes every listed file (`want`: only those) available from this device, fetching only those missing or changed. Rejects if one can't be fetched. */
+export async function download(onProgress: (d: Download) => void, want = (_path: string) => true): Promise<void> {
   // Cache Storage is missing on plain-http origins and can refuse (private windows): then files are kept in memory for this visit.
   const store = await globalThis.caches?.open(STORE).catch(() => null) ?? null;
   // Files kept under the game's first name move over instead of downloading again.
@@ -43,7 +79,7 @@ export async function download(onProgress: (d: Download) => void): Promise<void>
     await caches.delete("breachline-files");
   }
   const stored = new Set(((await store?.keys().catch(() => [])) ?? []).map((r) => keyOf(r.url)));
-  const files = Object.entries(MANIFEST).filter(([path]) => !urls.has(path)).map(([path, [hash, size]]) => ({ path, size, key: `${path}?v=${hash}` }));
+  const files = Object.entries(MANIFEST).filter(([path]) => !urls.has(path) && want(path)).map(([path, [hash, size]]) => ({ path, size, key: `${path}?v=${hash}` }));
   const missing = files.filter((f) => !stored.has(f.key));
   const d: Download = { loaded: 0, total: missing.reduce((s, f) => s + f.size, 0), update: stored.size > 0 };
   const add = (n: number) => { d.loaded += n; onProgress({ ...d }); };
@@ -51,7 +87,7 @@ export async function download(onProgress: (d: Download) => void): Promise<void>
   await Promise.all(files.map(async (f) => {
     let blob = stored.has(f.key) ? await store!.match(f.key).then((r) => r?.blob()).catch(() => undefined) : undefined;
     if (!blob) {
-      blob = await fetchCounting(f.key, add).catch(() => fetchCounting(f.key, add)); // one retry for a dropped connection
+      blob = await fetchFile(f.key, add);
       await store?.put(f.key, new Response(blob, { headers: { "content-type": blob.type } })).catch(() => {}); // disk full: in memory this visit
     }
     urls.set(f.path, URL.createObjectURL(blob));

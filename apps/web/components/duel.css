@@ -20,7 +20,7 @@
 .duel-side h2 { font-size: 1.7rem; line-height: 1.2; overflow-wrap: anywhere; }
 .duel-score { display: flex; align-items: baseline; gap: 10px; }
 .duel-score b { font: 900 3.4rem / 1 var(--display); color: var(--accent); font-variant-numeric: tabular-nums; }
-.duel-score span { color: var(--muted); }
+.duel-score span { color: var(--muted); } .duel-score em { font: 800 1rem/1 var(--display); color: #ffd21f; }
 .duel-cast { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .duel-cast button { all: unset; box-sizing: border-box; cursor: pointer; display: grid; justify-items: center; gap: 1px; padding: 6px 2px 5px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--surface-2); text-align: center; }
 .duel-cast i { font-style: normal; font-size: 1.35rem; line-height: 1.2; }
@@ -60,6 +60,8 @@
 .duel-card .big { font: 900 3.2rem / 1 var(--display); color: #fff; }
 .duel-card .field { width: 100%; text-align: left; font-size: 0.9rem; }
 .duel-card input { width: 100%; min-height: 46px; font-size: 16px; } /* under 16 px, iPhones zoom the page in on focus */
+.duel-set { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; }
+.duel-card select { width: 100%; min-height: 46px; padding: 0 12px; font: inherit; font-size: 16px; color: var(--text); appearance: none; background: var(--surface-2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%23ffd21f' stroke-width='2'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 14px center / 12px; border: 1px solid var(--line); border-radius: 6px; }
 .duel-card a.pn-sub { padding: 11px 16px; }
 @media (max-width: 760px) and (min-height: 501px) {
   .duel-page { padding: calc(20px + env(safe-area-inset-top)) 18px calc(20px + env(safe-area-inset-bottom)); }
@@ -68,11 +70,13 @@
 }
 @media (max-height: 500px) and (min-width: 561px) { /* held sideways: the pitch on the left, the form on the right */
   .duel-page { padding: 14px calc(20px + env(safe-area-inset-right)) 14px calc(20px + env(safe-area-inset-left)); }
-  .duel-card { width: min(760px, 100%); display: grid; grid-template-columns: 1fr 1fr; gap: 8px 24px; padding: 14px 22px; outline-width: 5px; align-items: center; }
+  .duel-card { width: min(760px, 100%); display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px 12px; padding: 14px 22px; outline-width: 5px; align-items: center; }
   .duel-card > :is(h1, p, img, .duel-heroes) { grid-column: 1; }
-  .duel-card > img ~ .duel-heroes { grid-column: 2; }
-  .duel-card .duel-turn { display: none; }
-  .duel-card > :is(.field, .pn-btn, a) { grid-column: 2; }
+  .duel-card > :is(h1, p, img, .duel-heroes) { margin-right: 12px; }
+  .duel-card > img ~ .duel-heroes { grid-column: 2 / -1; margin-right: 0; }
+  .duel-card :is(.duel-turn, .field span[lang]), .duel-card:not(:has(> img)) > p:not(.pn-sub) { display: none; }
+  .duel-card > :is(.field, .duel-set, .pn-btn, a) { grid-column: 2 / -1; }
+  .duel-card > .field:has(+ .field) { grid-column: 2; } .duel-card > .field + .field { grid-column: 3; }
   .duel-card h1 { font-size: 2.3rem; line-height: 1.1; }
   .duel-card > img { width: 84px; height: 84px; justify-self: center; }
   .duel-card .big { font-size: 2rem; }

@@ -104,7 +104,7 @@ describe("storage: key-map migration", () => {
 
   it("save then load round-trips every key", () => {
     const values = {
-      profile: { name: "Ada", hero: "murk", difficulty: "hard", mode: "fast", trained: true, map: "uttara" },
+      profile: { name: "Ada", hero: "murk", difficulty: "hard", mode: "fast", trained: true, map: "uttara", thumbs: false },
       settings: { ...structuredClone(DEFAULTS.settings), fov: 105, keys: { ...DEFAULT_KEYS, jump: "KeyJ" }, crosshair: { ...DEFAULT_CROSSHAIR, dot: false } },
       history: [rec()],
       stats: { ...DEFAULTS.stats, kills: 3 },

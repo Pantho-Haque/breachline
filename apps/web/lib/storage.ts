@@ -7,10 +7,11 @@ export type Action =
   | "forward" | "back" | "left" | "right" | "jump" | "crouch" | "walk" | "reload" | "use"
   | "buy" | "scoreboard" | "primary" | "sidearm" | "knife" | "abilityC" | "abilityQ" | "abilityE" | "abilityX" | "ping" | "drop" | "comms" | "reset" | "dropCharge" | "tacmap";
 
-/** `trained`: finished the guided training (the menu stops offering it first). `map`: a map id, or "random". */
-export interface Profile { name: string; hero: string; difficulty: Difficulty; mode: Mode; trained: boolean; map: string }
+/** `trained`: finished the guided training (the menu stops offering it first). `map`: a map id, or "random". `thumbs`: has walked, looked and shot on a touch screen once. */
+export interface Profile { name: string; hero: string; difficulty: Difficulty; mode: Mode; trained: boolean; map: string; thumbs: boolean }
 export interface Settings {
   sensitivity: number; // 1 = 0.0022 rad per pixel
+  aimSensitivity: number; // times that while zoomed
   fov: number; // degrees across a 16:9 screen
   volume: number; // 0..1
   musicVolume: number; // 0..1, menu and hero-select music
@@ -23,7 +24,18 @@ export interface Settings {
   minimapRotate: boolean; // minimap turns with you instead of staying north-up
   keys: Record<Action, string>;
   crosshair: Crosshair;
+  touch: TouchSettings;
 }
+/** Thumbs (components/TouchControls.tsx). `layout`: buttons moved from where they start, as a share of the screen, and their size. */
+export interface TouchSettings {
+  autoFire: boolean; // shoots by itself when the crosshair is on an enemy
+  help: "off" | "normal" | "strong"; // slower turning on an enemy, and a light pull (client/aim.ts)
+  leftFire: boolean; // a second fire button, for the other hand
+  gyro: "off" | "aim" | "always"; gyroSpeed: number; // tilting the phone turns the view
+  buzz: boolean; opacity: number;
+  layout: Record<string, { x: number; y: number; s: number }>;
+}
+export const DEFAULT_TOUCH: TouchSettings = { autoFire: false, help: "normal", leftFire: false, gyro: "off", gyroSpeed: 1, buzz: true, opacity: 1, layout: {} };
 /** Crosshair look, in CSS pixels. Length 0 hides the four lines. */
 export interface Crosshair { color: string; length: number; gap: number; thickness: number; dot: boolean; outline: boolean; }
 export const DEFAULT_CROSSHAIR: Crosshair = { color: "#7dffd0", length: 9, gap: 6, thickness: 2, dot: true, outline: true };
@@ -41,12 +53,14 @@ export const DEFAULT_KEYS: Record<Action, string> = {
   dropCharge: "Digit4", tacmap: "KeyM",
 };
 export const DEFAULTS = {
-  profile: { name: "Player", hero: "kestrel", difficulty: "easy", mode: "standard", trained: false, map: "random" } as Profile,
-  settings: { sensitivity: 1, fov: 103, volume: 0.6, musicVolume: 0.5, menuSound: true, voice: true, preset: "medium", highlight: "#ff3b6b", reducedFlash: false, aimToggle: false, minimapRotate: false, keys: DEFAULT_KEYS, crosshair: DEFAULT_CROSSHAIR } as Settings,
+  profile: { name: "Player", hero: "kestrel", difficulty: "easy", mode: "standard", trained: false, map: "random", thumbs: false } as Profile,
+  settings: { sensitivity: 1, aimSensitivity: 1, fov: 103, volume: 0.6, musicVolume: 0.5, menuSound: true, voice: true, preset: "medium", highlight: "#ff3b6b", reducedFlash: false, aimToggle: false, minimapRotate: false, keys: DEFAULT_KEYS, crosshair: DEFAULT_CROSSHAIR, touch: DEFAULT_TOUCH } as Settings,
   history: [] as MatchRecord[],
   stats: { matches: 0, wins: 0, losses: 0, draws: 0, kills: 0, deaths: 0, headshots: 0, shots: 0, hits: 0, xp: 0, winDay: "" } as Stats,
   /** hero id → mastery XP (lib/progress.ts masteryOf) */
   mastery: {} as Record<string, number>,
+  /** Best duel score at each bot level. */
+  best: {} as Record<string, number>,
 };
 type Key = keyof typeof DEFAULTS;
 const storageKey = (k: Key) => `tokkor:v1:${k}`;
@@ -75,7 +89,7 @@ export function load<K extends Key>(k: K): (typeof DEFAULTS)[K] {
     if (!raw) return structuredClone(fallback);
     const value = JSON.parse(raw);
     if (k === "history") return (Array.isArray(value) ? value.filter(isRecord) : []) as (typeof DEFAULTS)[K];
-    if (k === "mastery") return Object.fromEntries(Object.entries(isObj(value) ? value : {}).filter(([, v]) => typeof v === "number" && Number.isFinite(v) && v >= 0)) as (typeof DEFAULTS)[K];
+    if (k === "mastery" || k === "best") return Object.fromEntries(Object.entries(isObj(value) ? value : {}).filter(([, v]) => typeof v === "number" && Number.isFinite(v) && v >= 0)) as (typeof DEFAULTS)[K];
     const merged = typed(fallback as object, value) as Record<string, unknown>;
     if (k === "profile") {
       merged.difficulty = oneOf(merged.difficulty, ["easy", "normal", "hard"], DEFAULTS.profile.difficulty);
@@ -85,13 +99,17 @@ export function load<K extends Key>(k: K): (typeof DEFAULTS)[K] {
     if (k === "settings") {
       const s = merged as unknown as Settings, v = isObj(value) ? value : {};
       s.volume = clamp(s.volume, 0, 1); s.musicVolume = clamp(s.musicVolume, 0, 1);
-      s.sensitivity = clamp(s.sensitivity, 0.2, 3); s.fov = clamp(s.fov, 70, 110); // the Settings sliders' ranges
+      s.sensitivity = clamp(s.sensitivity, 0.2, 3); s.aimSensitivity = clamp(s.aimSensitivity, 0.2, 2); s.fov = clamp(s.fov, 70, 110); // the Settings sliders' ranges
       s.preset = oneOf(s.preset, ["low", "medium", "high"], DEFAULTS.settings.preset);
       // a key added since the save (4, M) stays unbound if the player already uses its default for something else
       const saved = Object.fromEntries(Object.entries(isObj(v.keys) ? v.keys : {}).filter(([a, c]) => Object.hasOwn(DEFAULT_KEYS, a) && typeof c === "string"));
       const used = new Set(Object.values(saved));
       s.keys = { ...DEFAULT_KEYS, ...saved };
       for (const [a, code] of Object.entries(DEFAULT_KEYS)) if (!(a in saved) && used.has(code)) s.keys[a as Action] = "";
+      const t = (s.touch = typed(DEFAULT_TOUCH, v.touch)), moved = isObj(v.touch) && isObj(v.touch.layout) ? v.touch.layout : {};
+      t.help = oneOf(t.help, ["off", "normal", "strong"], "normal");
+      t.gyro = oneOf(t.gyro, ["off", "aim", "always"], "off"); t.gyroSpeed = clamp(t.gyroSpeed, 0.2, 3); t.opacity = clamp(t.opacity, 0.3, 1);
+      t.layout = Object.fromEntries(Object.entries(moved).filter(([, b]) => isObj(b)).map(([k, b]) => { const p = typed({ x: 0, y: 0, s: 1 }, b); return [k, { x: clamp(p.x, -1, 1), y: clamp(p.y, -1, 1), s: clamp(p.s, 0.6, 1.8) }]; }));
       const x = (s.crosshair = typed(DEFAULT_CROSSHAIR, v.crosshair)); // the Crosshair sliders' ranges; a colour the picker can show
       x.length = clamp(x.length, 0, 20); x.gap = clamp(x.gap, 0, 20); x.thickness = clamp(x.thickness, 1, 6);
       if (!/^#[0-9a-f]{6}$/i.test(x.color)) x.color = DEFAULT_CROSSHAIR.color;

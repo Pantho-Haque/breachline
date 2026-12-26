@@ -8,7 +8,9 @@ import { HEROES, heroById, type AbilityKey } from "@tokkor/game";
 import { AbilityDemo } from "@/client/abilityDemo";
 import { loadAssets, type Assets, type ClipName } from "@/client/assets";
 import { gunMesh, holdKind, measureHolds } from "@/client/guns";
-import { download, type Download } from "@/client/store";
+import { download, forPhone, place, type Download } from "@/client/store";
+import { DUEL_MAPS } from "@/lib/duel";
+import { isTouch } from "@/lib/touch";
 
 /** download: fetching game files (bytes in loaded/total; total 0 = all already on this device); prepare: reading them. */
 export interface LoadState extends Download { phase: "download" | "prepare" | "done" | "failed" }
@@ -32,10 +34,15 @@ export function sharedAssets(onState?: (s: LoadState) => void): { assets: Promis
   if (onState) { listeners.add(onState); onState(state); }
   if (!job) {
     emit({ phase: "download", loaded: 0, total: 0, update: false });
+    const touch = isTouch();
     let live = true; // once this attempt fails, files still arriving from it must not overwrite the failure (or a retry's bar)
-    job = download((d) => { if (live) emit({ ...d, phase: "download" }); })
+    job = download((d) => { if (live) emit({ ...d, phase: "download" }); }, touch ? forPhone : undefined)
       .then(() => { emit({ ...state, phase: "prepare" }); return loadAssets(HEROES.map((h) => h.id)); })
-      .then((a) => { emit({ ...state, phase: "done" }); return a; }, (e: unknown) => {
+      .then((a) => {
+        emit({ ...state, phase: "done" });
+        if (touch) void (async () => { for (const m of DUEL_MAPS) await place(`/maps/${m}.glb`).catch(() => {}); })(); // one after another, behind whatever the player does
+        return a;
+      }, (e: unknown) => {
         console.error(e);
         live = false;
         job = null; // the next call retries; files that did arrive are kept

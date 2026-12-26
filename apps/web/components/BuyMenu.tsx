@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type 
 import { ARMOR, ECONOMY, KNIFE, PENETRATION, WEAPONS, heroById, type Weapon } from "@tokkor/game";
 import type { HudState } from "@/client/game";
 import { uiSound } from "@/client/music";
+import { isTouch } from "../lib/touch";
 import { AbilityIcon } from "./AbilityIcon";
 import { Portrait } from "./Portrait";
 import "./menus.css"; // also carries the scoreboard and match summary styles: keep it loaded from here
@@ -97,7 +98,7 @@ export function BuyMenu({ s, onBuy, onSell, onRequest, onClose }: { s: HudState;
   const sellable = (id: string) => !free && s.bought[id] !== undefined;
   const click = (id: string) => {
     setPinned(id);
-    if (full(id)) return; // already yours: no buy, no deny buzz
+    if (full(id)) { if (isTouch()) onSell(id); return; } // already yours: no buy, no deny buzz; a thumb has no right click, so a second tap sells it back
     if (askable(id)) onRequest!(id);
     else if (cant(id)) uiSound.uiDeny?.();
     else { onBuy(id); uiSound.uiBuy?.(); setToast((t) => ({ id, n: (t?.n ?? 0) + 1 })); }
@@ -274,7 +275,7 @@ export function BuyMenu({ s, onBuy, onSell, onRequest, onClose }: { s: HudState;
             : s.round === s.objective.swapAfter ? <>Sides swap next round · everyone restarts on <b><Cr />{fmt(ECONOMY.start)}</b></>
             : <>Next round at least <b><Cr />{fmt(Math.min(ECONOMY.cap, s.me.funds + s.lossBonus))}</b></>}</small>
         </div>}
-        <button type="button" className="btn primary bx-done" onClick={onClose}>Done · B</button>
+        <button type="button" className="btn primary bx-done" onClick={onClose}>Done{isTouch() ? "" : " · B"}</button>
       </header>
       <div className={`bx-strip${suggestion.items.length ? " has" : ""}`}>
         {suggestion.items.length > 0 && <>
@@ -282,6 +283,7 @@ export function BuyMenu({ s, onBuy, onSell, onRequest, onClose }: { s: HudState;
           <b>{suggestion.items.map((x) => x.name).join(" + ")}</b>
           <button type="button" className="btn" onClick={() => { for (const x of suggestion.items) onBuy(x.id); uiSound.uiBuy?.(); }}>Buy all</button>
         </>}
+        <span className="bx-help touch">Tap to buy, tap again to sell</span>
         <span className="bx-help"><kbd>Click</kbd> buy · <kbd>Right-click</kbd>/<kbd>Del</kbd> sell · <kbd>Arrows</kbd> move · <kbd>G</kbd> drop gun for a mate · <kbd>Esc</kbd> close</span>
       </div>
       <main className="bx-body">

@@ -4,6 +4,11 @@ Newest first. Dates are the day the work was committed, or decided. Add a row fo
 
 | Date | Decision | Why | More |
 |---|---|---|---|
+| 2026-12-26 | 3v3 against bots works on a phone (replaces the 25 December row that sent phones away); live matches with friends still need a computer | It only lacked buttons and pages that fit | [improvements.md](improvements.md) |
+| 2026-12-26 | Phone players choose how to shoot (button or automatic), aim (thumb or tilt), and where the buttons are. Automatic fire and tilt start off | One right thumb has to do everything; the big phone shooters all offer this | [improvements.md](improvements.md) |
+| 2026-12-26 | Crouch on a phone is one tap, not a hold | The thumb that holds it cannot aim or shoot | [improvements.md](improvements.md) |
+| 2026-12-26 | A duel starts as soon as it is loaded; a returning phone player needs no "Tap to play" | It waited at least 4 seconds every time | [improvements.md](improvements.md) |
+| 2026-12-26 | The game keeps a copy of its pages and code (`public/sw.js`), always asking the internet first | Opens without internet or on a bad line, and never holds back an update | [improvements.md](improvements.md) |
 | 2026-12-25 | On a phone, every page starts with "Tap to start", then stays full screen and sideways | Only a tap may fill the screen; it should feel like an installed game | [phone-test.md](phone-test.md) |
 | 2026-12-25 | Enemies glow on phones and in duels | They could not be seen past about 15 m on a small screen | [phone-test.md](phone-test.md) |
 | 2026-12-25 | No blur behind the boxes in a match on phones | It cost a third of the speed | [phone-test.md](phone-test.md) |

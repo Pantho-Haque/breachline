@@ -6,7 +6,7 @@ import type { HudState } from "@/client/game";
 import { makeVideo, videoType } from "@/client/clip";
 import { CAST } from "@/client/khocha";
 import { POSTERS, drawPoster, type PosterId } from "@/client/poster";
-import { load } from "@/lib/storage";
+import { load, save } from "@/lib/storage";
 import { isTouch } from "@/lib/touch";
 import { PLACE, duelQuery, filmTitle, type Duel } from "@/lib/duel";
 import "./panels.css";
@@ -17,6 +17,8 @@ const n = (x: number) => x.toLocaleString("en");
 export function DuelResult({ s, duel, name, hero, onAgain }: { s: HudState; duel: Duel; name: string; hero: string; onAgain: () => void }) {
   const o = s.over!, score = o.duel ?? 0, rival = duel.rival;
   const canvas = useRef<HTMLCanvasElement>(null);
+  const [best] = useState(() => load("best")[duel.difficulty] ?? 0); // before this match
+  useEffect(() => { if (score > best) save("best", { ...load("best"), [duel.difficulty]: score }); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once
   const [drawn, setDrawn] = useState(false);
   const [note, setNote] = useState("");
   const link = `${location.origin}/duel?${duelQuery({ ...duel, foe: undefined, test: undefined, rival: { name, hero, score } })}`; // same map and bots, now your score to beat
@@ -50,6 +52,7 @@ export function DuelResult({ s, duel, name, hero, onAgain }: { s: HudState; duel
   // The video: made again for each character you pick, in real time. No kill, or a browser that can't: the poster stays.
   const [who, setWho] = useState(() => CAST[Math.floor(Math.random() * CAST.length)]!);
   const [filmed, setFilmed] = useState(false); // there is a kill to show
+  const [looking, setLooking] = useState(true); // not known yet: sharing now would send the poster in place of the video
   const [part, setPart] = useState<number | null>(null); // how much of it is made; null: not making one
   const [video, setVideo] = useState<{ file: File; url: string; secs: number } | null>(null);
   const [facts, setFacts] = useState("");
@@ -57,7 +60,8 @@ export function DuelResult({ s, duel, name, hero, onAgain }: { s: HudState; duel
     let stop = false, url = "";
     const t0 = performance.now();
     void (async () => {
-      const clip = await o.film?.finish();
+      const clip = await Promise.race([o.film?.finish(), new Promise<null>((done) => setTimeout(done, 5000, null))]); // a stuck encoder: the poster
+      if (!stop) setLooking(false);
       if (stop || !clip || !videoType()) return;
       setFilmed(true);
       setPart(0);
@@ -118,16 +122,16 @@ export function DuelResult({ s, duel, name, hero, onAgain }: { s: HudState; duel
         <div className="duel-side">
           <div className="pn-eyebrow">{s.mapName} · 75-second duel</div>
           <h2 lang={rival ? "en" : "bn"}>{!rival ? film : score > rival.score ? `You beat ${rival.name}` : score === rival.score ? `Level with ${rival.name}` : `${rival.name} is still ahead`}</h2>
-          <div className="duel-score"><b>{n(score)}</b><span>{rival ? `${rival.name}: ${n(rival.score)}` : "points"}</span></div>
+          <div className="duel-score"><b>{n(score)}</b><span>{rival ? `${rival.name}: ${n(rival.score)}` : "points"}</span>{score > best && best > 0 ? <em>New best!</em> : best > 0 && <span>Best: {n(best)}</span>}</div>
           <p className="pn-sub">{o.kills} kills × 100 · {o.headshots} headshots × 25 · {o.deaths} deaths × −25</p>
           {onVideo && <div className="duel-cast" role="radiogroup" aria-label="Who does the talking">
             {CAST.map((c) => <button key={c.id} type="button" role="radio" aria-checked={c === who} onClick={() => setWho(c)}><i>{c.emoji}</i><span lang="bn">{c.name}</span></button>)}
           </div>}
           {onVideo && <p className="pn-sub duel-making" role="status">{part !== null ? `Making your video… ${Math.floor(part * 100)}%` : "Pick who teases your friend. They each have their own voice."}</p>}
-          <button type="button" className="pn-btn primary" autoFocus onClick={share} disabled={!drawn || making}>Challenge a friend</button>
+          <button type="button" className="pn-btn primary" autoFocus onClick={share} disabled={!drawn || looking || making}>Challenge a friend</button>
           <div className="pn-row2">
             <button type="button" className="pn-btn" onClick={copy}>Copy link</button>
-            <button type="button" className="pn-btn" onClick={saveIt} disabled={!drawn || making}>{clip || making ? "Save video" : "Save poster"}</button>
+            <button type="button" className="pn-btn" onClick={saveIt} disabled={!drawn || looking || making}>{clip || making ? "Save video" : "Save poster"}</button>
           </div>
           {facts && <p className="duel-facts">{facts}</p>}
           <p className="duel-note" role="status">{note}</p>

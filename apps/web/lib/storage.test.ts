@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { DEFAULT_CROSSHAIR, DEFAULT_KEYS, load, recordMatch, save, type MatchRecord } from "./storage";
+import { DEFAULTS, DEFAULT_CROSSHAIR, DEFAULT_KEYS, load, recordMatch, save, type MatchRecord } from "./storage";
 import { MASTERY_TIERS, levelOf, masteryOf, masteryToNext, today, xpFor, xpToNext } from "./progress";
 
 const memory = () => {
@@ -12,8 +12,8 @@ describe("local storage", () => {
 
   it("returns defaults when empty, round-trips a save", () => {
     expect(load("profile").name).toBe("Player");
-    save("profile", { name: "Ada", hero: "murk", difficulty: "hard", mode: "fast", trained: true, map: "mirpur" });
-    expect(load("profile")).toEqual({ name: "Ada", hero: "murk", difficulty: "hard", mode: "fast", trained: true, map: "mirpur" });
+    save("profile", { name: "Ada", hero: "murk", difficulty: "hard", mode: "fast", trained: true, map: "mirpur", thumbs: false });
+    expect(load("profile")).toEqual({ name: "Ada", hero: "murk", difficulty: "hard", mode: "fast", trained: true, map: "mirpur", thumbs: false });
     localStorage.setItem("tokkor:v1:profile", JSON.stringify({ name: "Old" })); // a save from before training existed
     expect(load("profile").trained).toBe(false);
   });
@@ -48,6 +48,12 @@ describe("local storage", () => {
     expect(k2.tacmap).toBe("KeyM");
   });
 
+  it("thumb settings: an old save gets the defaults, odd values are pulled back in range", () => {
+    localStorage.setItem("tokkor:v1:settings", JSON.stringify({ sensitivity: 2 }));
+    expect(load("settings").touch).toEqual(DEFAULTS.settings.touch);
+    localStorage.setItem("tokkor:v1:settings", JSON.stringify({ touch: { gyro: "sideways", opacity: 0, layout: { fire: { x: -0.1, y: 9, s: 40 }, aim: "no" } } }));
+    expect(load("settings").touch).toEqual({ ...DEFAULTS.settings.touch, opacity: 0.3, layout: { fire: { x: -0.1, y: 1, s: 1.8 } } });
+  });
   it("keeps a saved crosshair and fills crosshair fields an old save lacks", () => {
     expect(load("settings").crosshair).toEqual(DEFAULT_CROSSHAIR);
     localStorage.setItem("tokkor:v1:settings", JSON.stringify({ crosshair: { color: "#ff00ff", gap: 2 } }));

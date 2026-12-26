@@ -1,10 +1,12 @@
 "use client";
 // Settings, grouped in tabs (menu and pause menu). `live`: in a match, where a few settings only take effect next match.
 import { useEffect, useState, type ReactNode } from "react";
-import { DEFAULT_CROSSHAIR, DEFAULT_KEYS, rebind, type Action, type Crosshair, type Settings } from "@/lib/storage";
+import { DEFAULT_CROSSHAIR, DEFAULT_KEYS, rebind, type Action, type Crosshair, type Settings, type TouchSettings } from "@/lib/storage";
+import { askMotion } from "@/client/input";
 import { isTouch } from "../lib/touch";
 import { ALLY, HIGHLIGHTS } from "@/lib/team";
 import { CrosshairMarks } from "./CrosshairMarks";
+import { LayoutEditor } from "./LayoutEditor";
 import "./panels.css";
 
 const LABELS: Record<Action, string> = {
@@ -59,15 +61,30 @@ export function SettingsPanel({ value, onChange, live = false }: { value: Settin
     return () => window.removeEventListener("keydown", on, { capture: true });
   }, [waiting, value, onChange]);
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => onChange({ ...value, [k]: v });
+  const thumb = (t: Partial<TouchSettings>) => set("touch", { ...value.touch, ...t });
+  const [moving, setMoving] = useState(false);
   const pct = (v: number) => `${Math.round(v * 100)}%`;
   return (
     <div className="pn-set">
+      {moving && <LayoutEditor value={value.touch} onChange={(t) => set("touch", t)} onClose={() => setMoving(false)} />}
       <div className="pn-tabs" role="tablist">
         {TABS.filter(([id]) => !touch || id !== "keys").map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => { setTab(id); setWaiting(null); }}>{label}</button>)}
       </div>
       {tab === "controls" && (
         <div className="pn-group" role="tabpanel">
+          {touch && <Row label="Shooting" hint={value.touch.autoFire ? "Shoots when your crosshair is on an enemy" : "Hold the red button"}>
+            <Seg label="Shooting" value={value.touch.autoFire ? "auto" : "button"} options={[{ value: "button", label: "Button" }, { value: "auto", label: "Automatic" }]} onChange={(v) => thumb({ autoFire: v === "auto" })} />
+          </Row>}
           <Row label={touch ? "Look speed" : "Mouse sensitivity"} hint={touch ? "How fast your thumb turns the view" : "Turn speed per pixel of mouse"}><Slider label={touch ? "Look speed" : "Mouse sensitivity"} value={value.sensitivity} min={0.2} max={3} step={0.05} show={value.sensitivity.toFixed(2)} onChange={(v) => set("sensitivity", v)} /></Row>
+          <Row label="Speed while zoomed" hint="Compared with the speed above"><Slider label="Speed while zoomed" value={value.aimSensitivity} min={0.2} max={2} step={0.05} show={value.aimSensitivity.toFixed(2)} onChange={(v) => set("aimSensitivity", v)} /></Row>
+          {touch && <>
+            <Row label="Aim help" hint="Slows your aim on an enemy and pulls it a little"><Seg label="Aim help" value={value.touch.help} options={[{ value: "off", label: "Off" }, { value: "normal", label: "Normal" }, { value: "strong", label: "Strong" }]} onChange={(v) => thumb({ help: v })} /></Row>
+            <Row label="Tilt to aim" hint="Turn the phone itself for the last bit of aim"><Seg label="Tilt to aim" value={value.touch.gyro} options={[{ value: "off", label: "Off" }, { value: "aim", label: "Zoomed" }, { value: "always", label: "Always" }]} onChange={(v) => { if (v !== "off") askMotion(); thumb({ gyro: v }); }} /></Row>
+            {value.touch.gyro !== "off" && <Row label="Tilt speed"><Slider label="Tilt speed" value={value.touch.gyroSpeed} min={0.2} max={3} step={0.05} show={value.touch.gyroSpeed.toFixed(2)} onChange={(v) => thumb({ gyroSpeed: v })} /></Row>}
+            <Row label="Second fire button" hint="On the left, for your other hand"><Switch label="Second fire button" on={value.touch.leftFire} onChange={(v) => thumb({ leftFire: v })} /></Row>
+            <Row label="Vibration" hint="When you hit, and when you are hit"><Switch label="Vibration" on={value.touch.buzz} onChange={(v) => thumb({ buzz: v })} /></Row>
+            <Row label="Buttons" hint="Move and resize them"><button type="button" className="pn-btn" onClick={() => setMoving(true)}>Move buttons</button></Row>
+          </>}
           <Row label="Field of view" hint="Wider sees more, aims smaller"><Slider label="Field of view" value={value.fov} min={70} max={110} step={1} show={`${value.fov}°`} onChange={(v) => set("fov", v)} /></Row>
           {!touch && <Row label="Aim down sights" hint="Right mouse button">
             <Seg label="Aim mode" value={value.aimToggle ? "toggle" : "hold"} options={[{ value: "hold", label: "Hold" }, { value: "toggle", label: "Toggle" }]} onChange={(v) => set("aimToggle", v === "toggle")} />

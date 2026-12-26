@@ -12,6 +12,7 @@ Start here. Every decision and system has one home; when something changes, upda
 | What do the 24 abilities do? | [abilities.md](abilities.md), and in code: [abilities-impl.md](abilities-impl.md) |
 | How does online play work? | [netcode.md](netcode.md) |
 | How does it stay fast? | [perf-plan.md](perf-plan.md) |
+| What are we improving next? | [improvements.md](improvements.md) |
 | Does it work on a phone, and what was fixed? | [phone-test.md](phone-test.md) |
 | How were the Dhaka maps designed, and how are they rebuilt? | [dhaka-maps.md](dhaka-maps.md) |
 | How do we reach players in Bangladesh? | [bangladesh-plan.md](bangladesh-plan.md) |

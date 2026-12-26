@@ -6,7 +6,7 @@ import {
 import { CALLS, MODES, ORB_TIME, TAG_SLOW, eyeOf, foes, freeMode, los, practiceHero, requestGun, resetPractice, type Mode, type ReportLine, type Vec } from "@tokkor/game";
 import { CommWheel, MapPing } from "./comms";
 import { nowS, type OnlineLink } from "./online";
-import { SLOW, drift, onTarget } from "./aim";
+import { HELP, SLOW, drift, onTarget, onBody } from "./aim";
 import { Film } from "./clip";
 import { DUEL_SECONDS, duelScore, type Duel } from "../lib/duel"; // relative: the unit tests load this file without the @ alias
 import { callsign, load, recordMatch, save, type Settings } from "@/lib/storage";
@@ -46,6 +46,8 @@ export interface HudState {
   /** Key labels from the player's bindings (keyLabel). */
   keys: { use: string; reload: string; primary: string; sidearm: string; knife: string; dropCharge: string; reset: string; ult: string };
   hint: string | null;
+  /** Something at your feet that the use key takes (a gun, a Cell). */
+  take: boolean;
   /** Aiming a placement (Controls.aiming): its name and the key that cancels it; shown instead of `hint`. */
   aiming: { name: string; key: string; turn?: boolean } | null;
   buyOpen: boolean; boardOpen: boolean; paused: boolean; locked: boolean;
@@ -274,7 +276,7 @@ export class LocalGame {
     this.wheel ??= new CommWheel(this.opts.settings.keys.comms, this.controls, () => this.pushHud(), (call) => { this.call = call; });
     // 780 = the tactical map's CSS width (Minimap: 260 × 3)
     this.tac ??= new MapPing(this.opts.settings.keys.tacmap, this.controls, this.m.map.size, 780, () => this.viewTarget().pos, () => this.pushHud(), (x, z) => { this.mark = { x, z }; });
-    const loop = (t: number) => { this.frame(t); this.raf = requestAnimationFrame(loop); };
+    const loop = (t: number) => { this.raf = requestAnimationFrame(loop); this.frame(t); }; // the next frame first: an error in this one must not freeze the match
     this.raf = requestAnimationFrame((t) => { this.last = t; loop(t); });
   }
 
@@ -289,13 +291,19 @@ export class LocalGame {
   unlock() { this.controls.unlock(); }
 
   /** Thumbs only (aim.ts): slower turning on an enemy in sight, and a light drift to the chest while aiming or firing. */
+  private onIt = 0; // seconds the crosshair has been on an enemy (automatic fire)
+  private buzz(ms: number | number[]) { if (this.controls.touch && this.opts.settings.touch.buzz) navigator.vibrate?.(ms); }
   private aimHelp(dt: number) {
     const m = this.m, me = this.me, c = this.controls, eye = eyeOf(me);
     const hit = !me.alive || me.slot === "knife" ? null : onTarget(c.yaw, c.pitch, eye,
       m.players.filter((p) => p.alive && foes(m, me, p)).map((p) => ({ x: p.pos.x, y: p.pos.y + (p.crouching ? 0.75 : 1.2), z: p.pos.z })),
       (t) => los(m, eye, t));
-    c.grip = hit ? SLOW : 1;
-    if (hit && c.engaged) { c.yaw += drift(hit.dYaw, dt); c.pitch += drift(hit.dPitch, dt); }
+    const help = HELP[this.opts.settings.touch.help];
+    c.grip = hit ? 1 - (1 - SLOW) * help : 1;
+    // a beat on target first, like a person
+    this.onIt = hit && this.opts.settings.touch.autoFire && onBody(hit) ? this.onIt + dt : 0;
+    c.auto = this.onIt > 0.12;
+    if (hit && c.engaged) { const { yaw, pitch } = c.swipe; c.yaw += drift(hit.dYaw, dt, help, yaw); c.pitch += drift(hit.dPitch, dt, help, pitch); }
   }
   /** After a lost WebGL context comes back: three.js rebuilds its state, but the static shadows were baked once. */
   gpuRestored() { this.renderer.renderer.shadowMap.needsUpdate = true; }
@@ -593,6 +601,7 @@ export class LocalGame {
       if (e.t === "refused" && e.id === this.local && e.why === "noTarget") this.refused.push(e.key);
       if (e.t === "hit" && e.by && e.by !== e.id && e.id === this.viewTarget().id) { // damage direction arc
         const from = m.players.find((p) => p.id === e.by)?.pos;
+        if (e.id === this.local) this.buzz(35);
         if (from) this.hurt.set(e.by, { from: { ...from }, until: performance.now() + 1200 });
       }
       if (e.t === "shot") { if (!fired.has(e.id)) { fired.add(e.id); this.sound.shot(ear, this.controls.yaw, e.id === this.local ? null : e.from, e.weapon); } }
@@ -647,6 +656,7 @@ export class LocalGame {
       else if (e.t === "match" && m.mode === "deathmatch") this.say(e.top === this.local ? "Victory · most kills" : e.top ? `${name(e.top)} wins` : "Draw", e.top === this.local ? "good" : "bad", 10);
       else if (e.t === "match") this.say(e.winner === "draw" ? "Draw" : e.winner === me.team ? "Victory" : "Defeat", e.winner === me.team ? "good" : "bad", 10);
     }
+    if (killed) this.buzz([18, 40, 45]); else if (hits) this.buzz(12);
     if (hits || killed) {
       if (hits) this.sound.hit(head);
       // restart the marker by swapping between two identical animations: reading offsetWidth here forced a layout.
@@ -814,7 +824,7 @@ export class LocalGame {
       // lines leave after 6 s of match time; fade = CSS animation-delay for the last 400 ms, fixed when first shown
       feed: (this.feed = this.feed.filter((k) => { k.fade ??= Math.max(0, 5.6 - (m.time - k.at)); return m.time - k.at < 6; })),
       banner: this.banner && performance.now() < this.banner.until ? { text: this.banner.text, tone: this.banner.tone } : null,
-      progress, hint,
+      progress, hint, take: false,
       aiming: this.controls.aiming ? { name: hero.abilities[this.controls.aiming].name, key: keyLabel(keys[`ability${this.controls.aiming}`]), turn: hero.abilities[this.controls.aiming].kind === "wall" } : null,
       keys: { use: keyLabel(keys.use), reload: keyLabel(keys.reload), primary: keyLabel(keys.primary), sidearm: keyLabel(keys.sidearm), knife: keyLabel(keys.knife), dropCharge: keyLabel(keys.dropCharge ?? "Digit4"), reset: keyLabel(keys.reset), ult: keyLabel(keys.abilityX) },
       buyOpen: this.buyOpen, boardOpen: this.boardOpen || m.over, paused: this.paused, locked: this.controls.locked, flair: this.flairOf(m, me), status: statusOf(v, now),
@@ -854,7 +864,7 @@ export class LocalGame {
 
   /** Combat report, minimap pings and Cells, plus pick-up hints and progress. */
   private extras(): Pick<HudState, "report" | "pings" | "orbs" | "ghosts" | "hurt" | "mates" | "request" | "mode" | "mapName" | "wheel" | "calls" | "practice">
-    & Partial<Pick<HudState, "duel" | "hint" | "progress" | "dots" | "us" | "them">> {
+    & Partial<Pick<HudState, "duel" | "hint" | "take" | "progress" | "dots" | "us" | "them">> {
     const m = this.m, me = this.me, nowMs = performance.now(), key = (a: keyof Settings["keys"]) => keyLabel(this.opts.settings.keys[a]);
     const out: ReturnType<LocalGame["extras"]> = { report: null, pings: [], orbs: [], ghosts: [], hurt: [], mates: [], request: null, mode: m.mode, mapName: m.map.name, wheel: { open: !!this.wheel?.open, sel: this.wheel?.sel ?? -1 }, calls: [], practice: null };
     this.calls = this.calls.filter((c) => c.until > nowMs);
@@ -920,8 +930,8 @@ export class LocalGame {
     const carrying = m.charge.state === "carried" && m.charge.carrier === this.local;
     const drop = m.drops.find((d) => close(d.pos, 1.8));
     if (me.orbT > 0) out.progress = { label: "Taking Cell", value: me.orbT / ORB_TIME, left: ORB_TIME - me.orbT };
-    else if (!carrying && out.orbs.some((o) => close(o, 1.3)) && m.phase !== "buy") out.hint = `Hold ${key("use")} to take the Cell · +1 ultimate point`;
-    else if (!carrying && drop) out.hint = `${key("use")} to pick up the ${WEAPONS[drop.weapon]?.name ?? drop.weapon}`;
+    else if (!carrying && out.orbs.some((o) => close(o, 1.3)) && m.phase !== "buy") { out.take = true; out.hint = `Hold ${key("use")} to take the Cell · +1 ultimate point`; }
+    else if (!carrying && drop) { out.take = true; out.hint = `${key("use")} to pick up the ${WEAPONS[drop.weapon]?.name ?? drop.weapon}`; }
     else if (m.phase === "buy" && me.primary && me.slot === "primary") out.hint = `${key("buy")} to buy · ${key("drop")} drops your gun for a teammate · test-fire freely`;
     return out;
   }

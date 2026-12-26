@@ -1,5 +1,6 @@
 "use client";
 import { pub } from "@/lib/pub";
+import { canInstall, install, onInstall } from "@/lib/install";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -37,6 +38,8 @@ export default function Menu() {
   const [stats, setStats] = useState<Stats>(DEFAULTS.stats);
   const [mastery, setMastery] = useState<Record<string, number>>({});
   const [touch, setTouch] = useState(false);
+  const [app, setApp] = useState<ReturnType<typeof canInstall>>(null);
+  useEffect(() => { const on = () => setApp(canInstall()); on(); return onInstall(on); }, []);
   const [showcase, setShowcase] = useState(0);
   const [setup, setSetup] = useState(false); // choosing the mode, the bots and the map
   const [code, setCode] = useState(""); // a friend's party code, joined straight from here
@@ -103,14 +106,16 @@ export default function Menu() {
       <section className="home-main" key={tab}>
         {tab === "play" && (
           <>
-            {touch ? (
-              // a phone plays the duel; 3v3 needs a keyboard for its abilities
+            {touch && !setup ? (
+              // a phone starts with the duel: it is quick, and one thumb does it all
               <section className="home-next home-in" aria-label="Duel">
                 <p className="home-kicker">75-second duel in Dhaka</p>
                 <h2 className="home-title" lang="bn">পাড়ার লড়াই</h2>
                 <p className="home-blurb">Get a funny video of your best kill and dare a friend to beat you.</p>
                 <Link className="home-play" href="/duel"><span>Play</span></Link>
-                <p className="home-note">Full 3v3 matches need a laptop or desktop.</p>
+                <button type="button" className="home-btn home-3v3" onClick={() => { if (profile.mode === "practice") updateProfile({ ...profile, mode: "standard" }); setSetup(true); }}>3v3 against bots</button>
+                {app === "ask" && <button type="button" className="home-btn home-app" onClick={install}>Put it on your home screen</button>}
+                {app === "safari" && <p className="home-note">For full screen: press Share, then <b>Add to Home Screen</b>.</p>}
               </section>
             ) : (
               <section className="home-next home-in" aria-label="Play against bots">
@@ -122,7 +127,7 @@ export default function Menu() {
                       ))}
                     </div></div>
                     <div className="home-tiles" role="radiogroup" aria-label="Mode">
-                      {(Object.keys(MODES) as Mode[]).map((m) => (
+                      {(Object.keys(MODES) as Mode[]).filter((m) => !touch || m !== "practice").map((m) => (
                         <button key={m} type="button" role="radio" className="home-tile" aria-checked={profile.mode === m} onClick={() => updateProfile({ ...profile, mode: m })}>
                           <b>{MODES[m].name}</b><small>{MODES[m].blurb}</small>
                         </button>
@@ -139,7 +144,7 @@ export default function Menu() {
                 )}
                 <div className="home-go">
                   <button type="button" className="home-play" onClick={play}><span>Play</span></button>
-                  <button type="button" className="home-change" aria-expanded={setup} onClick={() => setSetup(!setup)}>{setup ? "Done" : "Change match"}</button>
+                  <button type="button" className="home-change" aria-expanded={setup} onClick={() => setSetup(!setup)}>{touch ? "Back" : setup ? "Done" : "Change match"}</button>
                 </div>
               </section>
             )}

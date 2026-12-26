@@ -8,6 +8,7 @@ import { TIMINGS } from "@tokkor/game";
 import type { HudState } from "@/client/game";
 import { keyLabel, placeWaypoint, type ObjectiveState } from "@/client/objective";
 import { SideGlyph } from "./AbilityIcon";
+import { isTouch } from "../lib/touch"; // relative: hud-views.test.ts has no @ alias for it
 import { load, savedItem, type Settings } from "@/lib/storage";
 import "./objective.css";
 import "./onboarding.css";
@@ -219,8 +220,9 @@ export function Objective({ s }: { s: HudState }) {
   if (wasPlanting.current && !planting && o.state !== "planted") cancelUntil.current = performance.now() + 600;
   wasPlanting.current = planting;
   if (o.free) return null;
-  const line = tracker(s, keys.dropCharge ? keyLabel(keys.dropCharge) : null);
-  const goal = goalLine(s, keyLabel(keys.use));
+  const touch = isTouch(); // buttons (TouchControls.tsx), not keys
+  const line = tracker(s, keys.dropCharge && !touch ? keyLabel(keys.dropCharge) : null);
+  const goal = goalLine(s, touch ? (s.side === "atk" ? "PLANT" : "DEFUSE") : keyLabel(keys.use));
   const cancelled = !s.progress && performance.now() < cancelUntil.current; // wins over the prompt it falls back to
   const say = s.progress ? null : cancelled ? "Plant cancelled" : o.notice ?? (held.current ? o.holdHint : null);
   return (

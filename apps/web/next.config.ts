@@ -34,9 +34,10 @@ const config: NextConfig = {
   // Files in public/ keep their names, so they can't be immutable: a week fresh, then served from cache while the CDN
   // checks for a new copy (a month). Without this they were revalidated on every visit. (/_next/static is hashed and
   // immutable already.)
+  /** public/sw.js is always checked for a newer one (browsers do that by themselves for the worker, a CDN might not). */
   async headers() {
     const week = "public, max-age=604800, stale-while-revalidate=2592000";
-    return ["/textures/:path*", "/maps/:path*", "/ui/:path*", "/voice/:path*", "/taunts/:path*", "/fonts/:path*", "/portraits/:path*", "/assets-glb/:path*"].map((source) => ({ source, headers: [{ key: "Cache-Control", value: week }] }));
+    return [{ source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }] }, ...["/textures/:path*", "/maps/:path*", "/ui/:path*", "/voice/:path*", "/taunts/:path*", "/fonts/:path*", "/portraits/:path*", "/assets-glb/:path*"].map((source) => ({ source, headers: [{ key: "Cache-Control", value: week }] }))];
   },
   // Lets two dev servers run side by side (NEXT_DIST_DIR=.next-a next dev -p 3101).
   distDir: process.env.NEXT_DIST_DIR || ".next",

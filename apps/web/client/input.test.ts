@@ -1,5 +1,5 @@
 // Controls (keys, mouse, wheel, aim) and the comm wheel, against a fake `document` that only routes events.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CALLS, createMatch, type Player, type PlayerSetup } from "@tokkor/game";
 import { DEFAULT_KEYS, DEFAULTS, rebind, type Action, type Settings } from "../lib/storage";
 import { CommWheel, MapPing } from "./comms";
@@ -680,6 +680,19 @@ describe("thumbs", () => {
     const c = new Controls(canvas, settings(), { onBuy() {}, onScoreboard() {}, onLockChange: (l) => locks.push(l) }, true);
     return { c, locks };
   };
+  it("an ability that aims first: its button cancels, the fire button places it without a shot, the aim button turns or cancels", () => {
+    const turnable = vi.fn(() => true);
+    const c = new Controls(canvas, settings(), { onBuy() {}, onScoreboard() {}, onLockChange() {}, aimable: (k) => k === "E", turnable }, true);
+    (c as unknown as { play(on: boolean): void }).play(true);
+    c.cast("C", true); expect(c.aiming).toBeNull(); expect(c.sample().ability).toBe("C"); c.cast(null, false); expect(c.sample().ability).toBeNull();
+    c.cast("E", true); c.cast(null, false); expect(c.aiming).toBe("E"); expect(c.sample().ability).toBeNull();
+    c.cast("E", true); expect(c.aiming).toBeNull();
+    c.cast("E", true); c.auto = true; expect(c.sample().fire).toBe(false); c.auto = false; // automatic fire waits
+    c.aim(); expect(c.turn).toBe(1);
+    c.fire(true); c.fire(false);
+    const s = c.sample(); expect([s.ability, s.turn, s.fire]).toEqual(["E", 1, false]);
+    c.cast("E", true); turnable.mockReturnValue(false); c.aim(); expect(c.aiming).toBeNull();
+  });
   it("play without a pointer lock; stick, look and buttons work together", () => {
     const { c, locks } = thumbs();
     c.look(100, 0);
@@ -693,6 +706,7 @@ describe("thumbs", () => {
     expect(s.yaw).toBeCloseTo(-0.6);
     c.grip = 0.5; c.look(100, 0);
     expect(c.yaw).toBeCloseTo(-0.9); // slower on a target
+    expect(c.swipe.yaw).toBeLessThan(-100); // to the right, like the yaw
     c.swap(); expect(c.sample().slot).toBe("sidearm");
     c.swap(); expect(c.sample().slot).toBe("primary");
   });
@@ -706,5 +720,41 @@ describe("thumbs", () => {
     expect(locks).toEqual([true, false]);
     const s = c.sample();
     expect([s.mz, s.fire, c.engaged]).toEqual([0, false, false]);
+  });
+});
+
+describe("thumbs", () => {
+  const thumbs = (touch: Partial<Settings["touch"]> = {}, primary: string | null = "lancer") => {
+    const s = settings(); Object.assign(s.touch, touch);
+    const c = new Controls(canvas, s, { onBuy() {}, onScoreboard() {}, onLockChange() {} }, true);
+    c.sync(player(primary)); c.lock();
+    return c;
+  };
+  it("holding fire keeps every gun shooting: a pistol gets clicks, a rifle a held trigger", () => {
+    const shots = (c: Controls) => { c.fire(true); return Array.from({ length: 32 }, () => c.sample().fire); };
+    expect(shots(thumbs()).every(Boolean)).toBe(true);
+    const p = shots(thumbs({}, null));
+    expect(p[0]).toBe(true);
+    expect(p.filter((f, i) => f && !p[i - 1]).length).toBe(4);
+    const c = thumbs({}, null); c.fire(true); c.fire(false); // a tap shorter than a step still shoots
+    expect(c.sample().fire).toBe(true); expect(c.sample().fire).toBe(false);
+  });
+  it("crouch is a tap; a second tap, a jump or a pause stands you up", () => {
+    const c = thumbs();
+    c.crouch(); expect(c.sample().crouch).toBe(true);
+    c.crouch(); expect(c.sample().crouch).toBe(false);
+    c.crouch(); c.hold("jump", true); expect(c.sample()).toMatchObject({ crouch: false, jump: true });
+    c.crouch(); c.unlock(); expect(c.low).toBe(false);
+  });
+  it("tilting turns the view the way the phone turns, either way up, only when asked for", () => {
+    const left = (angle: number, c: Controls) => { c.tilt({ rotationRate: { alpha: angle === 90 ? 50 : -50, beta: 0, gamma: 0 }, interval: 16 }, angle); return c.yaw; };
+    expect(left(90, thumbs())).toBe(0); // off
+    expect(left(90, thumbs({ gyro: "aim" }))).toBe(0); // from the hip
+    const y = left(90, thumbs({ gyro: "always" }));
+    expect(y).toBeGreaterThan(0.01); // left is up, as with the thumb
+    expect(left(270, thumbs({ gyro: "always" }))).toBeCloseTo(y, 9);
+    const c = thumbs({ gyro: "always" }); c.tilt({ rotationRate: { alpha: 0, beta: -50, gamma: 0 }, interval: 16 }, 90);
+    expect(c.pitch).toBeGreaterThan(0.01); // the top edge towards you looks up
+    const z = thumbs({ gyro: "aim" }); z.aim(); expect(left(90, z)).toBeGreaterThan(0);
   });
 });

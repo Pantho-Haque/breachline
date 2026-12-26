@@ -892,9 +892,7 @@ async function main() {
     assert.deepEqual(s.attackers, [1, 1, 1], "team 1 attacks after the swap");
     assert.equal(s.carrier, 1, "the Charge goes to the new attackers");
     assert.equal(s.funds, 800, "pistol round after the swap resets funds");
-    await page.locator(".obj-banner").waitFor({ timeout: 60_000 });
-    const banner = (await page.locator(".obj-banner").textContent()) ?? "";
-    assert.match(banner, /swap|defend/i, `round-start banner says sides swapped (got "${banner}")`);
+    await expectText(page.locator(".obj-banner"), /swap|defend/i, 5_000); // the rules turn first, the screen a moment later
     assert.ok(await page.locator(".chips .chip").count() >= 4, "round history chips");
     await expectText(page.locator(".obj-side"), "Defend", 30_000);
   });
@@ -1552,7 +1550,7 @@ try {
     slowMo: Number(process.env.E2E_SLOWMO ?? 0),
     args: [...(process.env.E2E_GPU ? ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] : ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]), "--autoplay-policy=user-gesture-required"],
   });
-  context = await browser.newContext({ viewport: VIEW });
+  context = await browser.newContext({ viewport: VIEW, serviceWorkers: "block" });
   await context.addInitScript(INIT);
   await main();
   const failed = results.filter((r) => !r.ok);

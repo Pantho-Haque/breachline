@@ -14,6 +14,9 @@ export interface ControlHooks {
   turnable?(key: AbilityKey): boolean;
 }
 
+/** iPhones ask before a page may feel the phone move, and only after a tap. */
+export const askMotion = () => { const D = globalThis.DeviceMotionEvent as unknown as { requestPermission?: () => Promise<string> } | undefined; void D?.requestPermission?.().catch(() => {}); };
+
 export class Controls {
   yaw = 0;
   pitch = 0;
@@ -44,6 +47,10 @@ export class Controls {
   private fingers = 0; // on the look half or the fire button
   /** Touch: how fast the look finger turns (aim help lowers it on a target, game.ts). */
   grip = 1;
+  /** Touch: the crosshair is on an enemy and the player chose automatic fire (game.ts). */
+  auto = false;
+  private crouched = false; // touch: crouch is a tap, not a hold: the same thumb has to aim and shoot
+  private pulse = 0;
 
   constructor(private canvas: HTMLCanvasElement, private settings: Settings, private hooks: ControlHooks, readonly touch = false) {
     for (const [action, code] of Object.entries(settings.keys)) {
@@ -55,7 +62,12 @@ export class Controls {
       document.addEventListener(t, f as EventListener);
       this.off.push(() => document.removeEventListener(t, f as EventListener));
     };
-    if (touch) on("visibilitychange", () => { if (document.visibilityState === "hidden") this.unlock(); }); // a call, another app: pause
+    if (touch) {
+      on("visibilitychange", () => { if (document.visibilityState === "hidden") this.unlock(); }); // a call, another app: pause
+      const tilt = (e: DeviceMotionEvent) => this.tilt(e);
+      globalThis.window?.addEventListener("devicemotion", tilt);
+      this.off.push(() => globalThis.window?.removeEventListener("devicemotion", tilt));
+    }
     else on("pointerlockchange", () => {
       this.locked = document.pointerLockElement === canvas;
       // a held scoreboard key whose keyup was lost (window blur, alt-tab) must not leave the board stuck open
@@ -67,7 +79,7 @@ export class Controls {
       if (!this.locked || this.frozen || touch) return; // browsers follow a tap with made-up mouse events
       // Some browsers emit a rare huge jump in movementX/Y; a real flick is never this big in one event.
       if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return;
-      const k = (0.0022 * this.settings.sensitivity) / this.zoom;
+      const k = (0.0022 * this.speed) / this.zoom;
       this.yaw -= e.movementX * k;
       this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch - e.movementY * k));
     });
@@ -120,9 +132,7 @@ export class Controls {
         if (a === "buy") hooks.onBuy();
         if (a === "scoreboard") hooks.onScoreboard(true);
         const key = ({ abilityC: "C", abilityQ: "Q", abilityE: "E", abilityX: "X" } as const)[a as "abilityC"];
-        if (key && this.aiming === key) this.aiming = null; // the key again cancels
-        else if (key && hooks.aimable?.(key)) { this.aiming = key; this.turn = 0; }
-        else if (key) { this.aiming = null; this.ability = key; this.abilityLatch = key; }
+        if (key) this.cast(key, true);
       }
     });
     on("keyup", (e) => {
@@ -131,9 +141,17 @@ export class Controls {
       for (const a of acts) {
         this.down.delete(a);
         if (a === "scoreboard") hooks.onScoreboard(false);
-        if (a.startsWith("ability")) this.ability = null;
+        if (a.startsWith("ability")) this.cast(null, false);
       }
     });
+  }
+
+  /** An ability key or button goes down (on) or up. */
+  cast(key: AbilityKey | null, on: boolean) {
+    if (!on || !key) this.ability = null;
+    else if (this.aiming === key) this.aiming = null; // the key again cancels
+    else if (this.hooks.aimable?.(key)) { this.aiming = key; this.turn = 0; }
+    else { this.aiming = null; this.ability = key; this.abilityLatch = key; }
   }
 
   /** Playing or not, without a pointer lock (touch). */
@@ -150,22 +168,49 @@ export class Controls {
   move(x: number, z: number) { this.stick = { x, z }; }
   look(dx: number, dy: number) {
     if (!this.locked || this.frozen) return;
-    const k = (0.006 * this.settings.sensitivity * this.grip) / this.zoom;
+    const k = (0.006 * this.speed * this.grip) / this.zoom, was = this.swipe;
+    this.swiped = { yaw: was.yaw * 0.7 - dx, pitch: was.pitch * 0.7 - dy, at: performance.now() };
     this.yaw -= dx * k;
     this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch - dy * k));
+  }
+  private swiped = { yaw: 0, pitch: 0, at: 0 };
+  /** Where the look finger is going (recent pixels, the newest count most); nothing once it has rested a moment. */
+  get swipe() { return performance.now() - this.swiped.at < 150 ? this.swiped : { yaw: 0, pitch: 0 }; }
+  /** The player's turn speed, hip or zoomed. */
+  private get speed() { return this.settings.sensitivity * (this.zoom > 1 ? this.settings.aimSensitivity : 1); }
+  /** Turning the phone turns the view (rates in degrees a second about the phone's own axes, whichever way up it is held). */
+  tilt(e: Pick<DeviceMotionEvent, "rotationRate" | "interval">, angle = (globalThis.screen?.orientation?.angle ?? 90)) {
+    const { gyro, gyroSpeed } = this.settings.touch, r = e.rotationRate;
+    if (gyro === "off" || !r || !this.locked || this.frozen || (gyro === "aim" && !this.ads)) return;
+    const a = (angle * Math.PI) / 180, x = r.alpha ?? 0, y = r.beta ?? 0;
+    const yaw = x * Math.sin(a) + y * Math.cos(a), pitch = x * Math.cos(a) - y * Math.sin(a);
+    if (Math.hypot(yaw, pitch) < 0.6) return; // a hand at rest, and the sensor's own drift
+    const k = ((Math.PI / 180) * Math.min(0.05, (e.interval || 16) / (e.interval < 1 ? 1 : 1000)) * 2 * gyroSpeed) / this.zoom; // interval: milliseconds, but seconds on older iPhones
+    this.yaw += yaw * k;
+    this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch + pitch * k));
   }
   /** A finger on (or off) the look half or the fire button; `engaged`: aim help may drift. */
   finger(on: boolean) { this.fingers = Math.max(0, this.fingers + (on ? 1 : -1)); }
   get engaged() { return this.fingers > 0; }
-  fire(on: boolean) { if (on) this.fireLatch = true; this.fireDown = on; }
-  hold(a: "jump" | "crouch" | "reload", on: boolean) { if (on) this.down.add(a); else this.down.delete(a); }
+  fire(on: boolean) {
+    if (on && this.aiming) { this.abilityLatch = this.aiming; this.aiming = null; return; } // places it, like a click
+    if (on) this.fireLatch = true;
+    this.fireDown = on;
+  }
+  hold(a: "jump" | "reload" | "use", on: boolean) { if (a === "jump") this.crouched = false; if (on) this.down.add(a); else this.down.delete(a); }
+  crouch() { this.crouched = !this.crouched; }
+  get low() { return this.crouched; }
   /** Steps through the zoom levels and back to the hip. */
-  aim() { if (this.gun) this.ads = (this.ads + 1) % (zoomsOf(this.gun).length + 1); }
+  aim() {
+    if (this.aiming) { if (this.hooks.turnable?.(this.aiming)) this.turn = (this.turn + 1) % 4; else this.aiming = null; return; } // like a right click
+    if (this.gun) this.ads = (this.ads + 1) % (zoomsOf(this.gun).length + 1);
+  }
   swap() { this.select(this.slot === "primary" ? "sidearm" : this.hasPrimary ? "primary" : this.slot === "sidearm" ? "knife" : "sidearm"); }
 
   lock() {
     goFull();
     if (this.touch) {
+      if (this.settings.touch.gyro !== "off") askMotion();
       this.play(true);
       return;
     }
@@ -179,7 +224,7 @@ export class Controls {
   }
 
   // latches too: a click or tap in the same step as Esc / alt-tab must not fire on resume
-  private release() { this.stick = { x: 0, z: 0 }; this.fingers = 0; this.down.clear(); this.fireDown = this.fireLatch = false; this.ads = 0; this.ability = this.abilityLatch = this.aiming = null; }
+  private release() { this.stick = { x: 0, z: 0 }; this.fingers = 0; this.down.clear(); this.fireDown = this.fireLatch = this.crouched = false; this.ads = 0; this.ability = this.abilityLatch = this.aiming = null; }
 
   /** Zoom factor of the current aim (1 = hip); mouse turn scales by 1/zoom so aim feels the same zoomed. */
   get zoom() { return this.ads && this.gun ? zoomsOf(this.gun)[this.ads - 1] ?? 1 : 1; }
@@ -196,7 +241,7 @@ export class Controls {
   /** After each rule step: follow the slot the rules actually hold (buys, failed swaps); a reload or a death drops the aim. */
   sync(p: Player) {
     if (p.slot !== this.slot || p.reloadUntil || !p.alive) this.ads = 0; // dead: a toggled aim or a scope doesn't come back with the respawn
-    if (!p.alive) this.aiming = null;
+    if (!p.alive) { this.aiming = null; this.crouched = false; }
     this.slot = p.slot;
     this.hasPrimary = !!p.primary;
     this.gun = currentWeapon(p);
@@ -204,7 +249,9 @@ export class Controls {
 
   sample(): InputCommand {
     const d = (a: Action) => this.down.has(a);
-    const fire = !this.frozen && (this.fireDown || this.fireLatch); // held through opening the map: stop
+    let fire = !this.frozen && (this.fireDown || this.fireLatch || (this.auto && !this.aiming)); // held through opening the map: stop
+    // thumbs hold, whatever the gun: a gun that fires once per click gets a click every 8 steps
+    if (this.touch && fire && this.gun && !this.gun.auto) fire = this.fireLatch || this.pulse++ % 8 < 4; else this.pulse = 0;
     this.fireLatch = false;
     const ability = this.abilityLatch ?? this.ability;
     this.abilityLatch = null;
@@ -212,7 +259,7 @@ export class Controls {
       mx: (d("right") ? 1 : 0) - (d("left") ? 1 : 0) || this.stick.x,
       mz: (d("forward") ? 1 : 0) - (d("back") ? 1 : 0) || this.stick.z,
       yaw: this.yaw, pitch: this.pitch,
-      jump: d("jump"), crouch: d("crouch"), walk: d("walk"),
+      jump: d("jump"), crouch: d("crouch") || this.crouched, walk: d("walk"),
       fire, reload: d("reload"), use: d("use"), slot: this.slot, ability, ads: this.ads, ...(ability && this.turn ? { turn: this.turn } : {}),
       ping: d("ping"), drop: d("drop"), reset: d("reset"), dropCharge: d("dropCharge"),
     };

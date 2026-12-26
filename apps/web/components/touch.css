@@ -63,3 +63,35 @@
   .stage.touch .hud .vitals > :first-child { grid-template-columns: auto 52px; column-gap: 7px; }
   .stage.touch .hud .top { left: calc(50% - 20px); }
 }
+
+/* the second fire button, a crouch that is on, and moving the buttons (LayoutEditor.tsx) */
+.tc-fire2 { width: 66px; height: 66px; left: 18px; bottom: 182px; background: rgba(213, 17, 43, 0.6); border-color: rgba(255, 255, 255, 0.6); }
+.tc-fire2.on { background: rgba(255, 60, 80, 0.9); }
+.tc-key.held { background: rgba(255, 255, 255, 0.82); color: #10151d; }
+.tc-edit { position: fixed; inset: 0; z-index: 90; touch-action: none; background: radial-gradient(circle at 50% 40%, #2a3546, #0b0f16); }
+.tc-edit .tc-key { touch-action: none; }
+.tc-edit .tc-key.sel { outline: 3px solid #ffd21f; outline-offset: 3px; }
+.tc-edit .tc-bar { position: absolute; left: 50%; top: 10px; translate: -50% 0; width: min(300px, 46vw); padding: 10px 14px; display: grid; gap: 4px; }
+.tc-bar label { display: grid; grid-template-columns: 92px 1fr; align-items: center; font-size: 0.9rem; } .tc-bar input { height: 36px; min-width: 0; width: 100%; }
+.tc-bar > div { display: flex; gap: 10px; } .tc-bar .btn { flex: 1; justify-content: center; }
+.tc-step { position: absolute; z-index: 3; pointer-events: none; padding: 10px 16px; border-radius: 10px; background: rgba(8, 11, 16, 0.82); border-left: 4px solid #ffd21f; display: grid; gap: 2px; animation: tc-step 0.25s ease-out; }
+.tc-step.left { left: 186px; bottom: 112px; } .tc-step.right { right: 9%; top: 27%; }
+.tc-step b { font-size: 1.15rem; color: #ffd21f; } .tc-step span { font-size: 0.9rem; }
+@keyframes tc-step { from { opacity: 0; translate: 0 8px; } }
+
+/* 3v3: abilities in a row over the fire button, one button for what is in reach, and the shop */
+.tc-key small { position: absolute; right: -3px; bottom: -4px; min-width: 20px; padding: 0 4px; box-sizing: border-box; border-radius: 10px; font: 800 0.72rem/19px var(--display); text-align: center; background: #10151d; }
+.tc-key b { font: 800 1.05rem/1 var(--display); }
+.tc-key.spent { color: rgba(255, 255, 255, 0.45); border-color: rgba(255, 255, 255, 0.16); }
+:is(.tc-abC, .tc-abQ, .tc-abE, .tc-abX) { width: 50px; height: 50px; bottom: 198px; }
+.tc-abC { right: 190px; } .tc-abQ { right: 132px; } .tc-abE { right: 74px; } .tc-abX { right: 16px; border-color: #ffb347; }
+.tc-use { right: 178px; bottom: 153px; width: 104px; height: 44px; border-radius: 22px; color: #1c1500; background: #ffd21f; border-color: #fff; }
+.tc-use.on { background: #fff; }
+.tc-buy { left: 50%; bottom: 66px; margin-left: -80px; width: 160px; height: 46px; border-radius: 10px; color: #04231a; background: #3be0aa; border-color: #a6ffe3; }
+.stage.touch .hud :is(.abar, .coach, kbd, .funds) { display: none; }
+.stage.touch .hud .obj-row { top: 88px; } .stage.touch .hud .obj-side { display: none; }
+.stage.touch .hud .obj-banner { top: 40%; scale: 0.62; }
+.stage.touch .hud .obj-line { white-space: normal; text-align: center; width: max-content; max-width: 46vw; font-size: 0.8rem; padding: 3px 12px; }
+.tc.dead > :not(.tc-half, .tc-pause) { visibility: hidden !important; } /* 3v3, out until the next round: a tap watches the next teammate */
+.stage.touch .hud .spec { left: 50%; right: auto; top: auto; bottom: 64px; transform: translateX(-50%); white-space: nowrap; }
+.stage.touch .hud .pn-rend { top: 84px; zoom: 0.78; }

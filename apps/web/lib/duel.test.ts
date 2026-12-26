@@ -31,3 +31,8 @@ it("names the film after how it went", () => {
   expect(filmTitle("mirpur", s, { name: "R", hero: "ember", score: 400 })).toBe("মধুর প্রতিশোধ");
   expect(filmTitle("mirpur", { ...s, deaths: 8 }, { name: "R", hero: "ember", score: 900 })).toBe("মরেও মরি না");
 });
+
+it("plays where the player asked, or anywhere", () => {
+  expect(newDuel("hard", () => 0, "uttara")).toMatchObject({ map: "uttara", difficulty: "hard" });
+  expect(newDuel("easy", () => 0, "kiln").map).toBe(DUEL_MAPS[0]); // a 3v3 map saved in the profile isn't a duel map
+});

@@ -19,7 +19,7 @@ const ACTIONS: [Action, string][] = [
   ["comms", "Comm wheel (hold)"], ["tacmap", "Tactical map"], ["reset", "Reset targets (practice)"],
 ];
 
-/** A phone plays the duel with its thumbs: no keys, no rounds. */
+/** A phone plays with its thumbs: no keys. */
 function Thumbs() {
   return (
     <div className="thumbs">
@@ -35,16 +35,26 @@ function Thumbs() {
         <h2>The small buttons</h2>
         <dl>
           <dt>Circle and plus</dt><dd>Zoom in, tap again to zoom out</dd>
-          <dt>Arrows up, down</dt><dd>Jump, crouch</dd>
+          <dt>Arrows up, down</dt><dd>Jump; crouch (tap again to stand)</dd>
           <dt>Round arrow</dt><dd>Reload</dd>
           <dt>Gun</dt><dd>Change weapon</dd>
         </dl>
+        <p>In <b>Settings</b> you can move the buttons, shoot automatically, add a left fire button or aim by tilting the phone.</p>
       </section>
       <section>
         <h2>The duel</h2>
         <p>75 seconds, everyone against everyone. Everyone who glows is an enemy.</p>
         <p><b>+100</b> a kill · <b>+25</b> a headshot · <b>−25</b> when you die</p>
         <p>You can&apos;t be hurt for 3 seconds after you come back, until you shoot.</p>
+      </section>
+      <section>
+        <h2>3v3 against bots</h2>
+        <dl>
+          <dt>Shop</dt><dd>Before each round: tap to buy, tap again to sell</dd>
+          <dt>Top row</dt><dd>Your four abilities. If a shape shows, the red button places it; tap the ability again to cancel</dd>
+          <dt>Yellow button</dt><dd>Hold it to plant, defuse or pick up. It shows when you can</dd>
+        </dl>
+        <p>Attackers plant the Charge at A or B. Defenders stop them, or defuse it.</p>
       </section>
       <section>
         <h2>Dare a friend</h2>

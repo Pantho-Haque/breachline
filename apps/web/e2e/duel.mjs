@@ -41,7 +41,7 @@ const errors = [];
 async function person(who, opts = {}, view = { viewport: { width: 1280, height: 800 } }) {
   const context = await browser.newContext(view), page = await context.newPage();
   await page.addInitScript(INIT, opts);
-  page.on("console", (m) => { if (m.type() === "error" && !m.location()?.url.includes("/fonts/")) errors.push(`${who}: ${m.text().slice(0, 300)}`); });
+  page.on("console", (m) => { if (m.type() === "error" && !(who === "offline" && /ERR_INTERNET_DISCONNECTED|Failed to (fetch|load)/.test(m.text())) && !m.location()?.url.includes("/fonts/")) errors.push(`${who}: ${m.text().slice(0, 300)}`); });
   page.on("pageerror", (e) => errors.push(`${who}: ${e.message.slice(0, 300)}`));
   page.on("dialog", (d) => d.accept().catch(() => {}));
   return page;
@@ -134,6 +134,10 @@ const scenarios = {
 
   async "story: Rafi plays it all and shares, Nadia loses, tries again, wins, and dares Rafi back"(note) {
     const rafi = await person("Rafi", { share: "ok", profile: { name: "Player", hero: "ember", difficulty: "easy" } });
+    await rafi.addInitScript(() => { // a slow phone: its last pictures take a while, and a quick tap on share must wait for them
+      const flush = window.VideoEncoder?.prototype.flush;
+      if (flush) VideoEncoder.prototype.flush = async function () { await new Promise((done) => setTimeout(done, 1500)); return flush.call(this); };
+    });
     await rafi.goto(BASE);
     await rafi.getByRole("link", { name: /Beat me/ }).click();
     await rafi.waitForURL(/\/duel/);
@@ -386,9 +390,13 @@ const scenarios = {
     await p.evaluate(() => { window.__bl.me.safeUntil = 1e9; }); // nobody shoots her down while the buttons are tried
     // both thumbs at once: walk and turn; then lifting them stops both
     const t0 = await me();
+    await p.evaluate((yaw) => { // an enemy on the crosshair all the while: aim help must not hold her back
+      const g = window.__bl, foe = g.m.players.find((q) => q.team !== g.me.team), end = performance.now() + 1500;
+      (function hold() { foe.pos.x = g.me.pos.x - Math.sin(yaw) * 7; foe.pos.z = g.me.pos.z - Math.cos(yaw) * 7; foe.pos.y = g.me.pos.y; if (performance.now() < end) requestAnimationFrame(hold); })();
+    }, t0.yaw);
     await touch("touchStart", 1, 130, 230); await touch("touchMove", 1, 130, 170);
     await touch("touchStart", 2, 560, 120);
-    for (let i = 1; i <= 8; i++) { await touch("touchMove", 2, 560 - i * 10, 120); await p.waitForTimeout(40); }
+    for (let i = 1; i <= 8; i++) { await touch("touchMove", 2, 560 - i * 10, 120); await p.waitForTimeout(100); } // slowly: a quick swipe outruns the help anyway
     const t1 = await me();
     assert.ok(Math.hypot(t1.x - t0.x, t1.z - t0.z) > 0.5, "the left thumb walks");
     assert.ok(t1.yaw - t0.yaw > 0.25, `the right thumb turns left (${(t1.yaw - t0.yaw).toFixed(2)})`);
@@ -457,13 +465,106 @@ const scenarios = {
 
     for (const v of [sideways, upright]) {
       await p.setViewportSize(v);
-      await p.getByRole("button", { name: "Challenge a friend" }).scrollIntoViewIfNeeded();
-      const b = await p.getByRole("button", { name: "Challenge a friend" }).boundingBox();
+      let b;
+      for (let i = 0; i < 20; i++) { // the page is still laying itself out (turned a moment ago, the video arriving)
+        await p.getByRole("button", { name: "Challenge a friend" }).scrollIntoViewIfNeeded();
+        b = await p.getByRole("button", { name: "Challenge a friend" }).boundingBox();
+        if (b.y + b.height <= v.height) break;
+        await p.waitForTimeout(100);
+      }
       assert.ok(b.x >= 0 && b.x + b.width <= v.width && b.y + b.height <= v.height, `the share button fits ${v.width}×${v.height}`);
     }
     await p.getByRole("button", { name: "Challenge a friend" }).tap();
     await p.waitForFunction(() => window.__shared.length);
     assert.match((await p.evaluate(() => window.__shared))[0].text, new RegExp(`n=Nadia&h=\\w+&p=${score.replace(",", "")}`));
+  },
+
+  async "thumbs: fire modes, crouch, tilt, moved buttons and first steps"(note) {
+    const view = { ...devices["Pixel 7"], viewport: { width: 839, height: 380 } };
+    const p = await person("thumbs", {}, view);
+    await p.addInitScript(() => { delete Element.prototype.requestFullscreen; });
+    // Settings from the menu: every choice, then the buttons moved by hand
+    await p.goto(BASE); await p.getByRole("button", { name: "Settings", exact: true }).tap();
+    for (const n of ["Automatic", "Always"]) await p.getByRole("radio", { name: n, exact: true }).tap();
+    await p.locator(".pn-switch", { has: p.getByRole("switch", { name: "Second fire button" }) }).tap();
+    await p.getByRole("button", { name: "Move buttons" }).tap();
+    const ed = p.locator(".tc-edit"), cdp = await p.context().newCDPSession(p);
+    const drag = async (l, dx, dy) => { const b = await l.boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2; await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }); for (let i = 1; i <= 5; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + dx * i / 5, y: y + dy * i / 5 }] }); await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); return b; };
+    const jump = ed.getByRole("button", { name: "Jump" }), was = await drag(jump, -260, -60); await p.waitForTimeout(200); const now = await jump.boundingBox();
+    assert.ok(Math.abs(now.x - was.x + 260) < 3 && Math.abs(now.y - was.y + 60) < 3, `a button goes where it is dragged (${JSON.stringify([was, now])})`);
+    await drag(ed.getByRole("button", { name: "Reload" }), 900, 900); await p.waitForTimeout(200);
+    const r = await ed.getByRole("button", { name: "Reload" }).boundingBox(); assert.ok(r.x + r.width <= 840 && r.y + r.height <= 381, "never off the screen");
+    await drag(ed.getByRole("button", { name: "Reload" }), -120, 0);
+    if (process.env.DUEL_SHOTS) await p.screenshot({ path: `${process.env.DUEL_SHOTS}/editor.png` });
+    await ed.getByRole("button", { name: "Save" }).tap(); await ed.waitFor({ state: "detached" });
+    if (process.env.DUEL_SHOTS) await p.screenshot({ path: `${process.env.DUEL_SHOTS}/settings.png` });
+
+    // a duel: the files were already here, the buttons are where they were put, and the first steps go as they are done
+    await p.goto(`${BASE}/duel`); await p.getByText("Ready to play.").waitFor({ timeout: LOAD });
+    const t0 = Date.now(); await p.getByRole("button", { name: "Start" }).tap();
+    await p.getByText("Tap to play").waitFor({ timeout: LOAD }); note(`START to ready ${Date.now() - t0} ms`);
+    await p.touchscreen.tap(420, 60); await p.locator(".tc").waitFor();
+    const j = await p.locator(".tc .tc-jump").boundingBox(); assert.ok(Math.abs(j.x - now.x) < 3 && Math.abs(j.y - now.y) < 3, "the same place in the match");
+    await p.evaluate(() => { const g = window.__bl; g.me.safeUntil = 1e9; g.me.hp = 1e9; }); // her first shot ends the protection, and the others shoot back
+    await text(p, ".tc-step", /left thumb/);
+    if (process.env.DUEL_SHOTS) await p.screenshot({ path: `${process.env.DUEL_SHOTS}/steps.png` });
+    const c = (x) => p.evaluate(x);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 130, y: 230 }] }); await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: 150, y: 170 }] });
+    await text(p, ".tc-step", /right thumb/); await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await drag(p.locator(".tc-look"), -110, 0);
+    await text(p, ".tc-step", /red button/);
+    const b = await p.getByRole("button", { name: "Shoot, left hand" }).boundingBox();
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: b.x + 30, y: b.y + 30 }] }); await p.waitForFunction(() => window.__bl.me.shots > 2); await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await p.locator(".tc-step").waitFor({ state: "detached" });
+    // the pistol: held, it keeps shooting
+    await p.getByRole("button", { name: "Change weapon" }).tap(); await p.waitForFunction(() => window.__bl.me.slot === "sidearm"); await p.waitForTimeout(600);
+    const n0 = await c(() => window.__bl.me.shots);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: b.x + 30, y: b.y + 30 }] }); await p.waitForFunction((n) => window.__bl.me.shots >= n + 3, n0, { timeout: 10_000 }).catch(() => {}); await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    assert.ok(await c(() => window.__bl.me.shots) >= n0 + 3, "a held pistol keeps shooting");
+    // crouch: tap and stay down, tap and stand
+    const crouch = p.getByRole("button", { name: "Crouch" });
+    await crouch.tap(); await p.waitForFunction(() => window.__bl.me.crouching); await p.locator(".tc-crouch.held").waitFor();
+    await crouch.tap(); await p.waitForFunction(() => !window.__bl.me.crouching);
+    // tilt: a turn of the phone turns the view
+    const y0 = await c(() => window.__bl.controls.yaw);
+    await c(() => { for (let i = 0; i < 20; i++) dispatchEvent(new DeviceMotionEvent("devicemotion", { rotationRate: { alpha: 40, beta: 40, gamma: 0 }, interval: 16 })); });
+    assert.ok(Math.abs(await c(() => window.__bl.controls.yaw) - y0) > 0.1, "tilting turns the view");
+    // automatic fire: an enemy put in front of the crosshair is shot at with no finger on the screen; looking away stops it
+    const hit = await c(async () => {
+      const g = window.__bl, me = g.me, foe = g.m.players.find((q) => q !== me && q.alive), n = me.shots, C = g.m.map.size.x / g.m.map.w;
+      const open = (x, z) => ".ab".includes(g.m.map.rows[Math.floor(z / C)]?.[Math.floor(x / C)] ?? "#");
+      let yaw = 0; for (let a = 0; a < 6.28; a += 0.2) if ([1, 2, 3, 4, 5, 6, 7].every((d) => open(me.pos.x - Math.sin(a) * d, me.pos.z - Math.cos(a) * d))) { yaw = a; break; }
+      for (let i = 0; i < 90; i++) { foe.alive = true; foe.hp = 1e6; foe.pos.x = me.pos.x - Math.sin(yaw) * 6; foe.pos.z = me.pos.z - Math.cos(yaw) * 6; foe.pos.y = me.pos.y; g.controls.yaw = yaw; g.controls.pitch = -0.08; await new Promise(requestAnimationFrame); }
+      const on = me.shots - n; foe.pos.x = me.pos.x + Math.sin(yaw) * 6; g.controls.yaw = yaw; await new Promise((r) => setTimeout(r, 300)); return [on, g.controls.auto];
+    });
+    await p.evaluate(() => { window.__bl.m.clock = 0.05; }); await p.getByRole("button", { name: "Try again" }).waitFor({ timeout: 20_000 });
+    const t1 = Date.now(); await p.getByRole("button", { name: "Try again" }).tap();
+    await p.waitForFunction(() => window.__bl.m.clock > 60 && window.__bl.m.clock < 75, null, { timeout: 20_000 }); note(`Try again to playing: ${Date.now() - t1} ms, one tap`);
+    assert.ok(hit[0] >= 2, `automatic fire shoots (${hit[0]})`); note(`automatic: ${hit[0]} shots in 1.5 s`);
+  },
+
+  async "offline: played once, it opens and plays with no internet"() {
+    const p = await person("offline"), net = p.context();
+    await p.goto(`${BASE}/duel`); await p.evaluate(() => navigator.serviceWorker.ready.then(() => 0));
+    await p.reload(); await p.getByRole("button", { name: "Start" }).click(); await waitMatch(p);
+    await p.waitForTimeout(500); await net.setOffline(true);
+    await p.goto(BASE); await p.locator(".home-logo .logo").waitFor();
+    await p.goto(`${BASE}/duel`); await p.getByRole("button", { name: "Start" }).click();
+    assert.equal((await waitMatch(p)).clock, 75, "a duel starts offline");
+    await net.setOffline(false);
+  },
+
+  async "slow line: a phone fetches only what it needs, and a cut connection carries on by itself"(note) {
+    const p = await person("offline", {}, { ...devices["Pixel 7"], viewport: { width: 839, height: 380 }, serviceWorkers: "block" }); // (its name: lost requests are logged as errors, and are the point)
+    await p.addInitScript(() => { delete Element.prototype.requestFullscreen; });
+    const got = []; let cut = 0;
+    await p.route(/\/(assets-glb|maps|textures)\//, async (r) => { const u = new URL(r.request().url()).pathname; got.push(u); if (/ember|anims/.test(u) && cut < 4) { cut++; return r.abort("internetdisconnected"); } return r.continue(); });
+    const first = p.waitForResponse((r) => r.url().includes("anims.glb"), { timeout: LOAD });
+    await p.goto(`${BASE}/duel?m=uttara&s=9&n=Rafi&h=mend&p=875`); await first; await p.getByText("Ready to play.").waitFor({ timeout: LOAD });
+    assert.ok(cut >= 2, "the line was cut"); assert.ok(!got.some((u) => /normal\.webp|arm\.webp|sky\.hdr/.test(u)), "nothing light graphics never use");
+    await p.getByRole("button", { name: "Beat Rafi" }).tap(); await p.getByText("Tap to play").waitFor({ timeout: LOAD });
+    assert.deepEqual(got.filter((u) => /normal\.webp|sky\.hdr/.test(u)), [], "nor in the match");
+    assert.ok(got.length === new Set(got).size + cut, `no file twice (${got.length} requests, ${new Set(got).size} files, ${cut} cut)`); note(`${new Set(got).size} files, ${cut} cut and fetched again`);
   },
 
   async "opening: the logo plays once, breaks open onto the menu, and any key skips it"() {
@@ -499,9 +600,76 @@ const scenarios = {
       assert.equal(await t.locator(".intro").evaluate((e) => getComputedStyle(e).display), "none", `${path}: the opening is gone`);
       assert.deepEqual(await t.evaluate(() => [!!document.fullscreenElement, window.__turned]), [true, "landscape"], `${path}: full and sideways`);
     }
-    await t.goto(`${BASE}/select`);
+    await t.goto(`${BASE}/online`);
     await t.getByRole("button", { name: /Tap to start/ }).tap();
     await t.getByText(/needs a computer/).waitFor();
+  },
+
+  async "teams: 3v3 on a phone, by touch alone: menu, hero, shop, abilities, plant and defuse"(note) {
+    for (const [w, h] of [[839, 380], [720, 340]]) {
+      const p = await person("teams", {}, { ...devices["Pixel 7"], viewport: { width: w, height: h } });
+      await p.addInitScript(() => { delete Element.prototype.requestFullscreen; });
+      const shot = async (n) => { if (process.env.DUEL_SHOTS) await p.screenshot({ path: `${process.env.DUEL_SHOTS}/teams-${w}-${n}.png` }); };
+      const btn = (name) => p.getByRole("button", { name, exact: true });
+      const seen = async (l, what) => { const b = await l.boundingBox(); assert.ok(b && b.x >= 0 && b.y >= 0 && b.x + b.width <= w + 1 && b.y + b.height <= h + 1 && b.height >= 40, `${what} is on screen and big enough at ${w}×${h} (${JSON.stringify(b)})`); };
+      await p.goto(BASE);
+      await seen(p.getByRole("button", { name: "3v3 against bots" }), "the 3v3 button"); await p.getByRole("button", { name: "3v3 against bots" }).tap();
+      await p.waitForTimeout(500); await p.getByRole("radio", { name: /^Standard/ }).tap(); await p.getByRole("radio", { name: /Mirpur/ }).tap();
+      await seen(p.locator(".home-play"), "Play"); await shot("setup"); await p.locator(".home-play").tap();
+      await p.waitForURL(/\/select/); await p.waitForTimeout(800);
+      for (const n of ["Delivery Bhai", "Darwan Chacha", "Ammu"]) { const l = p.locator(".sel-tile", { hasText: n }); await seen(l, n); assert.ok((await l.boundingBox()).height < 104, `${n}: a short card`); }
+      await p.locator(".sel-tile", { hasText: "Bus Helper" }).tap(); await seen(p.locator(".sel-lock"), "Lock in"); await p.waitForTimeout(500); await shot("hero"); await p.locator(".sel-lock").tap();
+      await p.waitForURL(/\/play/); await p.getByText("Tap to play").waitFor({ timeout: LOAD });
+      await p.evaluate(() => { const g = window.__bl; g.bots.think = () => ({}); g.m.phaseT = 90; g.me.funds = 9000; }); // time to look around; the bots stand still
+      await p.touchscreen.tap(w / 2, 40); await btn("Shop").waitFor();
+      const boxes = await p.locator(".tc-key").evaluateAll((els) => els.filter((e) => getComputedStyle(e).visibility === "visible").map((e) => { const r = e.getBoundingClientRect(); return { n: e.ariaLabel, l: r.left, t: r.top, r: r.right, b: r.bottom, round: r.width === r.height }; }));
+      assert.equal(boxes.length, 12, "seven buttons, four abilities and the shop");
+      for (const a of boxes) {
+        assert.ok(a.l >= 0 && a.t >= 0 && a.r <= w && a.b <= h, `${a.n} is on screen`);
+        for (const b of boxes) if (a !== b && a.round && b.round) assert.ok(Math.hypot(a.l + a.r - b.l - b.r, a.t + a.b - b.t - b.b) / 2 >= (a.r - a.l + b.r - b.l) / 2 - 1, `${a.n} and ${b.n} don't overlap at ${w}×${h}`);
+          else if (a !== b) assert.ok(a.r <= b.l || b.r <= a.l || a.b <= b.t || b.b <= a.t, `${a.n} and ${b.n} don't overlap at ${w}×${h}`);
+      }
+
+      // the shop: buy a rifle, sell it with a second tap, buy it and both abilities
+      await btn("Shop").tap(); const buy = (id) => p.locator(`[data-buy="${id}"]`).tap(), mine = () => p.evaluate(() => { const g = window.__bl; return { gun: g.me.primary, C: g.me.charges.C, Q: g.me.charges.Q }; });
+      await buy("lancer"); assert.equal((await mine()).gun, "lancer"); await shot("shop");
+      await buy("lancer"); assert.equal((await mine()).gun, null, "a second tap sells it back");
+      await buy("lancer"); await buy("C"); await buy("Q");
+      assert.deepEqual(await mine().then((x) => [x.gun, x.C > 0, x.Q > 0]), ["lancer", true, true]);
+      await p.getByRole("button", { name: "Done" }).tap(); await btn("Shop").waitFor();
+
+      // out of the gate: an ability that aims first is cancelled by its own button, then placed with the fire button
+      await p.evaluate(() => { const g = window.__bl; g.m.phaseT = 0.02; }); await p.waitForFunction(() => window.__bl.m.phase === "combat");
+      await btn("Shop").waitFor({ state: "detached", timeout: 3000 }); // no shop in the fight
+      const keys = await p.evaluate(() => { const g = window.__bl; g.me.ult = 99; const out = {}; for (const k of ["C", "Q", "E", "X"]) out[g.controls.hooks.aimable(k) ? "aim" : "now"] ??= k; return out; });
+      note(JSON.stringify(keys)); assert.ok(keys.aim && keys.now, "one of each kind");
+      const ab = p.locator(`.tc-ab${keys.aim}`), used = (k) => p.evaluate((k) => { const g = window.__bl; return k === "E" ? !g.ready("E") : k === "X" ? g.me.ult < 99 : g.me.charges[k]; }, k), was = await used(keys.aim);
+      await ab.tap(); await p.waitForFunction(() => window.__bl.controls.aiming); await p.waitForTimeout(200); await shot("aim");
+      await ab.tap(); await p.waitForFunction(() => !window.__bl.controls.aiming); assert.deepEqual(await used(keys.aim), was, "cancelled: still there");
+      await ab.tap(); await p.waitForFunction(() => window.__bl.controls.aiming);
+      const shots = await p.evaluate(() => window.__bl.me.shots); await btn("Shoot").tap();
+      await p.waitForTimeout(500); assert.notDeepEqual(await used(keys.aim), was, "placed"); assert.equal(await p.evaluate(() => window.__bl.me.shots), shots, "without firing the gun");
+      await p.waitForTimeout(500); const had = await used(keys.now); await p.locator(`.tc-ab${keys.now}`).tap(); await p.waitForTimeout(700); assert.notDeepEqual(await used(keys.now), had, "the other kind goes at once");
+
+      // on the site with the Charge: the Plant button appears, a tap is not enough, a hold plants it; on the other side the same button defuses
+      const cdp = await p.context().newCDPSession(p);
+      const holdUse = async (name, done) => {
+        await btn(name).waitFor(); const b = await btn(name).boundingBox();
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: b.x + 40, y: b.y + 25 }] });
+        await p.waitForTimeout(700); await shot(name); await p.waitForFunction(done, null, { timeout: 30_000 });
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      };
+      assert.equal(await btn("Plant").count(), 0, "no Plant button away from a site");
+      await p.evaluate(() => {
+        const g = window.__bl, m = g.m, C = m.map.size.x / m.map.w; let at;
+        m.map.rows.forEach((row, r) => [...row].forEach((ch, c) => { if (!at && ch === "a" && [-1, 0, 1].every((a) => [-1, 0, 1].every((b) => m.map.rows[r + a]?.[c + b] === "a"))) at = [r, c]; }));
+        Object.assign(g.me.pos, { x: (at[1] + 0.5) * C, y: 0, z: (at[0] + 0.5) * C }); m.charge.state = "carried"; m.charge.carrier = g.me.id;
+      });
+      await holdUse("Plant", () => window.__bl.m.phase === "planted");
+      await p.evaluate(() => { const g = window.__bl; g.m.round = 99; }); // after the swap
+      await holdUse("Defuse", () => window.__bl.m.charge.state === "defused");
+      await p.context().close();
+    }
   },
 
   async "home: the duel and the party both fit without scrolling"() {
@@ -533,7 +701,8 @@ const go = async ([name, run]) => {
 };
 const chosen = Object.entries(scenarios).filter(([n]) => !ONLY.length || ONLY.some((o) => n.startsWith(o)));
 for (const one of chosen.filter(([n]) => n.startsWith("looks"))) await go(one); // alone: it times the frames
-await Promise.all(chosen.filter(([n]) => !n.startsWith("looks")).map(go));
+const rest = chosen.filter(([n]) => !n.startsWith("looks"));
+await Promise.all([1, 2, 3, 4].map(async () => { while (rest.length) await go(rest.shift()); })); // more at once share one graphics card, and matches crawl
 if (errors.length) { failed++; console.log(`FAIL  page errors\n      ✗ ${[...new Set(errors)].slice(0, 8).join("\n        ")}`); }
 await browser.close();
 process.exit(failed ? 1 : 0);
