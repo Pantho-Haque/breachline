@@ -1,0 +1,52 @@
+// The download on a bad connection: it tries again by itself, counts bytes once, and gives up in the end.
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+let calls = 0, plan: ("drop" | "stall" | "ok")[] = [];
+beforeEach(() => {
+  vi.useFakeTimers(); vi.resetModules(); calls = 0;
+  process.env.NEXT_PUBLIC_ASSET_MANIFEST = JSON.stringify({ "/a.bin": ["h", 4] });
+  vi.stubGlobal("location", { href: "http://x/" });
+  vi.stubGlobal("fetch", async (_: string, o: { signal: AbortSignal }) => {
+    const what = plan[calls++] ?? "ok";
+    let sent = 0;
+    const body = new ReadableStream({
+      start(c) { o.signal.addEventListener("abort", () => c.error(new Error("aborted"))); },
+      pull(c) {
+        if (!sent++) return c.enqueue(new Uint8Array(2));
+        if (what === "drop") return c.error(new Error("network"));
+        if (what === "stall") return new Promise<void>(() => {});
+        c.enqueue(new Uint8Array(2)); c.close();
+      },
+    });
+    return new Response(body);
+  });
+});
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+it("a dropped and a stalled connection are tried again, and bytes aren't counted twice", async () => {
+  plan = ["drop", "stall", "ok"];
+  const { download, fileUrl } = await import("./store");
+  let last = { loaded: 0, total: 0 };
+  const p = download((d) => { last = d; });
+  await vi.advanceTimersByTimeAsync(60_000);
+  await p;
+  expect(calls).toBe(3); expect(last).toMatchObject({ loaded: 4, total: 4 });
+  expect(fileUrl("/a.bin")).toMatch(/^blob:/);
+});
+it("gives up after five tries, so the player gets a Try again button", async () => {
+  plan = Array(9).fill("drop");
+  const { download } = await import("./store");
+  const p = download(() => {}).then(() => "ok", () => "failed");
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(await p).toBe("failed"); expect(calls).toBe(5);
+});
+
+it("a phone leaves out what light graphics never read, and fetches a map once however often it is asked for", async () => {
+  process.env.NEXT_PUBLIC_ASSET_MANIFEST = JSON.stringify({ "/maps/uttara.glb": ["h", 4], "/textures/sky.hdr": ["h", 4], "/textures/brick/normal.webp": ["h", 4], "/textures/brick/color.webp": ["h", 4], "/assets-glb/anims.glb": ["h", 4] });
+  plan = [];
+  const { download, fileUrl, forPhone, place } = await import("./store");
+  const p = download(() => {}, forPhone); await vi.advanceTimersByTimeAsync(100); await p;
+  expect(calls).toBe(2); expect(fileUrl("/textures/sky.hdr")).toBe("/textures/sky.hdr");
+  const q = Promise.all([place("/maps/uttara.glb"), place("/maps/uttara.glb")]); await vi.advanceTimersByTimeAsync(100); await q;
+  expect(calls).toBe(3); expect(fileUrl("/maps/uttara.glb")).toMatch(/^blob:/);
+});
