@@ -455,7 +455,7 @@ export class LocalGame {
       this.controls.sync(me);
       if (events.length) { this.handle(events); this.renderer.onEvents(m, events, this.viewTarget().id); }
       const b = core.bundle();
-      if (b) link.send({ t: "cmds", cmds: b });
+      if (b) link.send({ t: "cmds", cmds: b, got: core.got });
       this.acc -= NET.tick;
       if (m.phase !== "buy" && this.buyOpen && !freeMode(m)) this.toggleBuy(false);
     }

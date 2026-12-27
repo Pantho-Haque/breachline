@@ -4,6 +4,9 @@ Newest first. Dates are the day the work was committed, or decided. Add a row fo
 
 | Date | Decision | Why | More |
 |---|---|---|---|
+| 2026-12-27 | Phones join and host live parties (replaces "live matches with friends still need a computer") | Friends open the link on a phone; turning them away was the main reason parties failed | [netcode.md](netcode.md) |
+| 2026-12-27 | The duel's result page holds the whole party; hero select stays a page of its own | One place to dare a friend or play with them now; the party survives another duel while friends gather | [improvements.md](improvements.md) |
+| 2026-12-27 | The taunt video uses the game's own characters. Nirapotta Chacha speaks for the cricket commentator, who has no body in the game | The flat drawings looked like another game | `FACE` in `client/khocha.ts` |
 | 2026-12-26 | The hero ids are the characters' own names (`rider`, `mama`, `helper`, `news`, `guard`, `ammu`). Old saves and duel links still open (`heroId()` in `data.ts`) | The old names belonged to the first cast; keeping both was confusing | [characters.md](characters.md) |
 | 2026-12-26 | Heroes differ in height (1.65 to 1.90 m) and build. A shorter hero is a smaller target; the camera height is the same for all | Six different people was the point. The spread is kept small so that nobody becomes the only right choice | [characters.md](characters.md) |
 | 2026-12-26 | An enemy is marked by a fine line round the silhouette only. No red tint, no glow over the body | The tint painted whole heads and hats red at a distance. The line is the same width at 5 m and 45 m | [improvements.md](improvements.md) |

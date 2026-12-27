@@ -57,7 +57,7 @@ function simulate(opts: { secs: number; oneWay: number; jitter: number; loss: nu
     serverAcc += dt;
     while (serverAcc >= NET.tick) {
       serverAcc -= NET.tick;
-      for (const p of ps) for (const raw of p.up.take(t)) { const msg = JSON.parse(raw) as { t: string; cmds: Cmd[] }; if (msg.t === "cmds") room.input(p.id, msg.cmds); }
+      for (const p of ps) for (const raw of p.up.take(t)) room.message(p.id, raw, t * 1000, 100);
       for (const [pid, msg] of room.tick()) ps.find((p) => p.id === pid)!.down.send(t, JSON.stringify(msg));
       opts.serverTick?.(m);
     }
@@ -77,7 +77,7 @@ function simulate(opts: { secs: number; oneWay: number; jitter: number; loss: nu
         p.acc -= NET.tick * 1.001;
         c.command(p.input(c, local), local);
         const b = c.bundle();
-        if (b) p.up.send(t, JSON.stringify({ t: "cmds", cmds: b }));
+        if (b) p.up.send(t, JSON.stringify({ t: "cmds", cmds: b, got: c.got }));
       }
     }
     if (Math.round(t / dt) % 4 === 0) { // a 60 fps frame

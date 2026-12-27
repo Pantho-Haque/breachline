@@ -1128,7 +1128,7 @@ async function main() {
     assert.deepEqual(second, first, "same map, same spots, same dice, another hero");
     await expectText(page.locator(".duel-chip"), "beat Rafi: 625");
     await finish({ kills: 7, headshots: 0, deaths: 0 });
-    await expectText(page.locator(".duel-side h2"), "You beat Rafi");
+    await expectText(page.locator(".duel-head h2"), "You beat Rafi");
     note(link);
   });
 

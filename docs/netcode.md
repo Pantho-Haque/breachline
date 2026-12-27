@@ -85,5 +85,27 @@ In a match, press **`** for the readout: fps, ping, how far back others are draw
 - The data channels are reliable and ordered, so a lost packet still stalls the ones behind it. Unordered channels would avoid that, but the snapshot diffs would then need acknowledged baselines. The 90th-percentile delay with extrapolation rides most stalls out.
 - The host decides everything, so a host with a modified page could cheat, and the host plays at 0 ping. Fine for friends.
 - The host's tab ending ends the match: closing it, reloading it, or a laptop going to sleep. There's no host migration; guests are told and sent back to Play online.
-- Some networks (strict corporate, university or mobile ones) block direct connections. Without a TURN relay server, those players can't join; the page says so.
+- Some networks (strict corporate, university or mobile ones) block direct connections. Without a TURN relay key (below) those players can't join; the page says so.
 - Every player's position goes to every client, even behind walls.
+
+## Reaching each other (27 December 2026)
+
+What stopped parties from connecting, and what was done:
+
+| Problem | Now |
+|---|---|
+| The party page turned every phone away | Phones join and host. Checked with a computer hosting and a simulated phone playing a match |
+| Of the library's 29 public relays, 12 were dead or refused our messages, and it picked some of those | `RELAYS` in `p2p.ts` names eight that carried every test message, from three rounds |
+| A friend had to open the link, then find and press Join | The link joins by itself, or asks only for a name |
+| "No open party with that code" also when the party was there but the networks blocked it | Two messages: nobody there, or found but blocked |
+| A line slower than the match queued updates without end: ping went from 0.25 s to 40 s, then the player dropped (seen in a test on an overloaded computer) | The player's page says how many updates have arrived (`got`). With 30 on the way (`NET.inFlight`), the host waits, then sends one difference that brings them to now (`room.ts`) |
+
+### The relay for blocked networks (optional, not set up yet)
+
+`app/api/ice` asks Cloudflare Realtime for a login that lasts six hours and gives it to our own pages. Without a key it gives none, and parties connect directly only. To set it up:
+
+1. In the Cloudflare dashboard open **Realtime**, then **TURN Server**, and create a key.
+2. In the Vercel project's settings, add `TURN_KEY_ID` and `TURN_KEY_API_TOKEN` (production). Never put them in the repository.
+3. Deploy again.
+
+Tested with a stand-in for Cloudflare only: a real key has not been tried.

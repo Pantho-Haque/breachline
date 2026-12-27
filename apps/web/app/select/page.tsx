@@ -136,6 +136,7 @@ export default function Select() {
   return (
     <main className="select" style={{ ["--hero" as string]: hero.color }} onPointerOver={uiHandlers.onPointerOver}>
       <div className="sel-bg" aria-hidden="true" />
+      <div className="sel-turn" role="status"><b lang="bn">ফোনটা কাত করুন</b><span>Turn your phone sideways to pick your hero.</span></div>
       <header className="sel-top">
         <div>
           <Link href="/" className="sel-back">← Menu</Link>

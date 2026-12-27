@@ -114,6 +114,7 @@ export default function Menu() {
                 <p className="home-blurb">Get a funny video of your best kill and dare a friend to beat you.</p>
                 <Link className="home-play" href="/duel"><span>Play</span></Link>
                 <button type="button" className="home-btn home-3v3" onClick={() => { if (profile.mode === "practice") updateProfile({ ...profile, mode: "standard" }); setSetup(true); }}>3v3 against bots</button>
+                <Link className="home-btn home-3v3" href="/online">Play with friends</Link>
                 {app === "ask" && <button type="button" className="home-btn home-app" onClick={install}>Put it on your home screen</button>}
                 {app === "safari" && <p className="home-note">For full screen: press Share, then <b>Add to Home Screen</b>.</p>}
               </section>

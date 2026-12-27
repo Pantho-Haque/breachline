@@ -70,6 +70,8 @@ export class RoomCore {
   private queues = new Map<string, InputQueue>();
   private rate = new Map<string, { at: number; n: number }>();
   private sent = new Map<string, Obj>();
+  /** how far each connection has got: updates sent, updates the player says have arrived, and the events since the last one sent */
+  private flow = new Map<string, { sent: number; got: number; events: GameEvent[] }>();
   private pending: GameEvent[] = [];
   private ticks = 0;
   /** what the bots last decided (they think every other tick) */
@@ -87,6 +89,7 @@ export class RoomCore {
     p.bot = false; // a bot was holding the seat: hand it back
     this.queues.set(pid, new InputQueue());
     this.sent.delete(pid);
+    this.flow.set(pid, { sent: 0, got: 0, events: [] });
     return { t: "welcome", you: pid, mid: this.mid, map: this.m.map.id, tick: NET.tick, v: PROTOCOL };
   }
 
@@ -96,6 +99,7 @@ export class RoomCore {
     if (p) p.bot = true;
     this.queues.delete(pid);
     this.sent.delete(pid);
+    this.flow.delete(pid);
   }
 
   /** Commands from a player (already validated). */
@@ -111,11 +115,11 @@ export class RoomCore {
     if (now - r.at > 1000) { r.at = now; r.n = 0; }
     this.rate.set(pid, r);
     if (++r.n > hz * 2) return; // flooding: drop
-    let msg: { t?: string; cmds?: unknown; item?: unknown };
+    let msg: { t?: string; cmds?: unknown; got?: unknown; item?: unknown };
     try { msg = JSON.parse(data); } catch { return; }
     if (!msg || typeof msg !== "object") return; // "null" parses too, and a throw here stalls the room
     const m = this.m;
-    if (msg.t === "cmds") { const cmds = parseCmds(msg.cmds); if (cmds) this.input(pid, cmds); }
+    if (msg.t === "cmds") { const f = this.flow.get(pid); if (f && Number.isInteger(msg.got)) f.got = Math.max(f.got, Math.min(f.sent, msg.got as number)); const cmds = parseCmds(msg.cmds); if (cmds) this.input(pid, cmds); }
     else if (msg.t === "buy" && typeof msg.item === "string") buy(m, pid, msg.item);
     else if (msg.t === "sell" && typeof msg.item === "string") sell(m, pid, msg.item);
     else if (msg.t === "request" && typeof msg.item === "string") requestGun(m, pid, msg.item);
@@ -145,10 +149,16 @@ export class RoomCore {
     m.events = [];
     const out = new Map<string, ServerMsg>();
     for (const [pid, q] of this.queues) {
+      const f = this.flow.get(pid)!;
+      f.events.push(...visibleEvents(m, this.pending, pid) as GameEvent[]);
+      // Their line is behind (or their tab is asleep): more updates would only queue up, and each would arrive later than
+      // the last. Hold them; when they catch up, one difference brings them to now. (The end of the match always goes out: nothing comes after it.)
+      if (f.sent - f.got >= NET.inFlight && !m.over) { f.events.splice(0, f.events.length - 100); continue; }
+      f.sent++;
       // a plain-data copy: the snapshot holds live references (ammo, buffs) that the next tick would change under it
-      const full = JSON.parse(JSON.stringify({ ...snapshot(m, pid), events: visibleEvents(m, this.pending, pid) })) as Obj;
+      const full = JSON.parse(JSON.stringify({ ...snapshot(m, pid), events: f.events })) as Obj;
       out.set(pid, { t: "s", a: q.acked, d: diffSnapshot(this.sent.get(pid) ?? null, full) });
-      full.events = [];
+      full.events = []; f.events = [];
       this.sent.set(pid, full);
     }
     this.pending = [];

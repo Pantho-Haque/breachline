@@ -7,7 +7,7 @@
 //   PARTY_ONLY="lobby,host" …   only scenarios whose name includes one of these · PARTY_SHOTS=dir saves pictures
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
-import { chromium } from "playwright-core";
+import { chromium, devices } from "playwright-core";
 
 const BASE = (process.env.PARTY_URL ?? "http://localhost:3200").replace(/\/$/, "");
 const ONLY = (process.env.PARTY_ONLY ?? "").split(",").filter(Boolean), SHOTS = process.env.PARTY_SHOTS;
@@ -58,8 +58,8 @@ const alert = async (p, re, ms = 40_000) => { const e = p.page.getByRole("alert"
 class Game {
   relay = new Relay(); players = []; errors = [];
   constructor(browser) { this.browser = browser; }
-  async player(name) {
-    const ctx = await this.browser.newContext({ viewport: { width: 1024, height: 640 }, permissions: ["microphone"] });
+  async player(name, view = {}) {
+    const ctx = await this.browser.newContext({ viewport: { width: 1024, height: 640 }, permissions: ["microphone"], ...view });
     await ctx.addInitScript(INIT);
     await this.relay.attach(ctx, name);
     const page = await ctx.newPage(), p = { name, page, ctx };
@@ -184,6 +184,75 @@ await scenario("hero select: a teammate's locked hero is taken, a latecomer is t
   await a.page.goto("about:blank"); // the host closes the tab
   await alert(b, /host left/i);
   await b.page.getByRole("button", { name: "Create a party" }).waitFor({ timeout: 5_000 }); // and can start over
+});
+
+await scenario("invite: a friend on a phone opens the link, says who they are once, and plays with touch controls", async (g) => {
+  const [a] = await g.party(["Ana"]);
+  await a.page.evaluate(() => { navigator.clipboard.writeText = async (s) => { window.__copied = s; }; });
+  await button(a, "Copy invite link").click();
+  const link = await a.page.evaluate(() => window.__copied);
+  assert.match(link, new RegExp(`/online\\?code=${g.code}&join=1&from=Ana$`));
+  const b = await g.player("Player", { ...devices["Pixel 7"], viewport: { width: 839, height: 380 } }); // nobody has named this browser yet
+  await b.page.addInitScript(() => { delete Element.prototype.requestFullscreen; });
+  await b.page.goto(link);
+  await b.page.locator(".intro-tap").tap();
+  await b.page.getByText("Ana invited you").waitFor();
+  assert.ok(await button(b, "Join").isDisabled(), "a name first");
+  await b.page.getByLabel("Your name").fill("Ben");
+  await button(b, "Join").tap();
+  await b.page.locator(".online-member.me").waitFor({ timeout: 40_000 });
+  for (const p of [a, b]) await sees(p, ["Ana", "Ben"], []);
+  await b.page.reload(); // a reload leaves the party; the address and the saved name bring them back with one tap
+  await sees(a, ["Ana"], []);
+  await b.page.locator(".intro-tap").tap({ timeout: 3_000 }).catch(() => {});
+  await button(b, "Join").tap();
+  for (const p of [a, b]) await sees(p, ["Ana", "Ben"], []);
+  for (const p of [a, b]) await button(p, "Ready").click();
+  await button(a, "Start hero select").click();
+  await b.page.locator(".sel-lock").waitFor();
+  for (const p of [a, b]) await p.page.locator(".sel-lock").click();
+  await b.page.getByText("Tap to play").waitFor({ timeout: 90_000 });
+  await b.page.touchscreen.tap(420, 60);
+  await b.page.locator(".tc").waitFor();
+  assert.deepEqual(await b.page.evaluate(() => window.__bl.m.players.filter((q) => !q.bot).map((q) => q.name).sort()), ["Ana", "Ben"]);
+});
+
+await scenario("blocked: two networks that can't reach each other say so, and looking can be stopped", async (g) => {
+  const [a] = await g.party(["Ana"]);
+  const b = await g.player("Ben");
+  await b.page.addInitScript(() => { const R = window.RTCPeerConnection; window.RTCPeerConnection = class extends R { constructor(c) { super({ ...c, iceTransportPolicy: "relay" }); } }; }); // direct ways closed, and no relay
+  await b.page.goto(`${BASE}/online?code=${g.code}&join=1`);
+  await b.page.getByText("Found them. Connecting").waitFor({ timeout: 12_000 });
+  await alert(b, /your networks won't connect/);
+  await sees(a, ["Ana"], []);
+  await b.page.getByLabel("Party code").fill("ZZZZZZ");
+  await button(b, "Join").click();
+  await button(b, "Cancel").click();
+  await button(b, "Create a party").waitFor({ timeout: 5_000 });
+});
+
+await scenario("duel result: a party opened there fills up beside the score, and its start takes both to hero select", async (g) => {
+  const a = await g.player("Ana"), b = await g.player("Ben");
+  await a.page.goto(`${BASE}/play?duel=1&hero=mama&m=uttara&s=9&d=easy`);
+  await a.page.getByText("Click to play").waitFor({ timeout: 120_000 });
+  await a.page.mouse.click(512, 300);
+  const end = async () => { await until(a, () => window.__bl.m.clock < 75); await a.page.evaluate(() => { window.__bl.m.clock = 0.05; }); await a.page.locator(".duel-over canvas.on").waitFor({ timeout: 30_000 }); };
+  await end();
+  await a.page.getByRole("tab", { name: "Play live" }).click();
+  await button(a, "Create a party").click();
+  g.code = (await a.page.locator(".online-code b").textContent({ timeout: 30_000 })).trim();
+  await g.join(b);
+  await sees(a, ["Ana", "Ben"], []);
+  await a.page.getByRole("tab", { name: "Play live 2/6" }).waitFor();
+  if (SHOTS) await a.page.screenshot({ path: `${SHOTS}/duel-party.png` });
+  await button(a, "Try again").click(); // another round while they get ready: the party stays
+  await a.page.getByText("Click to play").waitFor({ timeout: 60_000 }); await a.page.mouse.click(512, 300);
+  await end();
+  await sees(a, ["Ana", "Ben"], []);
+  for (const p of [b, a]) await button(p, "Ready").click();
+  await button(a, "Start hero select").click();
+  for (const p of [a, b]) await p.page.locator(".sel-lock").waitFor({ timeout: 15_000 });
+  assert.match(a.page.url(), /\/online/);
 });
 
 for (const map of ["gulshan2", "mirpur", "uttara"]) await scenario(`match on ${map}: friends move, duel, drop to a bot, finish, and play again`, async (g) => {

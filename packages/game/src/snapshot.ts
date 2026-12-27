@@ -5,7 +5,7 @@ import { predState } from "./net";
 import type { Vec } from "./map";
 
 /** 3: sent as diffs (net.ts), with the viewer's own player at full precision (`me`) for prediction. */
-export const PROTOCOL = 4;
+export const PROTOCOL = 5;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const o2 = (v: number | undefined) => (v === undefined ? undefined : r2(v));

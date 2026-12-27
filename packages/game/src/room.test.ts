@@ -188,3 +188,30 @@ describe("diff snapshots", () => {
     }
   });
 });
+
+describe("a player whose line has fallen behind", () => {
+  it("gets at most a second of updates, then one difference that brings them to now, with what happened meanwhile", () => {
+    const { r } = room(), hello = r.connect("g1")!, mirror: Record<string, unknown> = {};
+    r.connect("g2");
+    let sent = 0, events = 0;
+    const take = (out: ReturnType<RoomCore["tick"]>) => { const m = out.get("g1"); if (m?.t === "s") { sent++; patchSnapshot(mirror, m.d); events += (mirror.events as unknown[]).length; } return m; };
+    for (let i = 0; i < NET.inFlight; i++) expect(take(r.tick())).toBeDefined();
+    for (let i = 0; i < 90; i++) { // three seconds without a word from them
+      if (i === 40) r.m.events.push({ t: "phase", phase: "combat" } as never);
+      send(r, "g2", { t: "cmds", cmds: [cmd(i + 1)], got: i + NET.inFlight }, i * 100);
+      const out = r.tick();
+      expect(take(out)).toBeUndefined();
+      expect(out.get("g2"), "the others don't wait").toBeDefined();
+    }
+    expect(sent).toBe(NET.inFlight);
+    const before = events;
+    send(r, "g1", { t: "cmds", cmds: [cmd(1)], got: 1e9 }, 20000); // (a silly number counts as all of them)
+    expect(take(r.tick())).toBeDefined();
+    expect(events - before).toBeGreaterThan(0);
+    expect({ time: mirror.time, phaseT: mirror.phaseT }).toEqual({ time: snapshot(r.m, "g1").time, phaseT: snapshot(r.m, "g1").phaseT });
+    expect(hello.t).toBe("welcome");
+    for (let i = 0; i < NET.inFlight * 2; i++) r.tick();
+    r.m.over = true;
+    expect(take(r.tick()), "the result reaches them however far behind they are").toBeDefined();
+  });
+});

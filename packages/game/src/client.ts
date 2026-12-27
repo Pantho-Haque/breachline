@@ -22,6 +22,8 @@ export class ClientCore {
   private mirror: Obj = {};
   private outbox: Cmd[] = [];
   private sentAt = new Map<number, number>();
+  /** updates received: sent back with every command, so the host knows how far behind this line is */
+  got = 0;
   /** round trip (s): a command sent → its ack back, smoothed */
   rtt = 0;
   /** the last reconciliation's distance (m): how far off the prediction was */
@@ -55,6 +57,7 @@ export class ClientCore {
 
   private apply(msg: Snap, local: number): GameEvent[] {
     const s = this.mirror, m = this.m, t = s.time as number;
+    this.got++;
     this.clock.sample(t, local);
     const sent = this.sentAt.get(msg.a);
     if (sent !== undefined) {

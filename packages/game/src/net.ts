@@ -23,6 +23,8 @@ export const NET = {
   /** commands a server keeps waiting for a player at most; more and the extras are applied at once (a backlog after a
    *  stall drains in one tick instead of adding its delay to every later input) */
   queueTarget: 2,
+  /** updates on the way to a player at most (1 s of them): beyond that their line is behind, and room.ts waits for it */
+  inFlight: 30,
   /** a backlog this deep is cut (a client far ahead, or a flood) */
   queueMax: 12,
   /** how long a reconciliation error takes to fade out of view (s) */

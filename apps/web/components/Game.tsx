@@ -12,6 +12,7 @@ import { keyLabel } from "@/client/objective";
 import { callsign, load, save, type Settings } from "@/lib/storage";
 import type { Duel } from "@/lib/duel";
 import { goFull, leaveFull } from "@/lib/fullscreen";
+import { useAwake } from "@/lib/awake";
 import { isTouch } from "@/lib/touch";
 import { teamVars } from "@/lib/team";
 import { BuyMenu } from "./BuyMenu";
@@ -165,14 +166,10 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
 
   // Loading, or waiting to come back, with no touch for a while: a phone would dim and lock. (Let go by itself when hidden.)
   const playing = !hud?.over;
-  useEffect(() => {
-    if (!playing) return;
-    let lock: { release(): Promise<void> } | undefined, gone = false;
-    const hold = () => { if (document.visibilityState === "visible") void navigator.wakeLock?.request("screen").then((l) => { if (gone) void l.release(); else lock = l; }, () => {}); };
-    hold();
-    document.addEventListener("visibilitychange", hold);
-    return () => { gone = true; document.removeEventListener("visibilitychange", hold); void lock?.release().catch(() => {}); };
-  }, [playing]);
+  useAwake(playing);
+
+  // A duel or bot match played while the party gathers: when the host starts, everyone goes to hero select.
+  useEffect(() => { if (!online) return Party.watch(() => { if (Party.current?.phase === "select") router.push("/online"); }); }, [online, router]);
 
   // Turned upright mid-match: pause (the "turn your phone" card covers it).
   useEffect(() => {

@@ -185,52 +185,22 @@ const oval = (x: Pen, cx: number, cy: number, rx: number, ry: number, fill: stri
 const box = (x: Pen, a: number, b: number, w: number, h: number, r: number, fill: string) => { x.fillStyle = fill; x.beginPath(); x.roundRect(a, b, w, h, r); x.fill(); };
 const line = (x: Pen, pts: number[], color: string, width: number) => { x.strokeStyle = color; x.lineWidth = width; x.lineCap = x.lineJoin = "round"; x.beginPath(); for (let i = 0; i < pts.length; i += 2) x.lineTo(pts[i]!, pts[i + 1]!); x.stroke(); };
 
-/** The character, drawn: a head 200 units across around (0, 0), shoulders below. `open`: the mouth. `shock`: wide eyes. */
-function person(x: Pen, id: string, t: number, open: number, shock: boolean) {
-  const skin = { cricket: "#c98d5e", bus: "#9a6238", maa: "#d39a6a", mama: "#a86d40", news: "#d8a274", rider: "#b87a4b" }[id]!, hair = id === "mama" ? "#8d8d8d" : "#1d1412";
-  const wave = Math.sin(t * 7) * (0.05 + open * 0.16);
-  if (id === "maa") { oval(x, 0, 12, 128, 142, "#d81b72"); box(x, -128, 20, 256, 170, 40, "#d81b72"); }
-  if (id === "news") { oval(x, 0, -10, 116, 122, hair); oval(x, 0, -128, 42, 34, hair); }
-  // shoulders and clothes
-  box(x, -138, 108, 276, 160, 62, { cricket: "#17307f", bus: "#e9b949", maa: "#b0125a", mama: "#f1efe6", news: "#0d5c63", rider: "#7c4dff" }[id]!);
-  box(x, -34, 70, 68, 62, 20, skin);
-  if (id === "cricket" || id === "news") { x.fillStyle = "#fff"; x.beginPath(); x.moveTo(-40, 110); x.lineTo(40, 110); x.lineTo(0, 190); x.fill(); if (id === "cricket") line(x, [0, 128, 0, 182], "#d5112b", 16); }
-  if (id === "bus" || id === "mama") for (let i = 0; i < 5; i++) line(x, [-86 + i * 13, 112, -112 + i * 13, 240], i % 2 ? "#fff" : "#d5112b", 13); // the gamcha over a shoulder
-  if (id === "rider") line(x, [-60, 118, -46, 240, 46, 240, 60, 118], "#2a1470", 13); // bag straps
-  // head
-  if (id !== "maa") { oval(x, -96, 6, 17, 24, skin); oval(x, 96, 6, 17, 24, skin); }
-  oval(x, 0, 0, 96, 106, skin);
-  if (id === "cricket" || id === "bus" || id === "mama") oval(x, 0, -34, 100, 78, hair, Math.PI * 1.02, Math.PI * 1.98);
-  if (id === "maa" || id === "news") { oval(x, 0, -40, 99, 72, hair, Math.PI, Math.PI * 2); oval(x, 0, -32, 66, 36, skin); }
-  // eyes, brows, nose, mouth
-  const blink = t % 2.7 < 0.1 && !shock, up = shock ? 14 : open * 9;
-  for (const e of [-38, 38]) {
-    if (blink) line(x, [e - 15, -6, e + 15, -6], "#1d1412", 6);
-    else { oval(x, e, -6, shock ? 23 : 18, shock ? 25 : 18, "#fff"); oval(x, e + 2, -5, shock ? 7 : 9.5, shock ? 7 : 9.5, "#1d1412"); }
-    line(x, [e - 21, -34 - up + (e < 0 ? 0 : -3), e + 21, -34 - up + (e < 0 ? -3 : 0)], hair, 8);
-  }
-  line(x, [2, 6, 10, 26, -4, 28], "rgba(60,25,10,0.5)", 5);
-  const m = 5 + open * 31;
-  oval(x, 0, 58, 32 - open * 5, m, "#5a1220"); if (open > 0.3) { oval(x, 0, 58 + m * 0.5, 18, m * 0.4, "#e2606c"); box(x, -20, 58 - m + 3, 40, 8, 3, "#fff"); }
-  if (id === "bus" || id === "mama") line(x, [-34, 42, -12, 36, 0, 40, 12, 36, 34, 42], hair, 13);
-  if (id === "maa") oval(x, 17, 24, 4.5, 4.5, "#ffd21f");
-  if (id === "news") { x.strokeStyle = "#111"; x.lineWidth = 6; for (const e of [-38, 38]) { x.beginPath(); x.roundRect(e - 29, -30, 58, 48, 14); x.stroke(); } line(x, [-9, -10, 9, -10], "#111", 6); }
-  if (id === "cricket") { x.strokeStyle = "#111"; x.lineWidth = 14; x.beginPath(); x.arc(0, -8, 108, Math.PI * 1.08, Math.PI * 1.92); x.stroke(); box(x, -122, -24, 34, 62, 14, "#d5112b"); box(x, 88, -24, 34, 62, 14, "#d5112b"); line(x, [-104, 34, -84, 84, -44, 84], "#111", 8); oval(x, -40, 82, 13, 11, "#111"); }
-  if (id === "rider") { oval(x, 0, -28, 114, 100, "#ffb300", Math.PI, Math.PI * 2); box(x, -116, -42, 232, 26, 12, "#e65100"); line(x, [-90, -10, -58, 104, 58, 104, 90, -10], "#2a1470", 8); }
-  // what they hold, waved as they talk
-  x.save(); x.translate(142, 150); x.rotate(wave);
-  if (id === "cricket") { line(x, [0, 60, 0, -10], "#444", 14); oval(x, 0, -30, 24, 30, "#222"); }
-  if (id === "bus") for (let i = 0; i < 4; i++) { x.save(); x.rotate(-0.45 + i * 0.28); box(x, -19, -104, 38, 88, 4, ["#3f9b5b", "#c98a3a", "#5a78b8", "#3f9b5b"][i]!); oval(x, 0, -60, 9, 13, "rgba(255,255,255,0.75)"); x.restore(); }
-  if (id === "maa") { line(x, [0, 60, 0, -52], "#7a4a22", 13); box(x, -25, -124, 50, 78, 10, "#c9ced6"); for (const k of [-10, 0, 10]) line(x, [k, -108, k, -66], "#7d8590", 4); }
-  if (id === "mama") { box(x, -28, -52, 56, 66, 9, "rgba(255,255,255,0.55)"); box(x, -24, -34, 48, 44, 7, "#b5651d"); for (const k of [-10, 10]) line(x, [k, -64, k + Math.sin(t * 4 + k) * 7, -82, k, -102], "rgba(255,255,255,0.65)", 6); }
-  if (id === "news") { box(x, -40, -46, 80, 96, 5, "#fff"); for (let i = 0; i < 4; i++) line(x, [-26, -26 + i * 18, 26, -26 + i * 18], "#a5adba", 5); }
-  if (id === "rider") { box(x, -50, -64, 100, 90, 8, "#c98a4b"); box(x, -10, -64, 20, 90, 0, "#e9d3a8"); }
+/** Which hero's picture plays each character (public/portraits, made from the game's own models). Nobody in the game commentates, so Nirapotta Chacha, who watches everything, lends his face. */
+export const FACE: Record<string, string> = { cricket: "guard", bus: "helper", maa: "ammu", mama: "mama", news: "news", rider: "rider" };
+
+/** The character, from the chest up, standing on `y`, `size` px wide; they stretch a little as they talk, and jump back at the kill (`shock`). */
+function person(x: Pen, img: CanvasImageSource | null, cx: number, y: number, size: number, open: number, shock: number, edge: string) {
+  if (!img) return; // the picture didn't come: the words and the voice still tell it
+  const h = size * 0.86, k = 1 + open * 0.05;
+  x.save(); x.beginPath(); x.rect(cx - size, y - h * 1.4, size * 2, h * 1.4); x.clip(); // nothing below the shelf they stand behind
+  x.translate(cx, y); x.scale(k * (1 - shock * 0.04), k + shock * 0.05);
+  x.shadowColor = edge; x.shadowBlur = size * 0.05;
+  for (let i = 0; i < 2; i++) x.drawImage(img, 76, 16, 360, 310, -size / 2, -h, size, h); // twice: a firmer edge of light
   x.restore();
-  if (id === "cricket" || id === "bus" || id === "mama") oval(x, 142, 152, 25, 23, skin); else oval(x, 142, id === "maa" ? 176 : 186, 25, 23, skin); // the hand
 }
 
 /** Draws the video at `t`. `film(sec, zoom)` paints the match, as seen `sec` seconds from the kill, into the 720 px square at (0, 170). */
-export function paint(x: Pen, s: Speaker, p: Plan, t: number, d: Scene, lips: Float32Array, lead: number, film: (sec: number, zoom: number) => void) {
+export function paint(x: Pen, s: Speaker, p: Plan, t: number, d: Scene, lips: Float32Array, lead: number, film: (sec: number, zoom: number) => void, who: CanvasImageSource | null) {
   const W = 720, H = 1280, TOP = 170, [bg, plate, ink, accent] = s.look, fill = (v: string) => v.replace("{foe}", d.foe).replace("{me}", d.me).replace("{score}", d.score);
   const text = (v: string, cx: number, y: number, size: number, color: string, room = W - 48, pop = 1, edge = "") => {
     x.font = `800 ${size}px ${FONT}`;
@@ -250,7 +220,7 @@ export function paint(x: Pen, s: Speaker, p: Plan, t: number, d: Scene, lips: Fl
     const a = t - p.card, big = Math.min(1, 0.4 + a * 4);
     rays(520);
     text("শোধ নিবি?", W / 2, 170, 168, accent, W - 60, big, plate);
-    x.save(); x.translate(W / 2 - 14, 520 - Math.abs(Math.sin(t * 8)) * 12); x.scale(1.45, 1.45); person(x, s.id, t, open, false); x.restore();
+    person(x, who, W / 2, 884 - Math.abs(Math.sin(t * 6)) * 8, 690, open, 0, accent);
     box(x, 0, 880, W, 400, 0, plate); box(x, 0, 880, W, 8, 0, accent);
     text(say.text, W / 2, 950, 58, ink, W - 60, pop);
     text(d.me, W / 2 - 170, 1060, 50, ink, 300); text(d.score, W / 2 + 170, 1060, 96, accent, 300);
@@ -299,7 +269,7 @@ export function paint(x: Pen, s: Speaker, p: Plan, t: number, d: Scene, lips: Fl
   text(`${s.emoji} ${s.title}`, W / 2 + 14, 33, 34, ink, W - 110);
   text(dead ? `${d.foe} শেষ!` : `${d.foe}, সাবধান!`, W / 2, 118, 84, dead ? accent : "#fff", W - 48, dead ? 1 + 0.35 * Math.max(0, 1 - since * 5) : 1, plate);
   // the character and what they're saying
-  x.save(); x.translate(140, 1068 - open * 10); x.scale(0.86, 0.86); x.rotate(Math.sin(t * 5) * 0.025); person(x, s.id, t, open, dead && !again); x.restore();
+  person(x, who, 140, H, 330, open, dead && !again ? Math.max(0, 1 - since / 0.5) : 0, accent);
   box(x, 288, 922, 412, 234, 30, "#fff"); x.fillStyle = "#fff"; x.beginPath(); x.moveTo(296, 1000); x.lineTo(258, 1040); x.lineTo(296, 1056); x.fill();
   x.font = `800 58px ${FONT}`;
   const rows: string[] = [""];

@@ -756,7 +756,7 @@ describe("snapshot (protocol 2)", () => {
     expect(e.thrown).toBeTypeOf("number");
     expect(e.popAt).toBeTypeOf("number");
     expect("path" in e).toBe(false);
-    expect(s.v).toBe(4);
+    expect(s.v).toBe(5);
     // 6 players and 10 effects with every field set
     for (let i = 0; i < 9; i++) m.effects.push({ ...mine(m, c, "cluster")!, id: 100 + i, via: { x: 1, y: 2, z: 3 }, to: { x: 4, y: 5, z: 6 }, hp: 150, armAt: 9, yaw: 1, target: "f0" });
     m.players.push({ ...m.players[1]!, id: "x", cast: c.cast, special: { kind: "talons", until: 9, left: 5, next: 0 } });

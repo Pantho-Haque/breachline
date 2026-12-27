@@ -19,7 +19,7 @@ export const posterFont = () => (lettering ??= Promise.all([["bengali", "U+0951-
   .catch(() => { lettering = undefined; }));
 
 const pictures = new Map<string, Promise<HTMLImageElement | null>>();
-const picture = (src: string) => {
+export const picture = (src: string) => {
   if (!pictures.has(src)) pictures.set(src, new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.onerror = () => { pictures.delete(src); r(null); }; i.src = src; }));
   return pictures.get(src)!;
 };

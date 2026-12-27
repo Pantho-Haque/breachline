@@ -105,13 +105,39 @@ Checked for every hero in ten poses and three directions, every 2 cm (against bo
 - [x] The enemy highlight is a fine line round the silhouette. It used to paint whole heads, caps and the end of a saree red
 - [x] Heroes, files and bots carry their real names. Old saves and duel links still open
 
+## The duel's result page and the party (27 December 2026)
+
+- [x] One main action, the score with where the points came from, and the party beside it. A smaller screen has two tabs: Dare a friend, Play live
+- [x] The video's controls sit under it, not over its words
+- [x] The game's own characters in the video and in the list of who teases
+- [x] Open a party, send the link, watch seats fill, pick sides and a map, get ready and start, all on that page
+- [x] Hero select held upright on a phone asks to turn it
+
+## Party problems found on the live site (27 December 2026)
+
+Found by playing full matches on tokkor.vercel.app with four browsers on one computer. Set aside to fix later, worst first. "Not live" means the code in this folder already changes it, but it still has to be deployed and checked on the live site.
+
+- [ ] The first load is slow: 14, 20, 48 and 93 seconds to get into the match (the computer was overloaded). The match page waits behind the game's downloads, and the lobby still shows "Not ready" meanwhile
+- [ ] The match clock starts with the first player in, so late loaders miss buying time (`client/host.worker.ts`). Wait for everyone, with a limit
+- [ ] After a reload or a lost connection you can't get back in until the match ends, yet the message says to join again (`client/p2p.ts`, `components/Game.tsx`)
+- [ ] "The host left" also shows when only your own connection broke (`client/p2p.ts`)
+- [ ] The party is lost if the internet drops for a moment as you press "Back to the party": `/online` is not loaded in advance, so the page reloads (`components/MatchSummary.tsx`)
+- [ ] A slow line made the ping climb to 5–50 seconds and then cut the player off (seen over a VPN). Not live: the host now holds updates back (`NET.inFlight`). Repeat the match over the VPN
+- [ ] Phones are turned away from a party. Not live: they can join and host
+- [ ] A party invite link has no preview picture
+- [ ] The code box cuts off the sixth letter. The party page has since been rebuilt: check it again
+- [ ] A wrong code takes about 25 seconds to fail (two tries of 12 seconds)
+
+Without the VPN the full match held: 11 min 40 s, the same 5–3 on all four screens, nobody cut off, friends' ping about 74 ms. Not tried: friends in different homes, mobile data, a real phone (see Next).
+
 ## Next
 
 - [ ] Two rare habits of bots, older than this round: two defenders standing in each other at a Charge in a corner (1 in about 100 matches), and two bots 40 m apart that wait behind cover and never shoot
 
 - [ ] Try all of the above on the real phone: tilt (direction and speed), vibration, automatic fire, installing, no internet, and 3v3 (speed above all)
 - [ ] Time the first visit on a real slow mobile connection. The six heroes are now half of the download (4.4 MB)
-- [ ] Playing live with friends on a phone (the party page still asks for a computer)
+- [x] Playing live with friends on a phone
+- [ ] Two real phones on two mobile networks in one party; a TURN key if they can't reach each other ([netcode.md](netcode.md))
 - [ ] Bluetooth controllers
 
 ## Waiting for a decision

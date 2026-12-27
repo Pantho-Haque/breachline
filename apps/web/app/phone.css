@@ -38,15 +38,17 @@
   :root .duel-side .pn-btn { min-height: 42px; padding: 0 10px; } :root .duel-side .pn-btn.primary { min-height: 48px; }
 }
 
-/* How to Play on a phone (components/HowToPlay.tsx) and the pages that need a keyboard (components/NeedsComputer.tsx) */
+/* How to Play on a phone (components/HowToPlay.tsx) */
 .thumbs { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 12px; }
 .thumbs section { padding: 14px 16px; border-radius: 10px; background: var(--surface-2); border-top: 3px solid var(--accent); }
 .thumbs h2 { margin: 0 0 8px; font: 800 1.2rem/1.2 var(--display); }
 .thumbs dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; } .thumbs dt { font-weight: 800; } .thumbs dd { margin: 0; color: #c6cfdb; }
 .thumbs p { margin: 6px 0 0; color: #c6cfdb; }
-.needs-pc { min-height: 100dvh; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 20px; text-align: center; }
-.needs-pc h1 { margin: 0; font: 900 2rem/1.1 var(--display); } .needs-pc p { margin: 0; max-width: 44ch; color: #c6cfdb; } .needs-pc div { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
 @media (pointer: coarse) { .htp-train { display: none !important; } }
+
+/* hero select needs the width, like the match after it */
+.sel-turn { display: none; }
+@media (pointer: coarse) and (orientation: portrait) and (max-width: 600px) { .sel-turn { position: fixed; inset: 0; z-index: 60; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 20px; text-align: center; background: #12060f; } .sel-turn b { font-size: 1.8rem; color: #ffd21f; } }
 
 /* 3v3 on a phone held sideways: the match, the hero and the shop, each on one screen */
 :root .home-3v3 { margin-top: 12px; }

@@ -95,7 +95,7 @@ const scenarios = {
       const up = () => p.setViewportSize({ width: w, height: h }), side = () => phone && p.setViewportSize({ width: h, height: w - 20 });
       const good = async (where, more = {}) => { await p.waitForTimeout(phone ? 900 : 1100); bad.push(...(await flaws(p, { min: phone ? 11 : 10, tap: phone ? 40 : 24, ...more })).map((f) => `${what}, ${where}: ${f}`)); };
       await p.goto(BASE);
-      const play = p.getByRole("link", { name: phone ? /Play/ : /Beat me/ });
+      const play = p.getByRole("link", { name: phone ? /^Play$/ : /Beat me/ });
       await play.waitFor();
       await good("Home");
       const b = await p.locator(".home-play").boundingBox();
@@ -192,7 +192,7 @@ const scenarios = {
     await begin(nadia);
     await text(nadia, ".duel-chip", new RegExp(`beat Rafi: ${shown}`, "i"));
     await cut(nadia, { kills: 0, headshots: 0, deaths: 4 });
-    await text(nadia, ".duel-side h2", /Rafi is still ahead/);
+    await text(nadia, ".duel-head h2", /Rafi is still ahead/);
     await text(nadia, ".duel-score b", /^0$/);
 
     await nadia.getByRole("button", { name: "Try again" }).click();
@@ -201,7 +201,7 @@ const scenarios = {
     await nadia.evaluate((k) => { window.__bl.me.kills = k; }, me.kills + me.headshots + 3);
     await text(nadia, ".duel-chip.ahead", /ahead of Rafi/i);
     await cut(nadia, { deaths: 0, headshots: 0 });
-    await text(nadia, ".duel-side h2", /You beat Rafi/);
+    await text(nadia, ".duel-head h2", /You beat Rafi/);
     await nadia.getByRole("button", { name: "Copy link" }).click();
     await text(nadia, ".duel-note", /Link copied/);
     const back = urlIn((await nadia.evaluate(() => window.__copied))[0]);
@@ -350,8 +350,8 @@ const scenarios = {
     await p.addInitScript(() => { delete Element.prototype.requestFullscreen; }); // like an iPhone (and full screen can't be resized here)
     const fits = async (what) => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${what}: no sideways scroll`);
     await p.goto(BASE);
-    await p.getByRole("link", { name: /Play/ }).waitFor();
-    assert.equal(await p.getByRole("button", { name: /Create a party/i }).isVisible(), false, "no 3v3 on a phone");
+    await p.getByRole("link", { name: /^Play$/ }).waitFor();
+    assert.equal(await p.getByRole("button", { name: /Create a party/i }).isVisible(), false, "a phone starts with the duel; the party is one tap further");
     await fits("Home");
     await p.goto(`${BASE}/duel?m=uttara&s=9&n=Rafi&h=ammu&p=875`);
     await text(p, ".duel-card", /Rafi scored 875/);
@@ -601,7 +601,7 @@ const scenarios = {
     }
     await t.goto(`${BASE}/online`);
     await t.getByRole("button", { name: /Tap to start/ }).tap();
-    await t.getByText(/needs a computer/).waitFor();
+    await t.getByRole("button", { name: "Create a party" }).waitFor();
   },
 
   async "teams: 3v3 on a phone, by touch alone: menu, hero, shop, abilities, plant and defuse"(note) {

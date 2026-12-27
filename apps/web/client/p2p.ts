@@ -25,7 +25,20 @@ type Action = { send(data: unknown, opts?: { target?: string | string[] }): Prom
 const APP = `tokkor-p${PROTOCOL}`; // pages on another protocol never meet
 const CODE = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I
 const JOIN_MS = 12_000; // per try (two tries); a normal join takes about 3 s
-const RELAYS = 8; // how many public relays each side uses (the library's default is 5): any one they share is enough
+const MEET_MS = 10_000; // once the host has answered, this much longer to get a connection through
+/**
+ * The public relays both sides meet on: any one that works is enough. Named here because the library's own list is
+ * nearly half dead (27 December 2026: 12 of 29 were gone or refused our messages; these carried every one). To check them again
+ * or find others: https://nostr.watch
+ */
+const RELAYS = ["relay-dev.gulugulu.moe", "nostr.red5d.dev", "relay.grigic.org", "relay.hackshed.dev", "relay.flashapp.me", "relay.degmods.com", "nostr.rblb.it", "nos.lol"].map((h) => `wss://${h}`);
+export const NO_PARTY = "No open party with that code. Check the code, and ask your friend to keep the party open.";
+export const BLOCKED = "We found the party, but your networks won't connect to each other. Get on the same Wi-Fi, or try a phone's hotspot, and join again.";
+
+/** Relay logins for networks that block direct connections (app/api/ice); none set up, or no answer: direct only. */
+const turn = async (): Promise<{ urls: string | string[]; username?: string; credential?: string }[]> => {
+  try { const r = await fetch("/api/ice", { signal: AbortSignal.timeout(2500) }), v: unknown = r.ok ? await r.json() : []; return Array.isArray(v) ? v : []; } catch { return []; }
+};
 /** Hero select: 40 s on the clock (ends early when everyone has locked), then a moment to see the team before loading. */
 export const SELECT_MS = 40_000;
 const REVEAL_MS = 2_000;
@@ -34,6 +47,11 @@ const asPick = (id: unknown): MapPick => (typeof id === "string" && Object.hasOw
 
 export class Party {
   static current: Party | null = null;
+  /** For screens: called when the party on this page, or anything in it, changes; `tick` counts those changes. */
+  static tick = 0;
+  private static watchers = new Set<() => void>();
+  static watch = (fn: () => void) => { Party.watchers.add(fn); return () => { Party.watchers.delete(fn); }; };
+  private static changed() { Party.tick++; for (const f of [...Party.watchers]) f(); }
   members: PartyView = [];
   error: string | null = null;
   /** the match id once the host has started, and its map (the loading screen shows it) */
@@ -48,6 +66,8 @@ export class Party {
   /** bumps on every change (React reads it with useSyncExternalStore) */
   version = 0;
   private hostId: string | null = null;
+  /** joining: the host's side has answered through the relays, so the party is there */
+  met = false;
   private ctl!: Action;
   private net!: Action;
   private core: PartyCore | null = null;
@@ -74,19 +94,27 @@ export class Party {
    * Joins a friend's party by its code; resolves once the host has let us in. Two tries: the library calls out for
    * about 8 s and then only once a minute, so when the relays drop those first calls, only a fresh start gets through.
    */
-  static async join(code: string, name: string) {
-    return await Party.knock(code, name) ?? await Party.knock(code, name)
-      ?? Promise.reject(new Error("No open party with that code. Check it, and that the host still has the lobby open."));
+  static async join(code: string, name: string, stop?: AbortSignal) {
+    for (let i = 0; i < 2; i++) {
+      const p = await Party.knock(code, name, stop);
+      if (p.members.length) return p;
+      if (p.met) throw new Error(BLOCKED); // they answered: calling again won't open their network
+    }
+    throw new Error(NO_PARTY);
   }
 
-  /** One try at joining: the party, or null if nobody answered in time. Rejects when the host says no. */
-  private static async knock(code: string, name: string) {
+  /** One try at joining: the party, without members if we didn't get in in time. Rejects when the host says no, or on `stop`. */
+  private static async knock(code: string, name: string, stop?: AbortSignal) {
     const p = await Party.open(code, false, name);
-    return new Promise<Party | null>((ok, fail) => {
-      const quit = async () => { clearTimeout(timer); off(); await p.leave(); };
-      const timer = setTimeout(() => void quit().then(() => ok(null)), JOIN_MS);
+    return new Promise<Party>((ok, fail) => {
+      const quit = async () => { clearTimeout(timer); stop?.removeEventListener("abort", halt); off(); await p.leave(); };
+      const halt = () => void quit().then(() => fail(new DOMException("Stopped", "AbortError")));
+      const late = () => { if (p.met && !more) { more = true; timer = setTimeout(late, MEET_MS); } else void quit().then(() => ok(p)); };
+      let more = false, timer = setTimeout(late, JOIN_MS);
+      if (stop?.aborted) return halt();
+      stop?.addEventListener("abort", halt);
       const off = p.subscribe(() => {
-        if (p.members.some((m) => m.pid === p.me)) { clearTimeout(timer); off(); ok(p); } // the host lists us: we're in
+        if (p.members.some((m) => m.pid === p.me)) { clearTimeout(timer); stop?.removeEventListener("abort", halt); off(); ok(p); } // the host lists us: we're in
         else if (p.error) { const why = p.error; void quit().then(() => fail(new Error(why))); }
       });
     });
@@ -94,10 +122,14 @@ export class Party {
 
   private static async open(code: string, host: boolean, name: string) {
     await Party.current?.leave();
-    const { joinRoom, selfId } = await import("trystero"); // client only, and only when someone plays online
+    const [{ joinRoom, selfId }, turnConfig] = await Promise.all([import("trystero"), turn()]); // client only, and only when someone plays online
     let p: Party | null = null;
-    const room = joinRoom({ appId: APP, relayConfig: { redundancy: RELAYS } }, code, {
-      onJoinError: () => { if (p && !p.members.length) { p.error = "Couldn't connect to the host directly. Your network (or theirs) may block peer-to-peer play."; p.emit(); } },
+    const Rtc = globalThis.RTCPeerConnection && class extends RTCPeerConnection {
+      // an answer or an offer from the other side: they are there, whether or not a direct connection comes of it
+      setRemoteDescription(d?: RTCSessionDescriptionInit) { if (p && !p.met) { p.met = true; p.emit(); } return super.setRemoteDescription(d!); }
+    };
+    const room = joinRoom({ appId: APP, relayConfig: { urls: RELAYS }, turnConfig: turnConfig as never, rtcPolyfill: Rtc }, code, {
+      onJoinError: () => { if (p && !p.host && !p.members.length) { p.error = BLOCKED; p.emit(); } },
     });
     p = new Party(code, host, selfId, room, name);
     p.ctl = room.makeAction("ctl") as unknown as Action;
@@ -107,11 +139,12 @@ export class Party {
     room.onPeerJoin = (peer) => { if (!host) void p!.ctl.send({ t: "hello", name } satisfies Ctl, { target: peer }); };
     room.onPeerLeave = (peer) => p!.onLeave(peer);
     Party.current = p;
+    Party.changed();
     return p;
   }
 
   subscribe(fn: () => void) { this.subs.add(fn); return () => { this.subs.delete(fn); }; }
-  private emit() { this.version++; for (const f of [...this.subs]) f(); }
+  private emit() { this.version++; for (const f of [...this.subs]) f(); if (Party.current === this) Party.changed(); }
 
   /** Your own change: team or ready in the lobby; hero or lock in hero select. */
   change(o: Extract<Ctl, { t: "hero" | "lock" | "team" | "ready" }>) {
@@ -183,7 +216,7 @@ export class Party {
     if (this.selectTimer) clearInterval(this.selectTimer);
     this.worker?.terminate();
     this.worker = null;
-    if (Party.current === this) Party.current = null;
+    if (Party.current === this) { Party.current = null; Party.changed(); }
     this.subs.clear();
     try { await this.room.leave(); } catch { /* already gone */ }
   }

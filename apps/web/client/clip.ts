@@ -2,8 +2,9 @@
 // Film runs during play: it keeps the last few seconds as compressed video and sets aside the best kill. makeVideo()
 // runs after the match: a character (khocha.ts) talks over that kill, then over its slow replay, and asks for revenge.
 import { audioContext } from "./audio";
-import { mouth, paint, plan, soundtrack, voiceOf, type Speaker } from "./khocha";
-import { bn, posterFont } from "./poster";
+import { FACE, mouth, paint, plan, soundtrack, voiceOf, type Speaker } from "./khocha";
+import { bn, picture, posterFont } from "./poster";
+import { pub } from "../lib/pub";
 
 const SIDE = 544, FPS = 20, KEY = FPS; // a square picture; a frame that stands on its own once a second
 const PRE = 3.2, POST = 0.7; // seconds kept before and after the kill
@@ -119,7 +120,7 @@ export async function makeVideo(clip: Clip, d: VideoText, progress: (part: numbe
   if (!type) return null;
   const ctx = audioContext(), p = plan(d.who);
   // no connection for the voice: the captions and the sound effects still tell it
-  const [frames, voice] = await Promise.all([unpack(clip), ctx ? voiceOf(d.who.id, ctx).catch(() => null) : null, posterFont().catch(() => {})]);
+  const [frames, voice, face] = await Promise.all([unpack(clip), ctx ? voiceOf(d.who.id, ctx).catch(() => null) : null, picture(pub(`/portraits/${FACE[d.who.id]}-card.webp`)), posterFont().catch(() => {})]);
   try {
     if (!frames.length || stopped()) return null;
     const sound = ctx && await soundtrack(d.who, p, voice).catch(() => null), lips = mouth(d.who, p, voice);
@@ -132,7 +133,7 @@ export async function makeVideo(clip: Clip, d: VideoText, progress: (part: numbe
       for (const g of frames) if (g.t <= clip.at + sec) f = g;
       const s = f.img.width / zoom, o = (f.img.width - s) / 2;
       x.drawImage(f.img, o, o, s, s, 0, 170, w, w);
-    });
+    }, face);
     for (;;) { // a page in the background stops drawing, which would leave a hole: wait for it, or start over
       while (document.hidden) { if (stopped()) return null; await new Promise((r) => setTimeout(r, 200)); }
       const blob = await take();
