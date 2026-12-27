@@ -4,6 +4,7 @@ Newest first. Dates are the day the work was committed, or decided. Add a row fo
 
 | Date | Decision | Why | More |
 |---|---|---|---|
+| 2026-12-27 | The maps' colours are calmed in the shader, for everything except players, guns, effects and site marks | The bright buildings and goods looked like a toy and pulled the eye off the enemy; one place to tune, and no model or texture is made again | [dhaka-maps.md](dhaka-maps.md) |
 | 2026-12-27 | Phones join and host live parties (replaces "live matches with friends still need a computer") | Friends open the link on a phone; turning them away was the main reason parties failed | [netcode.md](netcode.md) |
 | 2026-12-27 | The duel's result page holds the whole party; hero select stays a page of its own | One place to dare a friend or play with them now; the party survives another duel while friends gather | [improvements.md](improvements.md) |
 | 2026-12-27 | The taunt video uses the game's own characters. Nirapotta Chacha speaks for the cricket commentator, who has no body in the game | The flat drawings looked like another game | `FACE` in `client/khocha.ts` |

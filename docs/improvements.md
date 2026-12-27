@@ -130,6 +130,12 @@ Found by playing full matches on tokkor.vercel.app with four browsers on one com
 
 Still so: if the host reloads or closes the game, the match is over for everyone. Not tried: friends in different homes, mobile data, a real phone (see Next).
 
+## Calmer colours on every map (27 December 2026)
+
+The buildings, signs, goods and skies looked like a toy. All of them now go through one grade (`client/sober.ts`, see
+[dhaka-maps.md](dhaka-maps.md)); players, guns and the A/B marks keep their full colour. Checked with pictures of all six
+maps, with players in them, on normal and low graphics; still 60 fps on this computer.
+
 ## Next
 
 - [ ] Two rare habits of bots, older than this round: two defenders standing in each other at a Charge in a corner (1 in about 100 matches), and two bots 40 m apart that wait behind cover and never shoot

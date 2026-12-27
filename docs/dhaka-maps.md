@@ -39,6 +39,11 @@ up to 110 m outside. Anything that hangs over a lane is above head height.
 The engine side is `apps/web/client/world.ts` (`SURFACES`, `model()`, the `dhaka()` theme) and `client/sites.ts`
 (`wayMarks`: painted A/B arrows from each spawn to each site on big maps).
 
+**Calm colours, on all six maps** (`client/sober.ts`). Every surface, sign, vehicle and passer-by goes through one grade
+in the shader: loud colours lose most of their colour and some light, dull ones a little, pink and purple nearly all. The
+sky photo keeps a quarter of its colour (`gradeSky`). Heroes, guns, effects and the A/B marks are left out, so they stand
+out. To change how calm it is, edit `GRADE`; the model and texture files stay as they are.
+
 **What moves, on all three maps.** `dress.py` draws a street behind each spawn's railings (`FENCED`, `street()`) and puts
 each vehicle in the model as `V_<vehicle>_<surface>` (`vehicle()`), nose along +x. `apps/web/client/traffic.ts` drives
 them: lanes and speeds in `LANES`, the metro in `metroAt`, crows in `PERCHES`. Wires, flags and tinsel are the `cloth`

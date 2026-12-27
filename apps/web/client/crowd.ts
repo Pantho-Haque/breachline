@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { isTouch } from "../lib/touch";
 import type { Settings } from "@/lib/storage";
+import { sober } from "./sober";
 
 /** Where people go, from the map's file (tools/maps/dress.py): ways are x, y, z points, stands are x, y, z and the way out from the wall. */
 export type Places = { ways: { every: number; p: number[] }[]; stands: number[] };
@@ -97,7 +98,7 @@ export class Crowd {
     const add = (p: Partial<Someone>) => { const n = list.length, seed = (n * 0.61803) % 1; list.push({ s: 0, dir: 1, at: [], seed, shot: -99, kill: -99, pose: [0, 0, 0, 0], turn: 0, x: 0, z: 0, ...p }); };
     for (const w of places.ways) for (let k = 0; k * w.every < length(w.p); k += every) add({ way: w.p, s: k * w.every + ((k * 7) % 5) * 0.5, dir: k % 4 < 2 ? 1 : -1 });
     for (let i = 0; i < places.stands.length; i += 5 * every) add({ at: places.stands.slice(i, i + 5) });
-    const mat = jointed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }));
+    const mat = sober(jointed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })));
     [false, true].forEach((woman) => {
       const mine = list.filter((_, i) => (i % 5 === 1 || i % 5 === 3) === woman);
       if (!mine.length) return;

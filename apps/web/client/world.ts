@@ -12,6 +12,7 @@ import { CELL, walkable, type Box, type GameMap, type Rect } from "@tokkor/game"
 import type { Settings } from "@/lib/storage";
 import { isTouch } from "../lib/touch";
 import { siteSigns, type SiteSigns } from "./sites";
+import { sober } from "./sober";
 import { fileUrl } from "./store";
 import { Traffic, windy, type Places } from "./traffic";
 
@@ -50,7 +51,7 @@ const PLINTH = 0.35, BAND = [3.3, 3.55] as const, CAP = 0.14, CAP_LIP = 0.06;
 
 function material(s: Surface, preset: Settings["preset"], manager: THREE.LoadingManager) {
   const { dir, size } = SURFACES[s];
-  if (!dir) return new THREE.MeshStandardMaterial({ vertexColors: true, roughness: s === "paint" ? 0.85 : 0.55, metalness: 0, polygonOffset: s === "paint", polygonOffsetFactor: -1 });
+  if (!dir) return sober(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: s === "paint" ? 0.85 : 0.7, metalness: 0, polygonOffset: s === "paint", polygonOffsetFactor: -1 }));
   const loader = new THREE.TextureLoader(manager);
   const load = (name: string, srgb = false) => {
     const t = loader.load(fileUrl(`/textures/${dir}/${name}.webp`), s === "planks" && srgb ? crateFrame : undefined);
@@ -60,7 +61,7 @@ function material(s: Surface, preset: Settings["preset"], manager: THREE.Loading
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     return t;
   };
-  const m = new THREE.MeshStandardMaterial({ map: load("color", true), vertexColors: true, roughness: 1, metalness: 0 });
+  const m = sober(new THREE.MeshStandardMaterial({ map: load("color", true), vertexColors: true, roughness: 1, metalness: 0 }));
   if (preset !== "low") {
     // arm = AO (r), roughness (g), metalness (b), the glTF packing three.js reads natively. Metalness is left out:
     // every surface is brick, stone, wood, salt or painted steel.
@@ -411,7 +412,9 @@ function gradeSky(t: THREE.DataTexture, theme: Theme, sun: THREE.Vector3) {
     const a1 = Math.acos(Math.min(1, p.dot(sun)));
     const s = (a1 < 0.75 * deg ? 600 : 0) + glow * Math.exp(-a1 / (7 * deg)) + glow * 0.25 * Math.exp(-a1 / (30 * deg)); // disc + halo + wide glow
     const up = p.y < 0 ? -1 : smooth(0, 0.6, p.y);
+    const grey = 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
     for (let k = 0; k < 3; k++) {
+      c[k] = grey + (c[k]! - grey) * 0.25; // a hazy sky, not a postcard's
       const tint = up < 0 ? ground[k]! : horizon[k]! + (zenith[k]! - horizon[k]!) * up;
       d[i + k] = toH(c[k]! * tint + s * sc[k]!);
     }
@@ -516,30 +519,30 @@ const WHITE = new THREE.Color(1, 1, 1);
 const THEMES: Record<string, Theme> = {
   // a sunny brickworks: warm brick, patio-tiled sites, two chimneys
   kiln: {
-    sky: "#5d97c9", horizon: "#c9dbe4", fog: [45, 170], skyIntensity: 0.75,
+    sky: "#8a9ba9", horizon: "#cdd0cc", fog: [45, 170], skyIntensity: 0.75,
     hemi: ["#dfe9f2", "#7a6553"], sun: { color: "#ffe7c4", intensity: 3, from: [-32, 58, -24] },
     fill: [0.4, 3.4], env: 1, exposure: 1.05,
-    grade: { horizon: [1.04, 1, 0.94], zenith: [0.9, 1, 1.15], ground: [1.5, 1.15, 0.8], glow: 1.5 },
+    grade: { horizon: [1.04, 1, 0.94], zenith: [0.95, 0.98, 1.02], ground: [1.5, 1.15, 0.8], glow: 1.5 },
     floor: "concrete", site: "tiles", floorTint: WHITE, spawnTint: WHITE, siteTint: WHITE, sitePaint: "#f6f2e6",
     wall: brickWall, low: (b, i, o) => crate(b, i, o), high: shed, landmarks: chimneys,
   },
   // a container port at evening: low warm sun, sea haze, asphalt and steel deck, cranes over a moored ship
   driftyard: {
-    sky: "#5f7fa3", horizon: "#e2c7a6", fog: [40, 160], skyIntensity: 0.62, // dome, fog and low preset: the warm evening haze
+    sky: "#77838f", horizon: "#d3c3af", fog: [40, 160], skyIntensity: 0.62, // dome, fog and low preset: the warm evening haze
     hemi: ["#d4dfe8", "#5d6470"], sun: { color: "#ffd2a0", intensity: 2.6, from: [-58, 34, -14] },
     fill: [0.5, 3.8], env: 1.15, exposure: 1.1, // more fill than the others: the low sun leaves most of the yard in shade, and allies there must still pop
-    grade: { horizon: [1.35, 1, 0.72], zenith: [0.8, 0.86, 1], ground: [1.1, 0.95, 0.85], glow: 4 },
+    grade: { horizon: [1.22, 1, 0.8], zenith: [0.8, 0.86, 1], ground: [1.1, 0.95, 0.85], glow: 4 },
     floor: "asphalt", site: "plate", floorTint: new THREE.Color(0.93, 0.93, 0.95), spawnTint: new THREE.Color(0.8, 0.82, 0.86),
     siteTint: new THREE.Color(0.92, 0.98, 1.12), sitePaint: "#eceee8", // white deck paint: yellow read as an enemy highlight
     wall: containerWall, low: (b, i, o) => crate(b, i, o, new THREE.Color(1.05, 1, 0.9)), high: containerCover, landmarks: harbour,
   },
   // salt pans at noon: high white sun, bright bounce off the crust, charcoal paint on white (blue read as the ally colour)
   saltworks: {
-    sky: "#6aa6d6", horizon: "#dfe6ee", fog: [40, 170], skyIntensity: 0.9, // a cool blue haze in the distance
+    sky: "#95a6b3", horizon: "#dcdfe0", fog: [40, 170], skyIntensity: 0.9, // a pale haze in the distance
     // warm key, cool fill: the shaded faces go blue-grey, so walls and cover get depth on the white crust
     hemi: ["#cfdcea", "#8f8676"], sun: { color: "#ffe6c2", intensity: 3.3, from: [-34, 54, -16] }, // high but not overhead: walls keep a lit and a shaded face
     fill: [0.3, 2.8], env: 0.8, exposure: 0.88,
-    grade: { horizon: [1.04, 1.04, 1.04], zenith: [0.9, 1, 1.1], ground: [1.25, 1.2, 1.1], glow: 1.5 },
+    grade: { horizon: [1.04, 1.04, 1.04], zenith: [0.96, 1, 1.03], ground: [1.25, 1.2, 1.1], glow: 1.5 },
     floor: "salt", site: "concrete", floorTint: new THREE.Color(0.68, 0.67, 0.66), spawnTint: new THREE.Color(0.68, 0.62, 0.55), // the crust well off white: it read as a white sheet
     siteTint: new THREE.Color(1.05, 1.06, 1.1), sitePaint: "#3a3f46",
     wall: plasterWall, low: saltBlock, high: tank, landmarks: saltPlant,
@@ -590,7 +593,7 @@ function model(scene: THREE.Scene, url: string, settings: Settings, manager: THR
         map.flipY = false; // glTF UVs: origin top left
         map.colorSpace = THREE.SRGBColorSpace;
         map.anisotropy = settings.preset === "high" ? 8 : 4;
-        const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.7, metalness: 0 });
+        const mat = sober(new THREE.MeshStandardMaterial({ map, roughness: 0.8, metalness: 0 }));
         if (s === "banners") atlas = mat;
         const mesh = new THREE.Mesh(src.geometry, mat);
         mesh.applyMatrix4(src.matrixWorld);
@@ -608,7 +611,7 @@ function model(scene: THREE.Scene, url: string, settings: Settings, manager: THR
         worldUV(g);
       }
       const mat = material(s as Surface, settings.preset, manager);
-      const mesh = new THREE.Mesh(g, s === "cloth" ? windy(mat, traffic.wind) : mat);
+      const mesh = new THREE.Mesh(g, s === "cloth" ? sober(windy(mat, traffic.wind)) : mat);
       mesh.castShadow = s !== "paint";
       mesh.userData.solid = s !== "paint" && s !== "cloth";
       mesh.receiveShadow = true;
