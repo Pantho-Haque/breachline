@@ -30,6 +30,8 @@ for (const dir of ["portraits", "voice", "taunts", "ui"]) for (const rel of read
 const config: NextConfig = {
   transpilePackages: ["@tokkor/game"],
   devIndicators: false,
+  // pages kept ready by router.prefetch stay so for a whole match: going back to the party must not need the internet at that moment
+  experimental: { staleTimes: { static: 3600 } },
   env: { ...(glb ? { NEXT_PUBLIC_ASSET_FORMAT: "glb", NEXT_PUBLIC_ASSETS_URL: "/assets-glb" } : {}), NEXT_PUBLIC_ASSET_MANIFEST: JSON.stringify(manifest), NEXT_PUBLIC_ART: art.digest("hex").slice(0, 8) },
   // Files in public/ keep their names, so they can't be immutable: a week fresh, then served from cache while the CDN
   // checks for a new copy (a month). Without this they were revalidated on every visit. (/_next/static is hashed and

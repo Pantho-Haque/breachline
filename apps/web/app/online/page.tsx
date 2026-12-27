@@ -15,10 +15,16 @@ function Online() {
   const [asked] = useState(() => ({ open: q.get("create") === "1", code: q.get("code")?.toUpperCase().slice(0, 6) ?? "", go: q.get("join") === "1", from: q.get("from")?.trim().slice(0, 16) }));
   const inside = !!party?.members.length;
   useEffect(() => { if (inside) history.replaceState(null, "", `/online?code=${party!.code}`); }, [inside, party]);
+  // The match's code first, then the game files: they start while friends gather, and so don't hold up the match page.
+  useEffect(() => {
+    router.prefetch("/play");
+    if (inside) void import("@/components/Game").then(() => import("@/components/HeroStage")).then((m) => m.sharedAssets().assets).catch(() => {}); // the match screen shows a failure, with a retry
+  }, [inside, router]);
   // the host started: everyone to the match
   useEffect(() => { if (party?.match) router.push(`/play?${new URLSearchParams({ online: party.match, map: party.map })}`); }, [party, party?.match, router]);
 
   if (inside && party!.phase === "select") return <PartySelect party={party!} />;
+  if (inside && party!.phase === "match") return <main className="online"><div className="party-wait" role="status"><i className="party-spin" aria-hidden="true" /><b>Opening the match…</b></div></main>;
   return (
     <main className="online">
       <div className="online-bg" style={{ backgroundImage: mapPicture(inside && party!.pick !== "random" ? party!.pick : "gulshan2").backgroundImage }} aria-hidden="true" />

@@ -4,7 +4,8 @@
 import { HEROES } from "./data";
 import type { Seat } from "./room";
 
-export interface Member extends Seat { ready: boolean; joined: number; locked: boolean; }
+/** away: their connection is gone and the seat is kept for them · loaded: they stand in the match, everything downloaded */
+export interface Member extends Seat { ready: boolean; joined: number; locked: boolean; away: boolean; loaded: boolean; }
 export type PartyView = (Member & { host: boolean })[];
 
 export class PartyCore {
@@ -16,7 +17,7 @@ export class PartyCore {
     if (this.find(pid)) return null;
     if (this.members.length >= 6) return "This party is full.";
     const team: 0 | 1 = this.on(0).length < 3 ? 0 : 1;
-    this.members.push({ pid, name: name.trim().slice(0, 16) || "Player", team, hero: this.freeHero(team, pid), ready: false, joined: now, locked: false });
+    this.members.push({ pid, name: name.trim().slice(0, 16) || "Player", team, hero: this.freeHero(team, pid), ready: false, joined: now, locked: false, away: false, loaded: false });
     return null;
   }
 
@@ -58,8 +59,8 @@ export class PartyCore {
     for (const m of this.members) if (this.members.some((o) => o !== m && o.team === m.team && o.hero === m.hero && o.joined < m.joined)) m.hero = this.freeHero(m.team, m.pid);
   }
 
-  /** Everyone locked in (select can end early). */
-  get allLocked() { return this.members.every((m) => m.locked); }
+  /** Everyone who is here locked in (select can end early). */
+  get allLocked() { return this.members.every((m) => m.locked || m.away); }
 
   /** Time's up: everyone locks what they hover; a clash with a locked teammate takes a free hero. */
   lockAll() {
@@ -73,7 +74,7 @@ export class PartyCore {
   /** The seats for the match; everyone has to ready up (and lock in) again for the next one. */
   seat(): Seat[] {
     const seats = this.members.map(({ pid, name, hero, team }) => ({ pid, name, hero, team }));
-    for (const m of this.members) { m.ready = false; m.locked = false; }
+    for (const m of this.members) { m.ready = false; m.locked = false; m.loaded = false; }
     return seats;
   }
 

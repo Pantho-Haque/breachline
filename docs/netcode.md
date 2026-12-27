@@ -84,6 +84,9 @@ In a match, press **`** for the readout: fps, ping, how far back others are draw
 - Your abilities' world effects (smokes, walls, devices) appear when the server's snapshot says so, about half a round trip after your cast animation.
 - The data channels are reliable and ordered, so a lost packet still stalls the ones behind it. Unordered channels would avoid that, but the snapshot diffs would then need acknowledged baselines. The 90th-percentile delay with extrapolation rides most stalls out.
 - The host decides everything, so a host with a modified page could cheat, and the host plays at 0 ping. Fine for friends.
+- A guest's seat is theirs until the match ends. The host gives each guest a key, kept in the guest's tab (`sessionStorage`). After a reload or a broken connection the guest says hello with it and gets the same player back; a bot plays meanwhile. A guest tries for a minute. Closing the tab gives the seat up.
+- The first round's clock stands still until every guest has loaded, or for a minute (`go` in `host.worker.ts`).
+- The host says goodbye (`bye`) when it leaves. A connection that ends without one is a broken connection.
 - The host's tab ending ends the match: closing it, reloading it, or a laptop going to sleep. There's no host migration; guests are told and sent back to Play online.
 - Some networks (strict corporate, university or mobile ones) block direct connections. Without a TURN relay key (below) those players can't join; the page says so.
 - Every player's position goes to every client, even behind walls.

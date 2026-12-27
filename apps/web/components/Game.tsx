@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MAPS, MODES, seatPlayers, sideOf, type Difficulty, type Mode, type Side } from "@tokkor/game";
 import { LocalGame, botNames, type HudState } from "@/client/game";
 import { OnlineLink } from "@/client/online";
-import { Party } from "@/client/p2p";
+import { HOST_LEFT, Party } from "@/client/p2p";
 import { music } from "@/client/music";
 import { place } from "@/client/store";
 import { keyLabel } from "@/client/objective";
@@ -26,6 +26,7 @@ import { CrosshairMarks } from "./CrosshairMarks";
 import { Hud } from "./Hud";
 import { DuelResult } from "./DuelResult";
 import { MatchSummary } from "./MatchSummary";
+import { useParty } from "./PartyRoom";
 import { Scoreboard } from "./Scoreboard";
 import { DOWNLOAD_FAILED, sharedAssets, type LoadState } from "./HeroStage";
 import { Versus, type Slot } from "./Versus";
@@ -72,6 +73,7 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
   const [teamStyle] = useState(() => teamVars(load("settings"))); // --ally / --enemy for the HUD
   const router = useRouter();
   const lineup = `${allies.join()}|${enemies.join()}`;
+  const room = useParty(), session = online ? room?.session ?? 0 : 0; // session: how often a broken connection to the host was mended
   const party = online ? partyLineup() : null;
   const [askLeave, setAskLeave] = useState(false); // the browser's Back during a match: the pause menu's leave confirm
   const leaving = useRef(false); // Quit while it loads: a match that starts now would undo it (its history entry cancels the way to the menu)
@@ -124,19 +126,24 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
   useEffect(() => {
     let cancelled = false;
     setReady(false);
+    if (session) { setHud(null); setError(null); } // back after a lost connection: the match is drawn afresh
     music.fadeOut(1.4); // every way into a match (hero select, the online lobby, a reload): the menu music goes
     const profile = load("profile"), settings = { ...load("settings"), ...(touch ? { preset: "low" as const } : {}) };
     liveSettings.current = settings;
     setName(callsign(profile.name));
-    const asked = performance.now(), intro = new Promise((r) => setTimeout(r, duel ? 0 : INTRO_MS));
+    const asked = performance.now(), intro = new Promise((r) => setTimeout(r, duel || session ? 0 : INTRO_MS));
     // Every hero can appear, so load them all once (shared with the menu and agent select).
     const { assets: models, off } = sharedAssets(setFiles);
     const assets = Promise.all([models, touch ? place(`/maps/${map}.glb`).catch(() => { throw new Error(DOWNLOAD_FAILED); }) : null]).then(([a]) => a);
     // online: the match connection opens while the assets load (the host is already running the match)
-    const party = Party.current;
-    const link = !online ? Promise.resolve(undefined)
-      : party?.match === online.mid ? OnlineLink.connect(party.matchPipe())
-      : Promise.reject(new Error("This match lives in the party that started it, and this tab has left it (a reload does that). Open Play online to join again."));
+    const link = !online ? Promise.resolve(undefined) : (async () => {
+      const party = Party.current?.members.length ? Party.current : await Party.back().catch(() => null); // a reload: take the seat back
+      if (cancelled) return;
+      if (!party) throw new Error("Couldn't get back into this match. It has ended, the host closed the game, or your internet is down.");
+      if (party.match === online.mid) return OnlineLink.connect(party.matchPipe());
+      router.replace("/online"); // that match is over: the party is in its lobby
+      return new Promise<never>(() => {});
+    })();
     Promise.all([assets, link])
       .then(([assets, link]) => {
         if (cancelled || !canvas.current) { link?.close(); return; }
@@ -146,12 +153,13 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
         if (process.env.NODE_ENV === "development" || process.env.NEXT_PUBLIC_PERF) (window as unknown as { __bl: LocalGame }).__bl = g; // NEXT_PUBLIC_PERF: a production build for e2e/profile.mjs
         return Promise.all([g.warm(), intro]).then(() => { if (cancelled || leaving.current) return;
           g.start(); setReady(true);
+          if (online) { Party.current?.loaded(); router.prefetch("/online"); }
           // (the first time, the "Tap to play" card says what to do; sound needs a tap somewhere on the site before)
           if (touch && duel && load("profile").thumbs && navigator.userActivation?.hasBeenActive && performance.now() - asked < QUICK_MS
             && document.visibilityState === "visible" && matchMedia("(orientation: landscape)").matches) g.lock();
         });
       })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+      .catch((e: unknown) => { if (!cancelled) setError(e instanceof Error ? e.message : String(e)); });
     const onResize = () => game.current?.resize();
     // fixed shortcuts give way to a key you bound to an action in Settings (one press must not do both)
     const bound = new Set(Object.values(settings.keys));
@@ -162,7 +170,7 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
     window.addEventListener("resize", onResize);
     window.addEventListener("keydown", onKey);
     return () => { cancelled = true; off(); window.removeEventListener("resize", onResize); window.removeEventListener("keydown", onKey); game.current?.stop(); game.current = null; }; // stop() also silences queued lines and the beep
-  }, [hero, difficulty, map, lineup, mode, run, online?.mid, tutorial, duel]); // `lineup` stands in for the two arrays
+  }, [hero, difficulty, map, lineup, mode, run, online?.mid, tutorial, duel, session]); // `lineup` stands in for the two arrays
 
   // Loading, or waiting to come back, with no touch for a while: a phone would dim and lock. (Let go by itself when hidden.)
   const playing = !hud?.over;
@@ -226,11 +234,24 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
         </div>
       )}
 
+      {online && ready && room?.waiting && !room.lost && (
+        <p className="net-wait" role="status">Waiting for {room.members.filter((m) => !m.loaded && !m.away && m.pid !== room.me).map((m) => m.name).join(", ") || "the others"} to load. The clock starts when everyone is in.</p>
+      )}
+
+      {online && ready && room?.lost && !hud?.over && (
+        <div className="overlay gpu-lost" role="alert" onClick={(e) => e.stopPropagation()}>
+          <div className="panel sheet" style={{ width: 400, textAlign: "center" }}>
+            <b>Connection lost</b>
+            <p className="muted">Getting you back into the match… A bot plays for you until then.</p>
+          </div>
+        </div>
+      )}
+
       {hud?.net?.lost && !hud.over && (
         <div className="overlay gpu-lost" role="alert" onClick={(e) => e.stopPropagation()}>
           <div className="panel sheet" style={{ width: 400, textAlign: "center" }}>
-            <b>The host left</b>
-            <p className="muted">The match ran in their browser, so it has ended for everyone. It isn&apos;t saved to your match history.</p>
+            <b>{room?.error === HOST_LEFT ? "The host left" : "Connection lost"}</b>
+            <p className="muted">{room?.error === HOST_LEFT ? "The match ran in their browser, so it has ended for everyone." : room?.error} It isn&apos;t saved to your match history.</p>
             <Link className="btn" href="/online">Play online</Link>
           </div>
         </div>
@@ -248,7 +269,7 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
         />
       )}
       {!touch && hud?.locked && !hud.over && <span className="esc-tip"><kbd>Esc</kbd> Menu</span>}
-      {(!ready || gpuLost || (hud?.net?.lost && !hud.over) || (hud && !hud.locked && !hud.buyOpen && !hud.over && !hud.practiceOpts?.open && (touch || !hud.paused))) && (
+      {(!ready || gpuLost || ((hud?.net?.lost || room?.lost) && !hud?.over) || (hud && !hud.locked && !hud.buyOpen && !hud.over && !hud.practiceOpts?.open && (touch || !hud.paused))) && (
         <span className={`quit-x${hud?.paused && !gpuLost && !hud.net?.lost ? " paused" : ""}`} onClick={(e) => { e.stopPropagation(); if (!e.ctrlKey && !e.metaKey && !e.shiftKey) leaving.current = true; }}><Quit online={!!online} className="btn">Quit{!touch && <kbd>Esc</kbd>}</Quit></span>
       )}
       {hud && !hud.locked && !hud.paused && !hud.buyOpen && !hud.over && !hud.practiceOpts?.open && (

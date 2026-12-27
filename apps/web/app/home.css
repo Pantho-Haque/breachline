@@ -82,7 +82,7 @@ a.home-pick, button.home-pick { cursor: pointer; }
 a.home-pick:hover .home-art, button.home-pick:hover .home-art { transform: scale(1.06); }
 a.home-pick:focus-visible, button.home-pick:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .home-online-row { position: relative; display: flex; gap: 6px; margin-top: 10px; }
-.home-online-row input { width: 8ch; box-sizing: content-box; font: 800 0.95rem var(--display); letter-spacing: 0.08em; padding: 6px 8px; background: #0c1119; color: #fff; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 4px; }
+.home-online-row input { flex: 0 0 104px; width: 104px; min-width: 0; font: 800 0.95rem var(--display); letter-spacing: 0.08em; padding: 6px 8px; background: #0c1119; color: #fff; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 4px; }
 .home-btn { all: unset; cursor: pointer; padding: 8px 14px; font: 800 0.95rem var(--display); white-space: nowrap; color: #10151f; background: #fff; border-radius: 4px; }
 .home-btn:hover { background: #cfe9ff; }
 .home-btn.alt { background: #3b4760; color: #fff; }
@@ -151,6 +151,6 @@ a.home-pick:focus-visible, button.home-pick:focus-visible { outline: 3px solid #
 }
 
 @media (max-height: 500px) and (pointer: coarse) { .home-card-me { width: auto; display: flex; } .home-card-me input, .home-record { display: none; } }
-@media (max-width: 960px) and (min-width: 761px) { .home-online-row { gap: 4px; } .home-online-row input { width: 5ch; padding: 6px 4px; letter-spacing: 0; } .home-btn { padding: 8px; font-size: 0.85rem; } }
+@media (max-width: 960px) and (min-width: 761px) { .home-online-row { gap: 4px; } .home-online-row input { padding: 6px 4px; } .home-btn { padding: 8px; font-size: 0.85rem; } }
 /* a small window on a computer: it scrolls */
 @media (max-height: 560px) and (pointer: fine) { .home-main { overflow: auto; } .home-next, .home-cards { flex: none; } .home-title { font-size: 2.8rem; } .home-top { gap: 12px; } }

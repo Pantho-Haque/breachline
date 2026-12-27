@@ -115,20 +115,20 @@ Checked for every hero in ten poses and three directions, every 2 cm (against bo
 
 ## Party problems found on the live site (27 December 2026)
 
-Found by playing full matches on tokkor.vercel.app with four browsers on one computer. Set aside to fix later, worst first. "Not live" means the code in this folder already changes it, but it still has to be deployed and checked on the live site.
+Found by playing full matches on tokkor.vercel.app with four browsers on one computer. Fixed the same day; still to be deployed and tried on the live site.
 
-- [ ] The first load is slow: 14, 20, 48 and 93 seconds to get into the match (the computer was overloaded). The match page waits behind the game's downloads, and the lobby still shows "Not ready" meanwhile
-- [ ] The match clock starts with the first player in, so late loaders miss buying time (`client/host.worker.ts`). Wait for everyone, with a limit
-- [ ] After a reload or a lost connection you can't get back in until the match ends, yet the message says to join again (`client/p2p.ts`, `components/Game.tsx`)
-- [ ] "The host left" also shows when only your own connection broke (`client/p2p.ts`)
-- [ ] The party is lost if the internet drops for a moment as you press "Back to the party": `/online` is not loaded in advance, so the page reloads (`components/MatchSummary.tsx`)
-- [ ] A slow line made the ping climb to 5–50 seconds and then cut the player off (seen over a VPN). Not live: the host now holds updates back (`NET.inFlight`). Repeat the match over the VPN
-- [ ] Phones are turned away from a party. Not live: they can join and host
-- [ ] A party invite link has no preview picture
-- [ ] The code box cuts off the sixth letter. The party page has since been rebuilt: check it again
-- [ ] A wrong code takes about 25 seconds to fail (two tries of 12 seconds)
+- [x] The first load was slow (14 to 93 seconds). The match page's code and the game files now load from the lobby on, in that order. First visit, everyone locking in at once: 15 seconds at 10 Mbps, 31 at 4 Mbps; time spent in the lobby and hero select comes off that
+- [x] The match waits for everyone to load, up to a minute, and says who it waits for. You can walk and buy meanwhile
+- [x] A reload or a broken connection gives you your seat back, in the lobby, hero select or the match; a bot plays until then. A reload takes about 5 seconds, a broken connection about 1 once the internet is back
+- [x] "The host left" only when the host really left; otherwise "Connection lost"
+- [x] "Back to the party" works even if the internet is down at that moment
+- [ ] A slow line made the ping climb to 5–50 seconds and then cut the player off (seen over a VPN). The host now holds updates back (`NET.inFlight`). Still to do: repeat the match over the VPN
+- [x] Phones can join and host
+- [x] A party link shows a picture (`ui/party.jpg`, made by `tools/duel-card.mjs`)
+- [x] The code box on the menu shows all six letters
+- [x] A wrong code fails after 14 seconds, not 25, and one with a 0, O, 1 or I at once
 
-Without the VPN the full match held: 11 min 40 s, the same 5–3 on all four screens, nobody cut off, friends' ping about 74 ms. Not tried: friends in different homes, mobile data, a real phone (see Next).
+Still so: if the host reloads or closes the game, the match is over for everyone. Not tried: friends in different homes, mobile data, a real phone (see Next).
 
 ## Next
 

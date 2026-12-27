@@ -45,6 +45,8 @@ const INIT = () => {
   const change = () => queueMicrotask(() => document.dispatchEvent(new Event("pointerlockchange")));
   Element.prototype.requestPointerLock = function () { if (locked !== this) { locked = this; change(); } return Promise.resolve(); };
   Document.prototype.exitPointerLock = function () { if (locked) { locked = null; change(); } };
+  const R = window.RTCPeerConnection; window.__pcs = []; // so the test can break a connection
+  window.RTCPeerConnection = class extends R { constructor(...a) { super(...a); window.__pcs.push(this); } };
   const W = window.Worker; // the host's match worker, so the test can skip waits (host.worker.ts "test")
   window.Worker = class extends W { postMessage(m, ...r) { if (m?.t === "init") window.__match = this; return super.postMessage(m, ...r); } };
 };
@@ -202,10 +204,9 @@ await scenario("invite: a friend on a phone opens the link, says who they are on
   await button(b, "Join").tap();
   await b.page.locator(".online-member.me").waitFor({ timeout: 40_000 });
   for (const p of [a, b]) await sees(p, ["Ana", "Ben"], []);
-  await b.page.reload(); // a reload leaves the party; the address and the saved name bring them back with one tap
-  await sees(a, ["Ana"], []);
+  await b.page.reload(); // they come back in by themselves
   await b.page.locator(".intro-tap").tap({ timeout: 3_000 }).catch(() => {});
-  await button(b, "Join").tap();
+  await b.page.locator(".online-member.me").waitFor({ timeout: 15_000 });
   for (const p of [a, b]) await sees(p, ["Ana", "Ben"], []);
   for (const p of [a, b]) await button(p, "Ready").click();
   await button(a, "Start hero select").click();
@@ -215,6 +216,102 @@ await scenario("invite: a friend on a phone opens the link, says who they are on
   await b.page.touchscreen.tap(420, 60);
   await b.page.locator(".tc").waitFor();
   assert.deepEqual(await b.page.evaluate(() => window.__bl.m.players.filter((q) => !q.bot).map((q) => q.name).sort()), ["Ana", "Ben"]);
+});
+
+await scenario("reload: a friend who reloads in the lobby, in hero select or in the match keeps their seat", async (g) => {
+  const [a, b] = await g.party(["Ana", "Ben"]);
+  const pid = () => b.page.evaluate(() => JSON.parse(sessionStorage.getItem("tokkor:seat")).key);
+  await b.page.reload();
+  await b.page.locator(".online-member.me").waitFor({ timeout: 15_000 });
+  await sees(a, ["Ana", "Ben"], []);
+  for (const p of [a, b]) await button(p, "Ready").click();
+  await button(a, "Start hero select").click();
+  for (const p of [a, b]) await p.page.locator(".sel-lock").waitFor({ timeout: 15_000 });
+  const key = await pid();
+  await b.page.reload();
+  await b.page.locator(".sel-lock").waitFor({ timeout: 15_000 });
+  for (const p of [b, a]) await p.page.locator(".sel-lock").click();
+  await b.page.waitForURL(/\/play\?online=/, { timeout: 30_000 });
+  const map = new URL(b.page.url()).searchParams.get("map");
+  await g.inMatch([a, b], map);
+  await host(a, { still: true });
+  const id = b.id, t0 = Date.now();
+  await b.page.reload();
+  await until(a, (id) => window.__bl.m.players.find((x) => x.id === id).bot, id); // a bot meanwhile
+  await g.inMatch([b], map);
+  console.log(`     back in the match ${((Date.now() - t0) / 1000).toFixed(1)} s after the reload`);
+  assert.equal(b.id, id, "the same player"); assert.equal(await pid(), key, "the same seat");
+  assert.equal(await a.page.evaluate((id) => window.__bl.m.players.find((x) => x.id === id).bot, id), false, "and the bot is gone");
+  await host(a, { score: [4, 4], phaseT: 0.05 }); await a.page.waitForTimeout(500); await host(a, { phaseT: 0.05 });
+  for (const p of [a, b]) await until(p, () => window.__bl.m.over, null, 40_000);
+  await b.page.reload(); // on the result: the match is over, so back to the lobby
+  await b.page.locator(".online-member.me").waitFor({ timeout: 20_000 });
+});
+
+await scenario("connection: one that breaks mends itself, in the lobby and in the match", async (g) => {
+  const [a, b] = await g.party(["Ana", "Ben"]);
+  const cut = () => a.page.evaluate(() => { for (const c of window.__pcs.splice(0)) c.close(); });
+  await cut();
+  await b.page.getByText("Connection lost").waitFor({ timeout: 10_000 });
+  await b.page.getByText("Connection lost").waitFor({ state: "detached", timeout: 30_000 });
+  await sees(a, ["Ana", "Ben"], []);
+  await g.match([a, b], "kiln");
+  await host(a, { still: true });
+  const id = b.id, t0 = Date.now();
+  await cut();
+  await alert(b, /Connection lost/, 10_000);
+  if (SHOTS) await b.page.screenshot({ path: `${SHOTS}/lost.png` });
+  await b.page.getByRole("alert").filter({ hasText: "Connection lost" }).waitFor({ state: "detached", timeout: 40_000 });
+  await b.page.getByText("Click to play").waitFor({ timeout: 40_000 });
+  console.log(`     mended in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  await b.page.mouse.click(512, 320);
+  assert.equal(await b.page.evaluate(() => window.__bl.local), id, "the same player");
+  const from = await see(b, id);
+  await host(a, { phaseT: 0.05 }); await phase(b, "combat");
+  await b.page.keyboard.down("KeyW"); await b.page.waitForTimeout(1000); await b.page.keyboard.up("KeyW"); await b.page.waitForTimeout(700);
+  const to = await see(a, id);
+  assert.ok(Math.hypot(to.x - from.x, to.z - from.z) > 1.5, "the host sees Ben walk again");
+});
+
+await scenario("loading: the match waits for a friend who is still downloading", async (g) => {
+  const [a, b] = await g.party(["Ana", "Ben"]);
+  let open; const gate = new Promise((r) => { open = r; });
+  await b.page.route(/\/maps\/|\/assets(-glb)?\/|\/textures\//, async (r) => { await gate; await r.continue(); });
+  await b.page.waitForTimeout(3_000); await b.page.evaluate(() => caches.delete("tokkor-files"));
+  await b.page.reload({ waitUntil: "commit" }); await b.page.locator(".online-member.me").waitFor({ timeout: 15_000 }); // nothing downloaded yet
+  for (const p of [a, b]) await button(p, "Ready").click();
+  await button(a, "Start hero select").click();
+  for (const p of [a, b]) { await p.page.locator(".sel-lock").waitFor({ timeout: 15_000 }); await p.page.locator(".sel-lock").click(); }
+  await a.page.getByText("Click to play").waitFor({ timeout: 120_000 }); await a.page.mouse.click(512, 320);
+  await a.page.getByText("Waiting for Ben to load").waitFor({ timeout: 5_000 });
+  await a.page.waitForTimeout(3_000);
+  if (SHOTS) await a.page.screenshot({ path: `${SHOTS}/waiting.png` });
+  const clock = () => a.page.evaluate(() => window.__bl.m.phaseTotal - window.__bl.m.phaseT);
+  assert.ok(await clock() < 0.3, `the clock stands still (${await clock()} s gone)`);
+  open();
+  await b.page.getByText("Click to play").waitFor({ timeout: 60_000 });
+  await until(a, () => window.__bl.m.phaseTotal - window.__bl.m.phaseT > 1);
+  assert.equal(await a.page.getByText("Waiting for Ben").count(), 0);
+});
+
+await scenario("small things: the code fits its box, a link has a picture, a wrong code fails soon", async (g) => {
+  const a = await g.player("Ana");
+  for (const [w, h] of [[1280, 720], [900, 700], [390, 800], [740, 360]]) for (const path of ["/", "/online"]) {
+    if (path === "/" && w < 800) continue; // a phone's menu opens the party page
+    await a.page.setViewportSize({ width: w, height: h }); await a.page.goto(BASE + path); await a.page.waitForTimeout(1200); // the menu fades in
+    const box = a.page.getByLabel("Party code"); await box.fill("WWWWWW");
+    if (SHOTS) await a.page.screenshot({ path: `${SHOTS}/code-${w}${path === "/" ? "-menu" : ""}.png` });
+    const s = await box.evaluate((e) => [e.scrollWidth, e.clientWidth]);
+    assert.ok(s[0] <= s[1], `the code fits at ${w} px on ${path}: ${s}`);
+  }
+  const og = await a.page.locator('meta[property="og:image"]').getAttribute("content");
+  assert.equal((await a.page.request.get(BASE + new URL(og).pathname)).status(), 200);
+  assert.match(og, /party\.jpg/);
+  const t0 = Date.now();
+  await a.page.goto(`${BASE}/online?code=ZZZZZZ&join=1`);
+  await alert(a, /No open party with that code/);
+  const s = (Date.now() - t0) / 1000; console.log(`     wrong code: ${s.toFixed(1)} s`);
+  assert.ok(s < 18, `${s} s`);
 });
 
 await scenario("blocked: two networks that can't reach each other say so, and looking can be stopped", async (g) => {
@@ -322,6 +419,13 @@ for (const map of ["gulshan2", "mirpur", "uttara"]) await scenario(`match on ${m
   await g.join(b); // Ben comes back with the same code
   for (const p of ps) await sees(p, ["Ana", "Ben"], ["Cy"]);
   await g.match(ps, map); // and they play another
+});
+
+await scenario("host closes the tab mid-match: guests are told at once", async (g) => {
+  const [a, b, c] = await g.party(["Ana", "Ben", "Cy"]);
+  await g.match([a, b, c], "kiln");
+  await a.page.goto("about:blank");
+  for (const p of [b, c]) await alert(p, /host left/i, 5_000);
 });
 
 await scenario("host leaves mid-match: guests are told and can get out", async (g) => {

@@ -62,7 +62,7 @@ export function PartyRoom({ compact, map, open, invited, from }: {
     if (Party.current || began.current) return;
     began.current = true;
     if (open) void create(n);
-    else if (invited?.go && n !== NOBODY) join(n);
+    else if (invited && n !== NOBODY && (invited.go || Party.seated(invited.code))) join(n); // a link, or a reload of this page
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once
 
   // someone came or went: a sound (the host may be in another window) and a line that says who
@@ -87,7 +87,7 @@ export function PartyRoom({ compact, map, open, invited, from }: {
         <div className="party-wait" role="status">
           <i className="party-spin" aria-hidden="true" />
           <b>{busy === "open" ? "Opening your party…" : party?.met ? "Found them. Connecting…" : "Looking for the party…"}</b>
-          {busy === "join" && <><small>Code {code}. This can take up to half a minute.</small><button type="button" className="online-link" onClick={() => stop.current?.abort()}>Cancel</button></>}
+          {busy === "join" && <><small>Code {code}. This takes a few seconds.</small><button type="button" className="online-link" onClick={() => stop.current?.abort()}>Cancel</button></>}
         </div>
       </div>
     );
@@ -135,6 +135,7 @@ export function PartyRoom({ compact, map, open, invited, from }: {
   return (
     <div className={`party${compact ? " compact" : ""}`}>
       {(error ?? party.error) && <p className="online-error" role="alert">{error ?? party.error}</p>}
+      {party.lost && <p className="online-error" role="status">Connection lost. Getting you back into the party…</p>}
       <section className="online-invite">
         <button type="button" className="online-code" title="Copy the code" onClick={() => copy(party.code, "Code copied")}><small>Party code</small><b>{party.code}</b></button>
         <button type="button" className={`online-btn${alone ? "" : " alt"}`} onClick={send}>{touch ? "Send invite" : "Copy invite link"}</button>

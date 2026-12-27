@@ -6,11 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Handler = ((data: unknown, meta: { peerId: string }) => void) | null;
 interface FakeRoom { id: string; code: string; actions: Map<string, { onMessage: Handler }>; onPeerJoin: ((p: string) => void) | null; onPeerLeave: ((p: string) => void) | null; gone: boolean }
-const NET = ((globalThis as { __p2pnet?: unknown }).__p2pnet ??= { rooms: [] as FakeRoom[], next: "", fail: new Set<string>() }) as { rooms: FakeRoom[]; next: string; fail: Set<string> };
+const NET = ((globalThis as { __p2pnet?: unknown }).__p2pnet ??= { rooms: [] as FakeRoom[], next: "", fail: new Set<string>() }) as { rooms: FakeRoom[]; next: string; fail: Set<string>; offline?: boolean };
 const later = (f: () => void) => setTimeout(f, 1);
 
 vi.mock("trystero", () => ({
   get selfId() { return NET.next; },
+  getRelaySockets: () => ({ a: { readyState: NET.offline ? 0 : 1 } }),
   joinRoom: (_cfg: unknown, code: string) => {
     const me: FakeRoom = { id: NET.next, code, actions: new Map(), onPeerJoin: null, onPeerLeave: null, gone: false };
     const others = NET.rooms.filter((r) => r.code === code && !r.gone);
@@ -21,7 +22,7 @@ vi.mock("trystero", () => ({
         const a = { onMessage: null as Handler, send: (data: unknown, opts?: { target?: string | string[] }) => {
           const to = opts?.target === undefined ? null : ([] as string[]).concat(opts.target);
           const wire = JSON.stringify(data);
-          for (const r of NET.rooms) if (r.code === code && !r.gone && r.id !== me.id && (!to || to.includes(r.id))) later(() => { if (!r.gone && !me.gone) r.actions.get(name)?.onMessage?.(JSON.parse(wire), { peerId: me.id }); });
+          if (!me.gone) for (const r of NET.rooms) if (r.code === code && !r.gone && r.id !== me.id && (!to || to.includes(r.id))) later(() => { if (!r.gone) r.actions.get(name)?.onMessage?.(JSON.parse(wire), { peerId: me.id }); });
           return Promise.resolve();
         } };
         me.actions.set(name, a);
@@ -60,7 +61,8 @@ const tick = (ms = 5) => vi.advanceTimersByTimeAsync(ms);
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "setInterval", "clearTimeout", "clearInterval", "performance", "Date"] });
-  NET.rooms.length = 0;
+  NET.rooms.length = 0; NET.offline = false;
+  delete (globalThis as { sessionStorage?: unknown }).sessionStorage;
   (globalThis as { location?: unknown }).location = { search: "" };
   (globalThis as { Worker?: unknown }).Worker = FakeWorker;
   FakeWorker.last = null;
@@ -135,7 +137,7 @@ describe("p2p party session", () => {
     expect(new Set(a).size).toBe(a.length);
   });
 
-  it("joining while they pick heroes or play is refused with a reason; a wrong code gives up after two tries", async () => {
+  it("joining while they pick heroes or play is refused with a reason; a wrong code gives up after three tries", async () => {
     const { host, guests: [g] } = await party(1);
     g!.change({ t: "ready", ready: true }); host.change({ t: "ready", ready: true });
     await tick();
@@ -146,7 +148,7 @@ describe("p2p party session", () => {
     expect(await late).toMatch(/already picking heroes or playing/);
     expect(host.members).toHaveLength(2);
     const W = await tab("lost"), lost = W.Party.join("ZZZZZZ", "Lost").catch((e: Error) => e.message);
-    await tick(24_500);
+    await tick(14_500);
     expect(await lost).toMatch(/No open party with that code/);
   });
 
@@ -245,7 +247,7 @@ describe("p2p party session", () => {
     const { host, guests: [g] } = await party(1);
     const pipe = g!.matchPipe(), closed: string[] = [];
     pipe.onclose = (why: string) => closed.push(why);
-    host.leave();
+    void host.leave();
     await tick();
     expect(g!.error).toMatch(/host left/);
     expect([g!.members, g!.phase, g!.match]).toEqual([[], "lobby", null]); // not stuck in hero select or a dead match
@@ -266,5 +268,92 @@ describe("p2p party session", () => {
     expect(closed).toEqual(["Match over"]);
     expect(host.members.every((m) => !m.ready && !m.locked)).toBe(true);
     expect(host.start()).toMatch(/ready/);
+  });
+
+  /** A host and a guest in a match, both loaded. */
+  async function playing() {
+    const { host, guests: [g] } = await party(1);
+    g!.change({ t: "ready", ready: true }); host.change({ t: "ready", ready: true });
+    await tick(); host.start(); await tick();
+    host.change({ t: "lock" }); g!.change({ t: "lock" });
+    await tick(2_500);
+    return { host, g: g!, w: FakeWorker.last! };
+  }
+  /** The connection between everyone in the room and `id` breaks, with no goodbye. */
+  const cut = (id: string) => { const r = NET.rooms.find((x) => x.id === id && !x.gone)!; r.gone = true; for (const o of NET.rooms) if (!o.gone && o.code === r.code) { o.onPeerLeave?.(id); r.onPeerLeave?.(o.id); } };
+
+  it("the match clock waits until everyone has loaded, or a minute", async () => {
+    const { host, g, w } = await playing(), went = () => w.got.some((m) => m.t === "go");
+    expect([host.waiting, g.waiting]).toEqual([true, true]);
+    host.loaded(); await tick();
+    expect(went()).toBe(false);
+    expect(g.members.map((m) => m.loaded)).toEqual([true, false]);
+    g.loaded(); await tick();
+    expect([went(), host.waiting, g.waiting]).toEqual([true, false, false]);
+  });
+  it("...and does not wait for someone who left, nor for ever", async () => {
+    const a = await playing();
+    a.host.loaded(); void a.g.leave(); await tick();
+    expect(a.w.got.some((m) => m.t === "go")).toBe(true);
+    const b = await playing();
+    b.host.loaded(); await tick(58_000);
+    expect(b.w.got.some((m) => m.t === "go")).toBe(false);
+    await tick(3_000);
+    expect(b.w.got.some((m) => m.t === "go")).toBe(true);
+  });
+
+  it("a broken connection mends itself: the guest gets the same seat back in the running match", async () => {
+    const { host, g, w } = await playing(), closed: string[] = [];
+    g.matchPipe().onclose = (why: string) => closed.push(why);
+    await tick();
+    cut("g0");
+    expect([g.lost, g.phase, host.members[1]!.away]).toEqual([true, "match", true]);
+    expect(w.got.at(-1)).toEqual({ t: "disconnect", pid: "g0" });
+    await tick(9_000);
+    expect([g.lost, g.session, g.me, closed]).toEqual([false, 1, "g0", []]);
+    expect(host.members.map((m) => [m.pid, m.away])).toEqual([["host", false], ["g0", false]]);
+    g.matchPipe(); await tick();
+    expect(w.got.at(-1)).toEqual({ t: "connect", pid: "g0" });
+  });
+
+  it("a reload: a new peer with the seat's key is the same player; without it, the match is closed to them", async () => {
+    const kept = new Map<string, string>();
+    (globalThis as { sessionStorage?: unknown }).sessionStorage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v), removeItem: (k: string) => kept.delete(k) };
+    const { host, w } = await playing();
+    cut("g0");
+    const N = await tab("g0-reloaded"), back = N.Party.back();
+    await tick(20);
+    const me = await back;
+    expect([me.me, me.match, me.phase]).toEqual(["g0", host.match, "match"]);
+    expect(host.members.map((m) => [m.pid, m.away])).toEqual([["host", false], ["g0", false]]);
+    const got: string[] = [];
+    me.matchPipe().onmessage = (s: string) => got.push(s);
+    await tick();
+    expect(w.got.at(-1)).toEqual({ t: "connect", pid: "g0" });
+    w.reply({ t: "out", msgs: [["g0", "snap"]] }); await tick();
+    expect(got).toEqual(["snap"]);
+    kept.clear();
+    const S = await tab("stranger"), no = S.Party.join(host.code, "Stranger").catch((e: Error) => e.message);
+    await tick(20);
+    expect(await no).toMatch(/already picking heroes or playing/);
+    await expect(S.Party.back()).rejects.toThrow(/No open party/);
+  });
+
+  it("the host vanishing without a goodbye: the guest tries for a minute, then says it can't reach them", async () => {
+    const { g } = await playing(), closed: string[] = [];
+    g.matchPipe().onclose = (why: string) => closed.push(why);
+    cut("host");
+    expect([g.lost, g.error]).toEqual([true, null]);
+    await tick(75_000);
+    expect([g.lost, g.match, closed]).toEqual([false, null, ["Connection lost"]]);
+    expect(g.error).toMatch(/couldn't reach the host/i);
+  });
+
+  it("no internet says so, and a code that can't exist is refused at once", async () => {
+    NET.offline = true;
+    const A = await tab("a"), off = A.Party.join("ABCDEF", "Ana").catch((e: Error) => e.message);
+    await tick(12_500);
+    expect(await off).toMatch(/internet/);
+    expect(await A.Party.join("ABCDE0", "Ana").catch((e: Error) => e.message)).toMatch(/No open party/);
   });
 });
