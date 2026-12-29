@@ -1,4 +1,4 @@
-// Small synthesized sounds (no audio files): shots, hits, the Charge, abilities. Panned and faded by distance.
+// Recorded takes from public/sfx where there is one (tools/sfx), else small synthesized sounds: shots, hits, the Charge, abilities. Panned and faded by distance.
 // Also the menu UI blips and the round announcer (tones + optional browser speech, in our own words).
 import { pub } from "../lib/pub";
 import { HEROES, MODES, TIMINGS, freeMode, sideOf, type AbilityKind, type GameEvent, type Match, type Team, type Vec } from "@tokkor/game";
@@ -20,6 +20,23 @@ export function audioContext() {
 }
 /** The tab's AudioContext if one was made already (creating one before a user gesture logs a warning). */
 export const existingAudioContext = () => shared;
+
+/** Takes per recorded sound, "gun/pip" → 3 (next.config.ts lists public/sfx). A sound without one is synthesized. */
+const TAKES: Record<string, number> = JSON.parse(process.env.NEXT_PUBLIC_SFX || "{}");
+/** How loud each group's files play: they all peak at -3 dB, so this is the knob that sits them in the mix. */
+const SFX_GAIN = { gun: 0.9, step: 0.5, ability: 0.25, ui: 0.14 };
+const takes = new Map<string, AudioBuffer[]>();
+let takesAsked = false;
+function loadTakes(ctx: AudioContext) {
+  if (takesAsked) return;
+  takesAsked = true;
+  for (const [key, n] of Object.entries(TAKES)) for (let i = 1; i <= n; i++) {
+    fetch(pub(`/sfx/${key}-${i}.mp3`))
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+      .then((b) => ctx.decodeAudioData(b))
+      .then((buf) => { takes.set(key, [...(takes.get(key) ?? []), buf]); }, () => { /* not there: synthesized */ });
+  }
+}
 
 /**
  * Per-gun voice. freq/gain/decay: the main bang (lowpassed noise). crack: the supersonic snap (close only).
@@ -95,6 +112,7 @@ export class Sound {
         // loading, not in the first announcer cue (that cost a 5-10 ms rule step). Never started, so silent.
         for (const type of ["sine", "square", "sawtooth", "triangle"] as const) this.ctx.createOscillator().type = type;
         this.loadLines(this.ctx);
+        loadTakes(this.ctx);
       } catch { return null; }
     }
     if (this.ctx.state !== "running") this.ctx.resume().catch(() => { /* needs a user gesture: the next click retries */ });
@@ -137,6 +155,19 @@ export class Sound {
     src.stop(t + decay + 0.02);
   }
 
+  /** Plays a random recorded take into `bus`; false when there is none (yet), and the caller synthesizes it. */
+  private take(ctx: AudioContext, bus: AudioNode, key: `${keyof typeof SFX_GAIN}/${string}`, t: number, rate = 1) {
+    const list = takes.get(key);
+    if (!list) return false;
+    const src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = list[Math.floor(Math.random() * list.length)]!;
+    src.playbackRate.value = rate;
+    g.gain.value = SFX_GAIN[key.split("/")[0] as keyof typeof SFX_GAIN];
+    src.connect(g).connect(bus);
+    src.start(t);
+    return true;
+  }
+
   /** A gunshot voiced for that weapon; far shots arrive late (speed of sound) and duller. */
   shot(ear: Vec, yaw: number, at: Vec | null, weapon: string) {
     const ctx = this.ready();
@@ -148,6 +179,13 @@ export class Sound {
     const v = GUN_VOICES[weapon] ?? GUN_VOICES.pip!;
     const rate = 0.94 + Math.random() * 0.12; // no two shots identical
     const bus = this.out(ctx, gain, pan);
+    if (takes.has(`gun/${weapon}`)) {
+      const air = ctx.createBiquadFilter(); // distance dulls it
+      air.type = "lowpass"; air.frequency.value = 20000 * (1 - far) ** 2 + 900;
+      air.connect(bus);
+      this.take(ctx, air, `gun/${weapon}`, t, rate);
+      return;
+    }
     if (weapon === "knife") return this.burst(ctx, bus, t, "bandpass", 700, 0.35, 0.16, rate, 2600);
     if (weapon === "talons") { // a thrown blade: a whip of air and a steel shing, no gunshot
       this.burst(ctx, bus, t, "bandpass", 1400, 0.4, 0.14, rate, 4200);
@@ -198,6 +236,7 @@ export class Sound {
       g.setTargetAtTime(this.volume, t + 2.5, 0.8);
     }
     const bus = this.out(ctx, (at ? 0.9 : 0.35) * gain, pan);
+    if (this.take(ctx, bus, "step/concrete", t, 0.95 + Math.random() * 0.1)) return;
     this.burst(ctx, bus, t, "lowpass", 260 * rate, 0.9, 0.07, rate);
     this.burst(ctx, bus, t + 0.01, "bandpass", 1800 * rate, 0.25, 0.04, rate);
   }
@@ -361,6 +400,7 @@ export class Sound {
   /** Each ability kind has its own voice; no kind keeps the old generic tone. */
   ability(kind?: AbilityKind) {
     if (!kind) return this.tone(420, 0.18, 0.15, "triangle");
+    if (this.flat(`ability/${kind}`)) return;
     const v = ABILITY_SOUNDS[kind];
     if (v.notes) this.notes(v.notes);
     const ctx = v.noise && this.volume > 0 ? this.ready() : null;
@@ -415,14 +455,21 @@ export class Sound {
     }
   }
 
+  /** A recorded take with no place in the world. */
+  private flat(key: `ability/${string}` | `ui/${string}`) {
+    const ctx = takes.has(key) ? this.ready() : null;
+    return !!ctx && this.take(ctx, this.out(ctx, 1, 0), key, ctx.currentTime);
+  }
+
   // Menu UI.
-  uiHover() { this.notes(UI.hover); }
-  uiClick() { this.notes(UI.click); }
-  uiSelect() { this.notes(UI.select); }
-  uiLockIn() { this.notes(UI.lockIn); }
-  uiTick(last: boolean) { this.notes(last ? UI.tickLast : UI.tick); }
-  uiBuy() { this.notes(UI.buy); }
-  uiDeny() { this.notes(UI.deny); }
+  private ui(name: keyof typeof UI) { if (!this.flat(`ui/${name}`)) this.notes(UI[name]); }
+  uiHover() { this.ui("hover"); }
+  uiClick() { this.ui("click"); }
+  uiSelect() { this.ui("select"); }
+  uiLockIn() { this.ui("lockIn"); }
+  uiTick(last: boolean) { this.ui(last ? "tickLast" : "tick"); }
+  uiBuy() { this.ui("buy"); }
+  uiDeny() { this.ui("deny"); }
 
   /** The defuse hiss: looped noise while someone defuses (the 4 Hz tick on top is the "defuseTick" cue). */
   private hissSrc: AudioBufferSourceNode | null = null;

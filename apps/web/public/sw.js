@@ -39,5 +39,5 @@ self.addEventListener("fetch", (e) => {
   const { request: req } = e, url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== location.origin || req.headers.has("range")) return;
   if (req.mode === "navigate") e.respondWith(page(req, url));
-  else if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/fonts/") || (/^\/(portraits|voice|taunts|ui)\//.test(url.pathname) && url.searchParams.has("v"))) e.respondWith(code(req));
+  else if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/fonts/") || (/^\/(portraits|voice|taunts|ui|sfx)\//.test(url.pathname) && url.searchParams.has("v"))) e.respondWith(code(req));
 });
