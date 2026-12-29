@@ -74,6 +74,7 @@ An agent a bot teammate already took still opens for a look ("Taken by Rakib"); 
 | C Q E X | abilities (X is the ultimate); placed ones (Forge Wall, Fog Bank, Sentry, Rivet, Tide Shift, Lockdown) show a ghost first: left click places, right click or the key again cancels | B | buy menu (buy phase) |
 | Tab | scoreboard | Esc | pause (resume, settings, how to play, quit) |
 | F (press) | pick up / swap the gun at your feet | G | drop your primary (for a teammate) |
+| Y | look over your gun | | |
 | F (hold 1 s) | take a Cell (+1 ultimate point) | Z / Mouse 3 | ping a spot for your team |
 | V (hold) | comm wheel: point and release | T | reset targets and cooldowns (practice range) |
 | 4 | drop the Charge (for a teammate) | M (hold) | tactical map (click: ping) |

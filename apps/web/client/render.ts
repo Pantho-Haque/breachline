@@ -1,12 +1,12 @@
 // Three.js view of a Match. Reads match state; never changes it.
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { HEROES, TALONS, WEAPONS, heroById, type Gesture, type GameEvent, type GameMap, type Match, type Player, type Seen, type Vec, type Wound } from "@tokkor/game";
+import { HEROES, TAKE_REACH, TALONS, WEAPONS, heroById, nearestDrop, type Gesture, type GameEvent, type GameMap, type Match, type Player, type Seen, type Vec, type Wound } from "@tokkor/game";
 import { Solid } from "./solid";
 import { bodyOf, hitBody, type Body, type Part } from "./body";
 import { WORK_CLIPS, isFar, type Assets, type ClipName } from "./assets";
 import { SUPPRESSED, VIEW_WORK, gunMesh, holdKind, nearGun, picturesOf, sightGlass, viewOf } from "./guns";
-import { BY_HAND, C, Ci, Handling, bendFingers, doing, gunData, handAt0, handRest, poseGun, Recoil, type Doing } from "./handling";
+import { BY_HAND, C, Ci, Handling, OPENED, smooth, bendFingers, doing, gunData, handAt0, handRest, poseGun, Recoil, type Doing, type HandAt } from "./handling";
 import { aim, armIK, armRest, fpArm, holdGun, rollSkin, stand, stanceOf, turnWorld, unbend, type Arm, type FpArm, type Stance } from "./stance";
 import { blobShadow, buildWorld } from "./world";
 import type { Traffic } from "./traffic";
@@ -21,6 +21,10 @@ import { teamColors } from "@/lib/team";
 import { isTouch } from "../lib/touch"; // relative: unit tests load this file without the @ alias
 import { RETICLE_DEG, makeReticle, setReticle } from "./reticle";
 import { heldWeapon, reloadProgress, wasEmpty } from "./reload";
+import { Drops, REACH, type Hand } from "./drops";
+
+/** From letting the old gun go to the new one held (seconds): the hand reaches for REACH of it. */
+const GRAB = 0.58, HALF = new THREE.Quaternion(0, 1, 0, 0);
 
 interface Avatar {
   root: THREE.Group;
@@ -237,6 +241,8 @@ export class Renderer {
     this.sites = world.sites;
     this.charge = new ChargeModel(assets.charge);
     this.scene.add(this.charge.group); // hidden until needed; warm() compiles it
+    this.drops = new Drops(this.scene, assets.guns);
+    this.drops.landed = (at) => this.gunLanded?.(at);
     this.charge.held.traverse((o) => o.layers.set(VM_LAYER));
     this.viewmodel.add(this.charge.held); // the planter's own view of it (hidden until then; warm() compiles it too)
   }
@@ -466,7 +472,7 @@ export class Renderer {
 
   /** Upper-body clip layered over the legs: firing on the move (else the legs' clip is whole-body; reloads are the hands': stance.ts). */
   private overlay(m: Match, p: Player, a: Avatar): Pose | null {
-    if (p.alive && castGesture(m, p) === "throw") return "throw";
+    if (p.alive && !p.acting && castGesture(m, p) === "throw") return "throw"; // planting straight after a throw: the whole body kneels
     if (!p.alive || p.acting || p.crouching || !p.onGround || m.time - a.knifeAt < 0.6) return null;
     const f = -p.vel.x * Math.sin(p.yaw) - p.vel.z * Math.cos(p.yaw);
     const moving = Math.hypot(p.vel.x, p.vel.z) > 0.4;
@@ -604,6 +610,8 @@ export class Renderer {
   /** Called once per sim step with that step's events. */
   onEvents(m: Match, events: GameEvent[], viewer: string) {
     for (const e of events) {
+      this.drops.event(e);
+      if (e.t === "pickup" && e.id === viewer && WEAPONS[e.item]) this.grabT = 0;
       if (e.t === "kill") this.traffic.kill();
       if (e.t === "shot") {
         const a = this.avatars.get(e.id);
@@ -721,10 +729,19 @@ export class Renderer {
     for (let i = 0; i < 2; i++) {
       const f = b.arms[i]!, chain = b.twist[i];
       h.hand(f.side, this.fpDoing, H);
+      if (this.grabT < GRAB) this.grabHand(f.side, H);
       fpArm(f, b.root, id, FP_P.copy(H.wrist).applyQuaternion(gun.quaternion).add(gun.position), FP_Q.copy(gun.quaternion).multiply(H.turn), this.adsE, dt);
       bendFingers(f.hand, H.fingers, 1 - this.workE); // on the Charge: the clip's fingers
       if (chain) twistArm(chain); else f.bones[2].updateWorldMatrix(false, true);
     }
+  }
+
+  private grabE = 0; // how far out the arms are
+  /** Taking a gun off the floor: the right hand reaches open and closes on it as it comes, the left one joins on the way back. */
+  private grabHand(side: "Right" | "Left", H: HandAt) {
+    const t = this.grabT, right = side === "Right", k = right ? smooth((t - REACH * 0.7) / 0.12) : smooth((t - REACH) / (GRAB - REACH - 0.04));
+    for (let j = 0; j < 20; j++) H.fingers[j] = OPENED[j]! + (H.fingers[j]! - OPENED[j]!) * k;
+    if (!right) H.wrist.add(FP_A.set(-0.06, -0.2, 0.05).multiplyScalar(1 - k));
   }
 
   /** First person planting / defusing: the arms rise from below to the held Charge, each hand where its clip has it. */
@@ -765,6 +782,12 @@ export class Renderer {
   }
 
   private equipT = 9; // seconds since the gun came out
+  private grabT = 9; // seconds since one was taken off the floor
+  private lookT = 99; // seconds into looking it over; past the end of the clip: not
+  private lookEnd = 0; // how much of `lookV`, where that left the gun, is still to settle
+  private lookV = [0, 0, 0, 0, 0, 0];
+  /** Look the gun over (a key or a button); shooting, aiming, reloading and the rest end it. */
+  inspect() { if (gunData(this.vmId)?.clips.inspect && this.lookT > 1 && this.adsT === 0) this.lookT = 0; }
   private slashes = 0; // cuts so far: they go right to left, then back
   private slashAt = -9;
   private adsT = 0; // aim down sights, 0 hip .. 1 aimed
@@ -840,10 +863,14 @@ export class Renderer {
   private gunTarget(id: string, h: Handling, now: number) {
     const { pos, rot, dist } = viewOf(id), x = (this.adsE = this.adsT * this.adsT * (3 - 2 * this.adsT)), hip = 1 - x, t = this.clock, i = hip * 0.9 + 0.02; // smoothstep
     const v = h.tilt(this.fpDoing, FP_V), wk = this.workE;
+    if (this.lookT < 99) for (let j = 0; j < 6; j++) this.lookV[j] = v[j]!;
+    else if (this.lookEnd > 0) for (let j = 0; j < 6; j++) v[j]! += (this.lookV[j]! - v[j]!) * smooth(this.lookEnd);
     this.recoil.add(id, now, 1 - x * (holdKind(id) === "pistol" ? 0.3 : 0.45), v);
     const deg = Math.PI / 180, S = Math.sin;
     GUN_P.set(pos[0] * hip + v[0]! + S(t * 1.3) * 0.0016 * i + 0.08 * wk, pos[1] * hip + v[1]! - 0.1 * wk, pos[2] * hip + v[2]! + S(t * 2.1) * 0.0024 * i - 0.42 * wk); // planting / defusing: down out of view
     GUN_Q.setFromEuler(GUN_E.set((rot[0] * hip + v[3]! + S(t * 1.7) * 0.25 * i - 63 * wk) * deg, (rot[1] * hip + v[4]! + S(t * 1.1) * 0.35 * i) * deg, (rot[2] * hip + v[5]! + S(t * 0.9) * 0.3 * i) * deg, "ZXY"));
+    const g = this.grabE; // taking one off the floor: arms and gun out to it, and back
+    if (g > 0) { GUN_P.x -= 0.05 * g; GUN_P.y += 0.17 * g; GUN_P.z -= 0.13 * g; GUN_Q.multiply(FP_Q.setFromEuler(GUN_E.set(-26 * g * deg, 24 * g * deg, 0, "ZXY"))); }
     const sight = h.g.at.sight;
     if (!x || !sight) return;
     const c = FP_A.set(sight[0]! / 1000, sight[1]! / 1000, sight[2]! / 1000); // the sight's middle ahead of the eye, and the gun turning about it, not about the grip
@@ -866,11 +893,11 @@ export class Renderer {
   private waited = 0;
   private onCard = new Map<string, THREE.Object3D>(); // near guns whose pictures are on the graphics card
   /** The full guns of whoever we look through, unpacked as soon as they are bought or picked up, before they are drawn. */
-  private bringGuns(p: Player | undefined) {
-    const key = p ? `${p.primary ?? ""}:${p.sidearm}` : this.carried;
+  private bringGuns(p: Player | undefined, reach?: string) { // `reach`: one on the floor that may be taken next
+    const key = p ? `${p.primary ?? ""}:${p.sidearm}:${reach ?? ""}` : this.carried;
     if (key === this.carried) return;
     this.carried = key;
-    return Promise.all(["knife", p!.sidearm, p!.primary].map(async (id) => {
+    return Promise.all(["knife", p!.sidearm, p!.primary, reach].map(async (id) => {
       if (!id) return;
       await nearGun(id, this.assets.guns);
       const near = this.assets.guns.get(id)?.near;
@@ -895,7 +922,7 @@ export class Renderer {
     if (!key || !p) return;
     const b = this.fpBody(p.hero);
     this.vmId = id;
-    if (!same) this.equipT = this.waited = 0; // the full gun taking the light one's place isn't drawn again
+    if (!same) { this.equipT = this.waited = 0; this.lookT = 99; this.lookEnd = 0; } // the full gun taking the light one's place isn't drawn again
     if (!b) return;
     let g = b.guns.get(id);
     if (!g || g.near !== near) { // once per hero and weapon
@@ -984,6 +1011,7 @@ export class Renderer {
     }
 
     this.syncPickups(m);
+    const reach = viewer?.alive && !orbiting ? nearestDrop(m, viewer, TAKE_REACH) : null;
 
     // effects
     this.fx.syncEffects(m.effects, m.time, dt, this.where(m));
@@ -1006,8 +1034,10 @@ export class Renderer {
       this.camera.fov = view.scoped || Math.abs(d) < 0.05 ? fov : this.camera.fov + d * Math.min(1, dt * (zoom === 1 && Math.abs(d) < 8 ? 6 : 25));
       this.camera.updateProjectionMatrix();
     }
+    this.drops.near = reach?.id ?? -1;
+    this.drops.update(m, dt, this.clock, this.camera.position, this.handOf);
     this.declutterTags(m, view.eye, view.target);
-    void this.bringGuns(viewer);
+    void this.bringGuns(viewer, reach?.weapon);
     this.setViewmodel(viewer);
     this.viewmodel.visible = !view.scoped;
     this.kick = Math.max(0, this.kick - dt * 12);
@@ -1047,10 +1077,18 @@ export class Renderer {
     }
     const vmFov = THREE.MathUtils.lerp(VM_FOV * (1 - 0.17 * this.adsE), VIEW_WORK.fov, this.workE); // closer on the sight, and on the hands, the gun already out of view
     if (this.vmCamera.fov !== vmFov) { this.vmCamera.fov = vmFov; this.vmCamera.updateProjectionMatrix(); }
-    if (gun) gun.visible = this.workE < 0.9;
+    this.grabT = work || this.adsT > 0 ? 9 : this.grabT + dt;
+    this.grabE = this.grabT < REACH ? smooth(this.grabT / REACH) : 1 - smooth((this.grabT - REACH) / (GRAB - REACH));
+    if (gun) gun.visible = this.workE < 0.9 && this.grabT >= REACH; // until then the one from the floor is on its way
     if (gun && viewer) {
       const me = this.avatars.get(viewer.id), id = this.vmId, since = now - (me?.lastFire ?? -9), knifeAt = me?.knifeAt ?? -9, d = this.fpDoing;
-      doing(id, reloadProgress(viewer, now), wasEmpty(viewer, id), since < 4 ? since : -1, d, this.adsT > 0.5, this.adsT > 0 ? Infinity : this.equipT);
+      doing(id, reloadProgress(viewer, now), wasEmpty(viewer, id), since < 4 ? since : -1, d, this.adsT > 0.5, this.adsT > 0 || this.grabT < 9 ? Infinity : this.equipT);
+      const look = gunData(id)!.clips.inspect;
+      if (this.lookT < 99) {
+        this.lookT += dt;
+        if (!look || this.lookT >= look[1] - look[0] || d.busy || (since >= 0 && since < 1.3) || now - knifeAt < 0.6 || this.adsT > 0 || work || this.castT > 0 || this.grabT < GRAB || this.equipT < 0.4) { this.lookT = 99; this.lookEnd = 1; }
+        else { d.T = look[0] + this.lookT; d.since = -1; }
+      } else this.lookEnd = Math.max(0, this.lookEnd - dt * 7);
       if (id === "knife" && now - knifeAt < 0.6) { // a cut one way, then back; it lands at once, so the wind-up is skipped
         if (knifeAt !== this.slashAt) { this.slashAt = knifeAt; this.slashes++; }
         d.T = gunData(id)!.clips[this.slashes % 2 ? "slash" : "slash-back"]![0] + 0.1 + now - knifeAt;
@@ -1129,20 +1167,28 @@ export class Renderer {
   }
 
   // Guns on the floor, Cells, pings: by numeric id, one map each. `pickupFrame` marks what is still live this frame.
-  private dropObjs = new Map<number, THREE.Object3D>();
   private orbObjs = new Map<number, THREE.Object3D>();
   private pingObjs = new Map<number, THREE.Object3D>();
   private pickupFrame = 0;
   private orbMat = new THREE.MeshStandardMaterial({ color: "#b98cff", emissive: "#7a3cff", emissiveIntensity: 1.4, roughness: 0.3 });
   private pingMats: Partial<Record<"mark" | "enemy", THREE.SpriteMaterial>> = {};
 
-  private makeDrop(weapon: string, id: number) {
-    const g = new THREE.Group(), gun = gunMesh(weapon, this.assets.guns);
-    gun.rotation.z = Math.PI / 2; // lying on its side
-    g.add(gun);
-    g.rotation.y = id * 2.4;
-    return g;
-  }
+  /** Called where a gun hits the floor (game.ts plays the sound). */
+  gunLanded?: (at: Vec) => void;
+  private drops!: Drops;
+  /** Where a player's weapon hand is, for a gun that leaves it or comes to it. */
+  private handOf = (id: string, out: Hand) => {
+    if (id === this.eyeOwner) { // your own: before the camera, where the gun is held
+      this.camera.updateMatrixWorld();
+      this.camera.localToWorld(out.at.set(0.13, -0.24, -0.5)); this.camera.getWorldQuaternion(out.turn);
+      return true;
+    }
+    const a = this.avatars.get(id);
+    if (!a) return false;
+    out.at.set(0, 1.2, 0.35).applyQuaternion(a.root.quaternion).add(a.root.position);
+    out.turn.copy(a.root.quaternion).multiply(HALF);
+    return true;
+  };
   private makeOrb() { return makeOrb(this.orbMat); }
   private makePing(kind: "mark" | "enemy") {
     let mat = this.pingMats[kind];
@@ -1163,7 +1209,7 @@ export class Renderer {
   /** One of every pickup look (every gun on the floor, a Cell, both pings), for warm() to compile before play. */
   private pickupSamples() {
     const g = new THREE.Group();
-    for (const id of Object.keys(WEAPONS)) g.add(this.makeDrop(id, 0));
+    for (const id of Object.keys(WEAPONS)) g.add(this.drops.make(id).root);
     g.add(this.makeOrb(), this.makePing("mark"), this.makePing("enemy"));
     g.position.copy(this.camera.position);
     return g;
@@ -1173,11 +1219,6 @@ export class Renderer {
   /** No allocations per frame: map lookups by id, objects made only when they first appear. */
   private syncPickups(m: Match) {
     const f = ++this.pickupFrame;
-    for (const d of m.drops) {
-      let o = this.dropObjs.get(d.id);
-      if (!o) { o = this.makeDrop(d.weapon, d.id); o.position.set(d.pos.x, d.pos.y + 0.05, d.pos.z); this.scene.add(o); this.dropObjs.set(d.id, o); }
-      o.userData.seen = f;
-    }
     for (const orb of m.orbs) {
       if (orb.taken) continue;
       let o = this.orbObjs.get(orb.id);
@@ -1192,7 +1233,7 @@ export class Renderer {
       if (!o) { o = this.makePing(g.kind); o.position.set(g.pos.x, g.pos.y + 0.25, g.pos.z); this.scene.add(o); this.pingObjs.set(g.id, o); }
       o.userData.seen = f;
     }
-    this.dropObjs.forEach(this.unseen); this.orbObjs.forEach(this.unseen); this.pingObjs.forEach(this.unseen);
+    this.orbObjs.forEach(this.unseen); this.pingObjs.forEach(this.unseen);
   }
   /** forEach callback, made once: removes what syncPickups didn't see this frame (deleting while iterating is safe). */
   private unseen = (o: THREE.Object3D, id: number, map: Map<number, THREE.Object3D>) => {

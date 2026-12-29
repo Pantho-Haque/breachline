@@ -24,6 +24,7 @@ export class Controls {
   locked = false;
   frozen = false; // the comm wheel or the tactical map is open: the mouse picks instead of turning, and doesn't fire or aim
   ads = 0; // aim level asked for: 0 hip, 1 aim/scope, 2 second zoom
+  inspect = false; // look over the gun: asked for, until the game takes it up
   wheel = 0; // scroll since the game last read it (deltaY sum)
   /** Aiming a placement (Forge Wall, Fog Bank…): left click casts it, Esc / the key again cancels; right click turns
    *  a Forge Wall, cancels the rest. */
@@ -35,6 +36,7 @@ export class Controls {
   private wheelAt = 0;
   private down = new Set<Action>();
   private fireDown = false;
+  private useLatch = false; // and so does a quick tap on Take
   private fireLatch = false; // a click shorter than one sim step still fires
   private ability: AbilityKey | null = null;
   private abilityLatch: AbilityKey | null = null;
@@ -129,6 +131,8 @@ export class Controls {
         if (e.repeat) continue;
         this.down.add(a);
         if (a === "primary" || a === "sidearm" || a === "knife") this.select(a);
+        if (a === "use") this.useLatch = true;
+        if (a === "inspect") this.inspect = true;
         if (a === "buy") hooks.onBuy();
         if (a === "scoreboard") hooks.onScoreboard(true);
         const key = ({ abilityC: "C", abilityQ: "Q", abilityE: "E", abilityX: "X" } as const)[a as "abilityC"];
@@ -197,7 +201,7 @@ export class Controls {
     if (on) this.fireLatch = true;
     this.fireDown = on;
   }
-  hold(a: "jump" | "reload" | "use", on: boolean) { if (a === "jump") this.crouched = false; if (on) this.down.add(a); else this.down.delete(a); }
+  hold(a: "jump" | "reload" | "use", on: boolean) { if (a === "jump") this.crouched = false; if (on) { this.down.add(a); if (a === "use") this.useLatch = true; } else this.down.delete(a); }
   crouch() { this.crouched = !this.crouched; }
   get low() { return this.crouched; }
   /** Steps through the zoom levels and back to the hip. */
@@ -224,7 +228,7 @@ export class Controls {
   }
 
   // latches too: a click or tap in the same step as Esc / alt-tab must not fire on resume
-  private release() { this.stick = { x: 0, z: 0 }; this.fingers = 0; this.down.clear(); this.fireDown = this.fireLatch = this.crouched = false; this.ads = 0; this.ability = this.abilityLatch = this.aiming = null; }
+  private release() { this.stick = { x: 0, z: 0 }; this.fingers = 0; this.down.clear(); this.fireDown = this.fireLatch = this.useLatch = this.crouched = this.inspect = false; this.ads = 0; this.ability = this.abilityLatch = this.aiming = null; }
 
   /** Zoom factor of the current aim (1 = hip); mouse turn scales by 1/zoom so aim feels the same zoomed. */
   get zoom() { return this.ads && this.gun ? zoomsOf(this.gun)[this.ads - 1] ?? 1 : 1; }
@@ -253,6 +257,8 @@ export class Controls {
     // thumbs hold, whatever the gun: a gun that fires once per click gets a click every 8 steps
     if (this.touch && fire && this.gun && !this.gun.auto) fire = this.fireLatch || this.pulse++ % 8 < 4; else this.pulse = 0;
     this.fireLatch = false;
+    const use = d("use") || this.useLatch;
+    this.useLatch = false;
     const ability = this.abilityLatch ?? this.ability;
     this.abilityLatch = null;
     return {
@@ -260,7 +266,7 @@ export class Controls {
       mz: (d("forward") ? 1 : 0) - (d("back") ? 1 : 0) || this.stick.z,
       yaw: this.yaw, pitch: this.pitch,
       jump: d("jump"), crouch: d("crouch") || this.crouched, walk: d("walk"),
-      fire, reload: d("reload"), use: d("use"), slot: this.slot, ability, ads: this.ads, ...(ability && this.turn ? { turn: this.turn } : {}),
+      fire, reload: d("reload"), use, slot: this.slot, ability, ads: this.ads, ...(ability && this.turn ? { turn: this.turn } : {}),
       ping: d("ping"), drop: d("drop"), reset: d("reset"), dropCharge: d("dropCharge"),
     };
   }

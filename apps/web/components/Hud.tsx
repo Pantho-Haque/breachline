@@ -132,6 +132,13 @@ export function Hud({ s }: { s: HudState }) {
           <div className="rlabel">{p.label.toUpperCase()} {p.left.toFixed(1)} s{p.saved && <b> · HALF SAVED</b>}</div>
         </div>
       )}
+      {s.pickup && s.take && !p && !s.aiming && !s.objective.prompt && (
+        <div className="grab panel" role="status">
+          <kbd>{s.keys.use}</kbd>
+          <img src={`/ui/guns/${s.pickup.id}.webp`} alt="" />
+          <div><b>{s.pickup.name}</b><small>{s.pickup.swap ? `Swap for your ${s.pickup.swap}` : `Pick up · ${s.pickup.cls}`}</small></div>
+        </div>
+      )}
       {s.aiming ? <div className="hint panel aim-hint"><b>{s.aiming.name}</b> · Click to place · {s.aiming.turn ? <>Right-click to rotate · {s.aiming.key} or Esc to cancel</> : <>Right-click or {s.aiming.key} to cancel</>}</div>
         : s.hint && <div className="hint panel">{s.hint}</div>}
       {s.spectating && <div className="hint panel">Watching {s.spectating.name} · click for the next teammate</div>}

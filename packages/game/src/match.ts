@@ -1637,12 +1637,12 @@ function report(by: Player, target: Player, dealt: number, killed: boolean, weap
  *  Map boxes only, not ability walls, which expire and would leave it floating. */
 const onFloor = (m: Match, at: Vec): Vec => ({ x: at.x, y: groundBelow(m.map.boxes, at.x, at.z, at.y + 0.05), z: at.z });
 
-/** The primary goes on the floor (on death also a bought sidearm). */
-function dropWeapon(m: Match, p: Player) {
+/** The primary goes on the floor (on death also a bought sidearm), at the feet or, swapped, where the other gun lay. */
+function dropWeapon(m: Match, p: Player, at = p.pos) {
   const id = p.primary ?? (!p.alive && p.sidearm !== "pip" ? p.sidearm : null);
   if (!id) return;
   const a = p.ammo[id] ?? { mag: 0, reserve: 0 };
-  m.drops.push({ id: m.nextId++, weapon: id, pos: onFloor(m, p.pos), mag: a.mag, reserve: a.reserve, by: p.id });
+  m.drops.push({ id: m.nextId++, weapon: id, pos: onFloor(m, at), mag: a.mag, reserve: a.reserve, by: p.id });
   if (id === p.primary) { p.primary = null; if (p.slot === "primary") p.slot = "sidearm"; }
   else { p.sidearm = "pip"; refill(p, "pip"); } // the body keeps no copy: a revive takes it back off the floor, if it's still there
   delete p.bought[id]; // a gun handed to a teammate can't be sold back
@@ -1651,9 +1651,10 @@ function dropWeapon(m: Match, p: Player) {
 
 function takeDrop(m: Match, p: Player, d: Drop) {
   const w = WEAPONS[d.weapon]!;
-  if (w.slot === "primary") { if (p.primary) dropWeapon(m, p); p.primary = d.weapon; }
+  if (w.slot === "primary") { if (p.primary) dropWeapon(m, p, d.pos); p.primary = d.weapon; }
   else {
-    m.drops.push({ id: m.nextId++, weapon: p.sidearm, pos: onFloor(m, p.pos), mag: p.ammo[p.sidearm]?.mag ?? 0, reserve: p.ammo[p.sidearm]?.reserve ?? 0, by: p.id });
+    m.drops.push({ id: m.nextId++, weapon: p.sidearm, pos: onFloor(m, d.pos), mag: p.ammo[p.sidearm]?.mag ?? 0, reserve: p.ammo[p.sidearm]?.reserve ?? 0, by: p.id });
+    m.events.push({ t: "drop", id: p.id, weapon: p.sidearm });
     delete p.bought[p.sidearm]; // like dropWeapon: a gun left on the floor can't be sold back
     p.sidearm = d.weapon;
   }
@@ -1718,7 +1719,7 @@ function updatePickups(m: Match, dt: number, inputs: Record<string, InputCommand
       // guns: walk over one to fill an empty primary slot, press F to swap
       if (!p.acting) {
         const auto = !p.primary && m.drops.find((d) => d.by !== p.id && WEAPONS[d.weapon]?.slot === "primary" && near(p, d.pos, 1.1));
-        const swap = !auto && use && !p.prevUse ? nearestDrop(m, p, 1.8) : null;
+        const swap = !auto && use && !p.prevUse ? nearestDrop(m, p, TAKE_REACH) : null;
         if (auto || swap) takeDrop(m, p, (auto || swap)!);
       }
     }
@@ -1728,7 +1729,9 @@ function updatePickups(m: Match, dt: number, inputs: Record<string, InputCommand
   m.pings = m.pings.filter((x) => x.until > now);
 }
 
-function nearestDrop(m: Match, p: Player, r: number): Drop | null {
+/** How near a gun on the floor the use key reaches it (metres). */
+export const TAKE_REACH = 1.8;
+export function nearestDrop(m: Match, p: Player, r: number): Drop | null {
   let best: Drop | null = null, bd = r;
   for (const d of m.drops) { const dd = dist2d(p.pos, d.pos); if (dd < bd && near(p, d.pos, r)) { bd = dd; best = d; } }
   return best;

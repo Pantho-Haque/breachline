@@ -131,7 +131,7 @@ export interface HandAt { wrist: THREE.Vector3; turn: THREE.Quaternion; fingers:
 export const handAt0 = (): HandAt => ({ wrist: V(), turn: Qn(), fingers: new Array(20).fill(0), elbow: V() });
 
 const RELAX = [0.04, 0.22, 0.30, 0.18, 0, 0.30, 0.36, 0.22, -0.03, 0.36, 0.40, 0.25, -0.08, 0.42, 0.42, 0.26, 0.35, 0.05, 0.15, 0.15];
-const OPENED = [0.09, 0.06, 0.16, 0.08, 0.02, 0.08, 0.18, 0.1, -0.05, 0.12, 0.2, 0.1, -0.14, 0.16, 0.2, 0.1, 0.15, -0.12, 0.0, 0.05];
+export const OPENED = [0.09, 0.06, 0.16, 0.08, 0.02, 0.08, 0.18, 0.1, -0.05, 0.12, 0.2, 0.1, -0.14, 0.16, 0.2, 0.1, 0.15, -0.12, 0.0, 0.05];
 const LATE = [0, 0.015, 0.03, 0.045, 0];
 /** A load, the hold on it, and how far aside (mm) it is when it is fetched. */
 const FETCH: [string, string, number][] = [["mag", "Lm", 60], ["shell", "Ls", 120], ["loader", "Ll", 90]];

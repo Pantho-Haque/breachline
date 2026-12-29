@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { DEFAULT_TOUCH, type TouchSettings } from "@/lib/storage";
 import { ICONS, place } from "./TouchControls";
 
-const NAMES: Record<string, string> = { fire: "Shoot", fire2: "Shoot, left hand", aim: "Aim", jump: "Jump", crouch: "Crouch", reload: "Reload", swap: "Change weapon",
+const NAMES: Record<string, string> = { fire: "Shoot", fire2: "Shoot, left hand", aim: "Aim", jump: "Jump", crouch: "Crouch", reload: "Reload", swap: "Change weapon", inspect: "Look over your gun",
   abC: "Ability 1", abQ: "Ability 2", abE: "Ability 3", abX: "Ultimate", use: "Plant, defuse, pick up", buy: "Shop" };
 const HOME = { x: 0, y: 0, s: 1 };
 

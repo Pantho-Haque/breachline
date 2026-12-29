@@ -445,11 +445,21 @@ describe("tactical map pings", () => {
   });
 });
 
+describe("a quick tap on use", () => {
+  it("shorter than a step still counts, once", () => {
+    const { c } = make();
+    lock();
+    fire("keydown", { code: DEFAULT_KEYS.use }); fire("keyup", { code: DEFAULT_KEYS.use });
+    expect([c.sample().use, c.sample().use]).toEqual([true, false]);
+    c.dispose();
+  });
+});
+
 describe("every action, rebound", () => {
   /** What one action does when its key goes down, as Controls reports it (comms and tacmap: their own listeners). */
   const effect = (c: Controls, hooks: { buy: number; board: boolean[] }) => {
     const s = c.sample();
-    return JSON.stringify({ mx: s.mx, mz: s.mz, jump: s.jump, crouch: s.crouch, walk: s.walk, reload: s.reload, use: s.use, ping: s.ping, drop: s.drop, reset: s.reset, dropCharge: s.dropCharge, ability: s.ability, slot: c.slot, buy: hooks.buy, board: hooks.board.join() });
+    return JSON.stringify({ mx: s.mx, mz: s.mz, jump: s.jump, crouch: s.crouch, walk: s.walk, reload: s.reload, use: s.use, inspect: c.inspect, ping: s.ping, drop: s.drop, reset: s.reset, dropCharge: s.dropCharge, ability: s.ability, slot: c.slot, buy: hooks.buy, board: hooks.board.join() });
   };
   const own = (a: Action) => a === "comms" || a === "tacmap";
 

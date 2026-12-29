@@ -17,6 +17,7 @@ const I = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" aria-hidden fill="n
 export const ICONS: Record<string, ReactNode> = {
   fire: <I d="M12 3v4M12 17v4M3 12h4M17 12h4M12 12h.01" />, aim: <I d="M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14M12 9v6M9 12h6" />,
   jump: <I d="M5 13l7-7 7 7M5 19l7-7 7 7" />, crouch: <I d="M5 8l7 7 7-7M5 19h14" />, reload: <I d="M19 8a8 8 0 1 0 1 6M20 4v5h-5" />,
+  inspect: <I d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12M12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6" />,
 };
 /** Where the player put a button (LayoutEditor.tsx): moved from its place in touch.css by a share of the screen, and resized. */
 export const place = (k: string, t: TouchSettings): CSSProperties => { const p = t.layout[k]; return { opacity: t.opacity, ...(p && { translate: `${p.x * 100}vw ${p.y * 100}vh`, scale: `${p.s}` }) }; };
@@ -95,6 +96,7 @@ export function TouchControls({ c, s, t, onPause, onBuy }: { c: Controls; s: Hud
       <Key name="swap" label="Change weapon" style={place("swap", t)} down={() => c.swap()}>
         <img src={`/ui/guns/${(s.me.slot === "primary" ? s.owned.sidearm : s.owned.primary ?? s.owned.sidearm) ?? "knife"}.webp`} alt="" draggable={false} />
       </Key>
+      <Key name="inspect" label="Look over your gun" style={place("inspect", t)} down={() => { c.inspect = true; }}>{ICONS.inspect}</Key>
       {teams && s.abilities.map((a) => {
         const left = a.key === "C" || a.key === "Q" ? s.owned.charges[a.key] : a.key === "X" ? `${me?.ult ?? 0}/${a.max}` : a.ready ? "" : a.count;
         return (

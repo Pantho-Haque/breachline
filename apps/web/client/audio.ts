@@ -285,6 +285,16 @@ export class Sound {
     else { this.burst(ctx, bus, t, "bandpass", 2200 * rate, 0.45, 0.04, rate); this.burst(ctx, bus, t + 0.07, "bandpass", 1600 * rate, 0.5, 0.05, rate, 900); }
   }
 
+  /** A gun hits the floor: a dull knock and the rattle of its bounce. */
+  gunFalls(ear: Vec, yaw: number, at: Vec) {
+    const ctx = this.ready();
+    if (!ctx || !this.noise) return;
+    const { gain, pan } = this.place(ear, yaw, at, 25);
+    if (gain < 0.02) return;
+    const t = ctx.currentTime, rate = 0.9 + Math.random() * 0.2, bus = this.out(ctx, 0.8 * gain, pan);
+    for (const [d, g] of [[0, 1], [0.24, 0.45]] as const) { this.burst(ctx, bus, t + d, "lowpass", 320 * rate, 0.8 * g, 0.08, rate); this.burst(ctx, bus, t + d + 0.004, "bandpass", 2400 * rate, 0.4 * g, 0.05, rate, 1400); }
+  }
+
   /** Team ping: two rising notes; an enemy callout is lower and sharper. */
   ping(enemy: boolean) {
     const base = enemy ? 520 : 880;

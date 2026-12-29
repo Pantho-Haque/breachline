@@ -108,7 +108,7 @@ async function scenario(name, fn, { allow = [] } = {}) {
 async function fresh(page, { settings, profile } = {}) {
   await page.goto(`${BASE}/how-to-play`);
   await page.evaluate(([s, p]) => {
-    localStorage.clear();
+    localStorage.clear(); localStorage.setItem("tokkor:v1:lang", "en"); // the tests read the English lines
     if (s) localStorage.setItem("tokkor:v1:settings", JSON.stringify(s));
     if (p) localStorage.setItem("tokkor:v1:profile", JSON.stringify({ name: "Tester", hero: "rider", difficulty: "normal", mode: "standard", ...p }));
   }, [settings, profile]);
@@ -162,7 +162,7 @@ async function main() {
     await fresh(page);
     await page.goto(`${BASE}/`);
     await page.locator(".home-logo").waitFor();
-    const sound = page.locator('button[role="switch"]').filter({ hasText: /Sound/ });
+    const sound = page.locator(".nx-sound");
     assert.equal(await sound.getAttribute("aria-checked"), "true", "sound starts on");
     await page.mouse.click(5, 5); // the first gesture starts the music
     await page.waitForTimeout(1500);
@@ -171,18 +171,18 @@ async function main() {
     assert.ok(on.osc > 0, "music/UI notes scheduled once sound is on");
     await sound.click();
     assert.equal(await sound.getAttribute("aria-checked"), "false");
-    await expectText(sound, "Sound off");
-    await page.getByRole("button", { name: "Change match" }).click();
+    assert.equal(await sound.getAttribute("title"), "Sound off");
+    await page.getByRole("button", { name: "3v3 against bots" }).click();
     await page.getByRole("radio", { name: "hard" }).click();
-    await page.locator(".home-card-me input").fill("Rook9");
+    await page.locator(".nx-me input").fill("Rook9");
     await page.locator(".home-tab", { hasText: "Settings" }).click();
     await page.getByRole("radio", { name: "Toggle" }).first().click();
     await page.reload();
     await page.locator(".home-logo").waitFor();
     assert.equal(await sound.getAttribute("aria-checked"), "false", "sound off survives reload");
-    await page.getByRole("button", { name: "Change match" }).click();
+    await page.getByRole("button", { name: "3v3 against bots" }).click();
     assert.equal(await page.getByRole("radio", { name: "hard" }).getAttribute("aria-checked"), "true", "difficulty survives reload");
-    assert.equal(await page.locator(".home-card-me input").inputValue(), "Rook9", "callsign survives reload");
+    assert.equal(await page.locator(".nx-me input").inputValue(), "Rook9", "callsign survives reload");
     const saved = await bl(page, () => JSON.parse(localStorage.getItem("tokkor:v1:settings")));
     assert.equal(saved.aimToggle, true, "aim mode survives reload");
     // master mute: with sound off, a click starts nothing
@@ -922,6 +922,51 @@ async function main() {
     assert.ok(after[1] > top[1], "and comes down in front");
   });
 
+  await scenario("guns on the floor: a dead player's gun falls, floats with its name, and F swaps it; Y looks a gun over", async (page, note) => {
+    await match(page, { map: "mirpur" });
+    await clickToPlay(page);
+    await toCombat(page);
+    await freezeBots(page);
+    await bl(page, () => {
+      const g = window.__bl, m = g.m, me = g.me, q = m.players.find((p) => p.team !== me.team);
+      m.phaseT = 1e6; m.clock = 1e6; window.__q = q;
+      me.primary = "hornet"; me.slot = "primary"; g.controls.slot = "primary"; me.ammo.hornet = { mag: 22, reserve: 66 };
+      q.primary = "lancer"; q.slot = "primary"; q.ammo.lancer = { mag: 7, reserve: 50 }; q.hp = 1; q.armor = 0;
+      q.pos.x = me.pos.x; q.pos.y = me.pos.y; q.pos.z = me.pos.z - 2.6; q.yaw = Math.PI; g.controls.yaw = 0; g.controls.pitch = -0.12;
+    });
+    await sim(page, 2.5);
+    // look the gun over: it leaves its place, and comes back to it by itself
+    // (measured on every frame: a slow computer would sample too late)
+    await bl(page, () => { const r = window.__bl.renderer, held = r.vmGun.quaternion.clone(); window.__look = { most: 0, now: 0 }; const f = () => { const L = window.__look; L.now = held.angleTo(r.vmGun.quaternion) * 57.3; L.most = Math.max(L.most, L.now); if (!L.end) requestAnimationFrame(f); }; f(); });
+    await page.keyboard.press("KeyY");
+    await sim(page, 4.6);
+    const look = await bl(page, () => { window.__look.end = true; return window.__look; });
+    note(`looked over: the gun turns up to ${look.most.toFixed(0)}°, ${look.now.toFixed(1)}° off afterwards`);
+    assert.ok(look.most > 25, "the gun is turned to look at"); assert.ok(look.now < 5, "and goes back");
+    // kill: the gun falls from the hands, lies there, then floats
+    await bl(page, () => { const g = window.__bl, q = window.__q, me = g.me; q.pos.x = me.pos.x; q.pos.z = me.pos.z - 2.6; g.controls.yaw = 0; g.controls.pitch = -0.12; g.controls.fire(true); window.__fall = []; const f = () => { const o = [...g.renderer.drops.items.values()].find((x) => x.weapon === "lancer"); if (o) window.__fall.push([g.m.time, o.gun.position.y - o.at.y, o.label.visible]); requestAnimationFrame(f); }; f(); });
+    await until(page, () => !window.__q.alive, null, 30_000); await bl(page, () => window.__bl.controls.fire(false));
+    await sim(page, 0.25); await sim(page, 2.7);
+    const fall = await bl(page, () => window.__fall), low = Math.min(...fall.map((f) => f[1])), end = fall.at(-1);
+    note(`falls from ${fall[0][1].toFixed(2)} m to ${low.toFixed(2)} m, then floats at ${end[1].toFixed(2)} m`);
+    assert.ok(fall[0][1] > 0.7 && low < 0.1 && end[1] > 0.8 && end[2], "falls, lies, floats with its name");
+    assert.equal(await page.locator(".grab").count(), 0, "no prompt from 2.6 m");
+    await bl(page, () => { const g = window.__bl; g.me.pos.z -= 1.3; });
+    await page.locator(".grab").waitFor();
+    const text = await page.locator(".grab").innerText();
+    assert.match(text, /F\s+Lancer\s+Swap for your Hornet/);
+    // F: mine goes to the floor where the other lay, the other comes to my hand
+    await bl(page, () => { window.__seen = []; const g = window.__bl, f = () => { const r = g.renderer; window.__seen.push([r.grabT, r.vmId, r.vmGun?.visible, r.grabE]); requestAnimationFrame(f); }; f(); });
+    await page.keyboard.down("KeyF"); await until(page, () => window.__bl.me.primary === "lancer"); await page.keyboard.up("KeyF");
+    await sim(page, 2.5);
+    const r = await bl(page, () => { const g = window.__bl; return { seen: window.__seen, mag: g.me.ammo.lancer.mag, drops: g.m.drops.map((d) => [d.weapon, Math.hypot(d.pos.x - window.__q.pos.x, d.pos.z - window.__q.pos.z)]), shown: [...g.renderer.drops.items.values()].map((o) => o.weapon) }; });
+    assert.equal(r.mag, 7, "with the rounds it had");
+    assert.ok(r.drops.some(([w, d]) => w === "hornet" && d < 0.5), "the old gun lies where the new one was"); assert.deepEqual(r.shown.sort(), r.drops.map((d) => d[0]).sort());
+    const out = r.seen.filter((s) => s[0] < 0.58);
+    assert.ok(out.some((s) => s[0] < 0.2 && !s[2]) && out.some((s) => s[0] > 0.2 && s[2] && s[3] > 0.2), "an empty hand reaches out, then brings the gun back");
+    note(`arms out to ${Math.max(...out.map((s) => s[3])).toFixed(2)} of the reach`);
+  });
+
   await scenario("plant/defuse animation: kneels with both hands on the Charge, first person holds it", async (page, note) => {
     await match(page);
     const programs = await bl(page, () => window.__bl.renderer.renderer.info.programs.length);
@@ -1081,8 +1126,8 @@ async function main() {
     await end();
     await page.getByRole("link", { name: "Menu" }).click();
     await page.waitForURL(`${BASE}/`, { timeout: 30_000 });
-    await page.locator(".home-record").waitFor();
-    await expectText(page.locator(".home-record"), /2\s*matches/);
+    await page.locator(".home-tab", { hasText: "Career" }).click();
+    await expectText(page.locator(".home-stats"), /2\s*matches/);
   });
 
   await scenario("practice: choose agent, switch with P, refill", async (page) => {
@@ -1121,9 +1166,9 @@ async function main() {
   await scenario("duel: 75 seconds, a poster, and a link that gives a friend the same match", async (page, note) => {
     await fresh(page, { profile: { name: "Rafi", hero: "mama", difficulty: "easy" } });
     await page.goto(`${BASE}/duel?m=kiln&s=1`); // not a duel link: a fresh duel is offered
-    await page.getByRole("button", { name: "Start" }).waitFor();
+    await page.getByRole("button", { name: "Play", exact: true }).waitFor();
     const play = async (button) => {
-      await page.getByRole("button", { name: button }).click();
+      await page.getByRole("button", { name: button, exact: true }).click();
       await page.getByText("Click to play").waitFor({ timeout: LOAD });
       const at = () => bl(page, () => { const m = window.__bl.m; return { map: m.map.id, clock: m.clock, rng: m.rng, spots: m.players.map((p) => [p.pos.x, p.pos.z]) }; });
       const start = await at();
@@ -1136,32 +1181,32 @@ async function main() {
     };
     const finish = async (stats) => {
       await bl(page, (s) => { Object.assign(window.__bl.me, s); window.__bl.m.clock = 0.05; }, stats);
-      await page.locator(".duel-over canvas.on").waitFor({ timeout: 60_000 });
+      await page.locator(".rs-poster.on").waitFor({ timeout: 60_000 });
     };
-    const first = await play("Start");
+    const first = await play("Play");
     assert.equal(await bl(page, () => window.__bl.me.primary), "lancer", "a rifle from the first second");
     await finish({ kills: 6, headshots: 3, deaths: 2 });
-    await expectText(page.locator(".duel-score"), "625");
-    const inked = await bl(page, () => { const c = document.querySelector(".duel-poster"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, seen = new Set(); for (let i = 0; i < d.length; i += 4004) seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]); return seen.size; });
+    await expectText(page.locator(".rs li.me strong"), "625");
+    const inked = await bl(page, () => { const c = document.querySelector(".rs-poster"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, seen = new Set(); for (let i = 0; i < d.length; i += 4004) seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]); return seen.size; });
     assert.ok(inked > 50, `the poster is painted (${inked} colours)`);
-    const [saved] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Save poster" }).click()]);
-    assert.equal(saved.suggestedFilename(), "tokkor-poster.jpg");
+    const [saved] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /^Saved?$/ }).click()]);
+    assert.equal(saved.suggestedFilename(), "tokkor-with-Rafi.jpg");
     await bl(page, () => { Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { window.__copied = t; } } }); });
-    await page.getByRole("button", { name: "Copy link" }).click();
-    await expectText(page.locator(".duel-note"), "Link copied");
+    await page.getByRole("button", { name: /Just the game link/ }).click();
+    await expectText(page.locator(".rs-link"), "Copied");
     const link = (await bl(page, () => window.__copied)).match(/https?:\S+/)[0];
     assert.equal(await bl(page, () => JSON.parse(localStorage.getItem("tokkor:v1:history") ?? "[]").length), 0, "a duel isn't a match record");
 
     // the friend
     await fresh(page, { profile: { name: "Nadia", hero: "ammu", difficulty: "hard" } });
     await page.goto(link);
-    await expectText(page.locator(".duel-card"), /Rafi scored 625/);
+    await expectText(page.locator(".nx-dare"), /Rafi scored in \w+\s*625/);
     assert.match(await page.locator('meta[property="og:title"]').getAttribute("content"), /Rafi.*625/, "the link's preview says whose score it is");
-    const second = await play("Beat Rafi");
+    const second = await play("Play");
     assert.deepEqual(second, first, "same map, same spots, same dice, another hero");
     await expectText(page.locator(".duel-chip"), "beat Rafi: 625");
     await finish({ kills: 7, headshots: 0, deaths: 0 });
-    await expectText(page.locator(".duel-head h2"), "You beat Rafi");
+    await expectText(page.locator(".rs h1"), "You won!");
     note(link);
   });
 
@@ -1512,7 +1557,7 @@ async function main() {
   await scenario("training: from the menu, all 12 steps by doing them, Enter → a bot match; the menu then offers a replay", async (page, note) => {
     await fresh(page);
     await page.goto(`${BASE}/`);
-    await page.getByRole("button", { name: /New here\? Start the training/ }).click();
+    await page.getByRole("button", { name: "Training" }).click();
     await page.waitForURL(/tutorial=1/);
     await page.locator(".versus").waitFor({ state: "detached", timeout: LOAD }).catch(() => {});
     await page.waitForFunction(() => window.__bl?.m?.time > 0.3, null, { timeout: LOAD });
@@ -1557,7 +1602,7 @@ async function main() {
     await page.keyboard.press("Enter");
     await page.waitForURL(/\/select/, { timeout: 15_000 });
     await page.goto(`${BASE}/`);
-    await expectText(page.locator(".home-train.done b"), /^Training$/);
+    await expectText(page.locator(".nx-train:not(.new)"), /^Training$/);
   });
 
   // Bullet holes by what's hit: a brick wall (stone), a crate (wood), a shed (metal) on Kiln; a wall-bang holes the

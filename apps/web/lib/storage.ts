@@ -5,7 +5,7 @@ import { today, xpFor, type XpGain } from "./progress";
 
 export type Action =
   | "forward" | "back" | "left" | "right" | "jump" | "crouch" | "walk" | "reload" | "use"
-  | "buy" | "scoreboard" | "primary" | "sidearm" | "knife" | "abilityC" | "abilityQ" | "abilityE" | "abilityX" | "ping" | "drop" | "comms" | "reset" | "dropCharge" | "tacmap";
+  | "buy" | "scoreboard" | "primary" | "sidearm" | "knife" | "abilityC" | "abilityQ" | "abilityE" | "abilityX" | "ping" | "drop" | "comms" | "reset" | "dropCharge" | "tacmap" | "inspect";
 
 /** `trained`: finished the guided training (the menu stops offering it first). `map`: a map id, or "random". `thumbs`: has walked, looked and shot on a touch screen once. */
 export interface Profile { name: string; hero: string; difficulty: Difficulty; mode: Mode; trained: boolean; map: string; thumbs: boolean }
@@ -50,7 +50,7 @@ export const DEFAULT_KEYS: Record<Action, string> = {
   forward: "KeyW", back: "KeyS", left: "KeyA", right: "KeyD", jump: "Space", crouch: "ControlLeft", walk: "ShiftLeft",
   reload: "KeyR", use: "KeyF", buy: "KeyB", scoreboard: "Tab", primary: "Digit1", sidearm: "Digit2", knife: "Digit3",
   abilityC: "KeyC", abilityQ: "KeyQ", abilityE: "KeyE", abilityX: "KeyX", ping: "KeyZ", drop: "KeyG", comms: "KeyV", reset: "KeyT",
-  dropCharge: "Digit4", tacmap: "KeyM",
+  dropCharge: "Digit4", tacmap: "KeyM", inspect: "KeyY",
 };
 export const DEFAULTS = {
   profile: { name: "Player", hero: "rider", difficulty: "easy", mode: "standard", trained: false, map: "random", thumbs: false } as Profile,
