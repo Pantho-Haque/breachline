@@ -15,7 +15,7 @@ Status: ✅ done · 🟡 partial · ❌ missing · ⛔ won't do (intentionally d
 |---|---|---|---|---|
 | 1 | Buy phase | 30 s (45 s round 1), barriers hold teams in spawn | ✅ | 15 s buy, 25 s on standard pistol rounds (`TIMINGS.buy`, `buyPistol`; `Match.phaseTotal` = the phase's length), spawn barriers (wall-high frosted gate with a bright top and foot rail and faint hatching every 2 m that fades out within ~6 m of the eye, so it never streaks the sky, `client/world.ts`); abilities cast while buying land inside your spawn, ultimates and self-centred reveals are refused (`refused` event, nothing spent) |
 | 2 | Combat round timer | 100 s, defenders win on time | ✅ | 70 s, defenders win on time |
-| 3 | Plant / fuse | 4 s plant on a site, 45 s fuse | ✅ | 3.5 s plant, 30 s fuse, the **Charge** (`client/charge.ts`: canister model, on the carrier's back, beacon when dropped, legs deploy on plant, white ring while being defused, an 8 m blast ring pulsing with the beeps in the last 5 s); sites signed in the world (`client/sites.ts`); the carrier can drop it for a teammate with **4** (buy phase or combat; they can't re-take it for 1.5 s) |
+| 3 | Plant / fuse | 4 s plant on a site, 45 s fuse | ✅ | 3.5 s plant, 30 s fuse, the **Charge** (`client/charge.ts`: a steel tiffin carrier made in Blender (`tools/charge/`), on the carrier's back, beacon when dropped, legs deploy on plant, white ring while being defused, an 8 m blast ring pulsing with the beeps in the last 5 s); sites signed in the world (`client/sites.ts`); the carrier can drop it for a teammate with **4** (buy phase or combat; they can't re-take it for 1.5 s) |
 | 4 | Defuse with half checkpoint | 7 s, progress saved at 3.5 s | ✅ | 6 s, saved at 3 s on the Charge (`charge.saved`), so the next defender starts there; one defender at a time (`charge.defuser`, `defusing` on/off events) |
 | 5 | Win conditions | elimination, time, detonation, defuse | ✅ | same four reasons |
 | 6 | Credits | win 3000, loss 1900/2400/2900, kill 200, plant 300, cap 9000 | ✅ | 2800 / 1700-2200-2700 / 250 / 300 / cap 9500 |
@@ -102,6 +102,8 @@ Status: ✅ done · 🟡 partial · ❌ missing · ⛔ won't do (intentionally d
 | 59 | Damage direction indicator | red arc toward the shooter | ✅ | red arcs around the crosshair, turn with you, fade over ~1 s |
 
 ## Audio
+
+Recorded takes replace the synthesized sounds one at a time; a sound with no file stays synthesized. See [sound.md](sound.md).
 | # | Feature | Valorant behaviour | Status | Ours / plan |
 |---|---|---|---|---|
 | 60 | Footsteps by distance | yes, key information | ✅ | synthesized, positional, silent when walking/crouching |

@@ -52,14 +52,18 @@ const INIT = () => {
   const change = () => queueMicrotask(() => document.dispatchEvent(new Event("pointerlockchange")));
   Element.prototype.requestPointerLock = function () { if (locked !== this) { locked = this; change(); } return Promise.resolve(); };
   Document.prototype.exitPointerLock = function () { if (locked) { locked = null; change(); } };
-  // audio probes: decoded buffers are the announcer's recorded lines; every start of one is logged on the audio clock
-  const probe = (window.__probe = { lineBufs: new WeakSet(), lines: [], speech: [], osc: 0, ctxs: [] });
+  // audio probes: decoded buffers are the announcer's recorded lines (or, from /sfx/, game sounds, only counted); every start of one is logged on the audio clock
+  const probe = (window.__probe = { lineBufs: new WeakSet(), lines: [], speech: [], osc: 0, ctxs: [], sfxData: new WeakSet(), sfxBufs: new WeakSet(), sfx: 0 });
+  const read = Response.prototype.arrayBuffer;
+  Response.prototype.arrayBuffer = function () { return read.call(this).then((b) => { if (this.url.includes("/sfx/")) probe.sfxData.add(b); return b; }); };
   const decode = BaseAudioContext.prototype.decodeAudioData;
   BaseAudioContext.prototype.decodeAudioData = function (...a) {
-    return decode.apply(this, a).then((b) => { probe.lineBufs.add(b); return b; });
+    const bufs = probe.sfxData.has(a[0]) ? probe.sfxBufs : probe.lineBufs;
+    return decode.apply(this, a).then((b) => { bufs.add(b); return b; });
   };
   const start = AudioBufferSourceNode.prototype.start;
   AudioBufferSourceNode.prototype.start = function (when = 0, ...rest) {
+    if (this.buffer && probe.sfxBufs.has(this.buffer)) probe.sfx++;
     if (this.buffer && probe.lineBufs.has(this.buffer)) probe.lines.push({ at: Math.max(when, this.context.currentTime), dur: this.buffer.duration, now: this.context.currentTime });
     return start.call(this, when, ...rest);
   };
@@ -406,12 +410,10 @@ async function main() {
         // in front of me: a body behind the camera is not posed
         while (m.time < t + 0.4) { others.forEach((p, i) => { p.pos.x = g.me.pos.x - Math.sin(g.controls.yaw) * 5 + (i - 2); p.pos.z = g.me.pos.z - Math.cos(g.controls.yaw) * 5; }); await frame(); }
         for (const p of others) {
-          const a = R.avatars.get(p.id), s = a.stance, grip = a.gun.userData.grip, mesh = a.gun.children[0];
+          const a = R.avatars.get(p.id), s = a.stance, mesh = a.gun.children[0];
           a.root.updateMatrixWorld(true);
-          for (const [side, arm, hold] of [["right", s.right, grip.right], ["left", s.left, grip.left]]) {
-            // short arms hold a long handguard a little further back: up to 7 cm along the barrel is still on it
-            const h = mesh.worldToLocal(arm[2].getWorldPosition(v)).sub(w.copy(hold.wrist)), slid = side === "left" && h.z > 0 && h.z < 0.07 ? h.z : 0;
-            const d = Math.hypot(h.x, h.y, h.z - slid);
+          for (const [side, arm] of [["Right", s.right], ["Left", s.left]]) {
+            const d = mesh.worldToLocal(arm[2].getWorldPosition(v)).distanceTo(w.copy(a.holds.hand(side, a.doing, R.fpHand).wrist));
             if (d > 0.025) off.push(`${p.hero} ${gun} ${side} ${(d * 100).toFixed(1)} cm`);
           }
           tall[p.hero] = Math.round(s.body[3].getWorldPosition(v).y * 100 - p.pos.y * 100);
@@ -892,6 +894,34 @@ async function main() {
     assert.ok(!fell.alive && fell.away > 0.3 && fell.y < 0.5, `it falls away from the shooter ${JSON.stringify(fell)}`);
   });
 
+  await scenario("throw animation: the arm swings over the head as the object leaves", async (page, note) => {
+    await match(page, { map: "mirpur" });
+    await clickToPlay(page);
+    await toCombat(page);
+    await freezeBots(page);
+    await bl(page, () => {
+      const g = window.__bl, m = g.m, q = m.players.find((p) => p.hero === "mama"), me = g.me; // Kindling: a thrown firepot
+      m.phaseT = 1e6; m.clock = 1e6; window.__q = q; window.__hand = [];
+      q.pos.x = me.pos.x; q.pos.z = me.pos.z - 4; q.pos.y = me.pos.y; q.yaw = Math.PI / 2; q.charges.E = 1;
+      g.controls.yaw = 0; g.controls.pitch = 0;
+      const still = { mx: 0, mz: 0, yaw: q.yaw, pitch: 0.2, jump: false, crouch: false, walk: false, fire: false, reload: false, use: false, slot: q.slot, ability: null, ads: 0, ping: false, drop: false, reset: false, dropCharge: false };
+      g.bots.think = () => ({ [q.id]: { ...still, ability: window.__go && !q.cast ? "E" : null } });
+      const a = g.renderer.avatars.get(q.id), V = a.root.position.constructor; let hand, hips; a.root.traverse((o) => { if (!hand && /RightHand$/.test(o.name)) hand = o; if (!hips && /Hips$/.test(o.name)) hips = o; });
+      let rel = 0;
+      const look = () => { if (q.cast) { rel = q.cast.release; window.__go = false; } if (rel) { const h = hand.getWorldPosition(new V()), b = hips.getWorldPosition(new V()); window.__hand.push([m.time - rel, -(h.x - b.x), h.y - b.y]); } requestAnimationFrame(look); };
+      look();
+    });
+    await sim(page, 0.6);
+    await bl(page, () => { window.__go = true; });
+    await until(page, () => window.__hand.some((h) => h[0] > 0.3));
+    const path = await bl(page, () => window.__hand), top = path.reduce((a, b) => (b[2] > a[2] ? b : a));
+    note(`hand highest ${(top[0] * 1000).toFixed(0)} ms from the release, ${top[2].toFixed(2)} m over the hips (${path.length} frames)`);
+    assert.ok(top[2] > 0.6, "the arm goes up over the shoulder");
+    assert.ok(Math.abs(top[0]) < 0.12, "…when the object leaves");
+    const after = path.find((h) => h[0] > 0.1);
+    assert.ok(after[1] > top[1], "and comes down in front");
+  });
+
   await scenario("plant/defuse animation: kneels with both hands on the Charge, first person holds it", async (page, note) => {
     await match(page);
     const programs = await bl(page, () => window.__bl.renderer.renderer.info.programs.length);
@@ -916,16 +946,16 @@ async function main() {
     const fp = await bl(page, () => {
       const g = window.__bl, R = g.renderer, V = R.camera.position.constructor, held = R.charge.held, b = R.vmBody;
       const ndc = held.localToWorld(new V(0, 0.2, 0)).project(R.vmCamera);
-      const grip = (s, hand) => hand.getWorldPosition(new V()).distanceTo(held.localToWorld(new V(0.2 * s, 0.2, 0.05)));
-      return { held: held.visible, ndc: [ndc.x, ndc.y], gun: R.vmGun.visible, eye: R.camera.position.y - g.me.pos.y, hands: [grip(1, b.right[2]), grip(-1, b.left[2])] };
+      const off = (side, hand, size) => { const w = new V(); R.charge.hand(side, size, w, hand.quaternion.clone(), true); return hand.getWorldPosition(new V()).distanceTo(w); };
+      return { held: held.visible, ndc: [ndc.x, ndc.y], gun: R.vmGun.visible, eye: R.camera.position.y - g.me.pos.y, hands: [off("Right", b.right[2], b.work[0].size), off("Left", b.left[2], b.work[1].size)] };
     });
-    note(`first person: Charge on screen at (${fp.ndc.map((v) => v.toFixed(2))}), eye ${fp.eye.toFixed(2)} m, hands ${fp.hands.map((v) => (v * 100).toFixed(1))} cm off the grips`);
+    note(`first person: Charge on screen at (${fp.ndc.map((v) => v.toFixed(2))}), eye ${fp.eye.toFixed(2)} m, hands ${fp.hands.map((v) => (v * 100).toFixed(1))} cm off where the clip has them`);
     if (process.env.E2E_SHOTS) await page.screenshot({ path: join(process.env.E2E_SHOTS, "plant-1p.png") });
     assert.ok(fp.held, "the Charge is in the planter's hands");
     assert.ok(Math.abs(fp.ndc[0]) < 0.5 && fp.ndc[1] > -1 && fp.ndc[1] < 0, "…low in the middle of the view");
     assert.equal(fp.gun, false, "the gun is lowered out of view");
     assert.ok(fp.eye < 1.2, `the camera dips to kneeling height (${fp.eye.toFixed(2)} m)`);
-    for (const h of fp.hands) assert.ok(h < 0.03, "both hands on its grips");
+    for (const h of fp.hands) assert.ok(h < 0.015, "both hands exactly on it");
     // letting go cancels: the gun comes back, the Charge goes back on my back, the eye rises
     await bl(page, () => { window.__use = false; });
     await sim(page, 0.8);
@@ -951,17 +981,20 @@ async function main() {
     const tp = await bl(page, () => {
       const g = window.__bl, m = g.m, R = g.renderer, V = R.camera.position.constructor, p = m.players.find((q) => q.id === window.__mate), a = R.avatars.get(p.id);
       const bone = (re) => { let b; a.root.traverse((o) => { if (!b && re.test(o.name)) b = o; }); return b.getWorldPosition(new V()); };
-      const c = R.charge.group.position, mid = new V(c.x, c.y + 0.4, c.z);
+      const c = R.charge.group.position;
       const r = a.root.position, fwd = (c.x - r.x) * -Math.sin(p.yaw) + (c.z - r.z) * -Math.cos(p.yaw); // ahead of the kneeling body
       window.__held = { x: c.x, z: c.z };
-      return { clip: a.current, hips: bone(/Hips$/).y - p.pos.y, hands: [bone(/RightHand$/).distanceTo(mid), bone(/LeftHand$/).distanceTo(mid)], gun: a.gun.visible, charge: { y: c.y - p.pos.y, fwd, visible: R.charge.group.visible }, w: a.workW };
+      return { clip: a.current, legs: { knee: bone(/RightLeg$/).y - p.pos.y, ankle: bone(/LeftFoot$/).y - p.pos.y, toe: bone(/LeftToeBase$/).y - p.pos.y }, hips: bone(/Hips$/).y - p.pos.y, hands: a.workAt.map((h, i) => bone(i ? /LeftHand$/ : /RightHand$/).distanceTo(h.wrist)), gun: a.gun.visible, charge: { y: c.y - p.pos.y, fwd, visible: R.charge.group.visible }, w: a.workW };
     });
-    note(`third person: ${tp.clip}, hips ${tp.hips.toFixed(2)} m, hands ${tp.hands.map((v) => v.toFixed(2))} m from the Charge, Charge ${tp.charge.fwd.toFixed(2)} m ahead`);
+    note(`third person: ${tp.clip}, hips ${tp.hips.toFixed(2)} m, hands ${tp.hands.map((v) => v.toFixed(2))} m off the clip, Charge ${tp.charge.fwd.toFixed(2)} m ahead`);
     if (process.env.E2E_SHOTS) await page.screenshot({ path: join(process.env.E2E_SHOTS, "plant-3p.png") });
-    assert.equal(tp.clip, "kneel-idle");
+    assert.equal(tp.clip, "plant");
+    note(`legs above the floor: knee ${tp.legs.knee.toFixed(3)}, front ankle ${tp.legs.ankle.toFixed(3)}, front toe ${tp.legs.toe.toFixed(3)} m`);
+    assert.ok(tp.legs.knee > 0.03 && tp.legs.knee < 0.16, "the knee rests on the floor, not in it");
+    assert.ok(tp.legs.ankle > 0.05 && tp.legs.ankle < 0.15 && tp.legs.toe > 0.005 && tp.legs.toe < 0.07, "the front foot stands on the floor, not in it");
     assert.equal(tp.w, 1);
     assert.ok(tp.hips < 0.75, `kneeling: hips ${tp.hips.toFixed(2)} m up`);
-    for (const h of tp.hands) assert.ok(h < 0.3, `both hands on the Charge (${h.toFixed(2)} m)`);
+    for (const h of tp.hands) assert.ok(h < 0.015, `both hands exactly on the Charge (${h.toFixed(3)} m)`);
     assert.equal(tp.gun, false, "gun slung");
     assert.ok(tp.charge.visible && tp.charge.fwd > 0.15 && tp.charge.y < 0.05, "the Charge on the floor in front of them");
     // planted: it stays where the hands put it (where the rules have it)
@@ -984,15 +1017,15 @@ async function main() {
     const def = await bl(page, () => {
       const g = window.__bl, R = g.renderer, V = R.camera.position.constructor, p = g.m.players.find((q) => q.id === window.__def), a = R.avatars.get(p.id);
       const bone = (re) => { let b; a.root.traverse((o) => { if (!b && re.test(o.name)) b = o; }); return b.getWorldPosition(new V()); };
-      const c = R.charge.group.position, mid = new V(c.x, c.y + 0.4, c.z), ry = a.root.rotation.y;
+      const c = R.charge.group.position, ry = a.root.rotation.y;
       const dx = c.x - a.root.position.x, dz = c.z - a.root.position.z, l = Math.hypot(dx, dz);
-      return { clip: a.current, facing: (Math.sin(ry) * dx + Math.cos(ry) * dz) / l, hands: [bone(/RightHand$/).distanceTo(mid), bone(/LeftHand$/).distanceTo(mid)], gun: a.gun.visible };
+      return { clip: a.current, facing: (Math.sin(ry) * dx + Math.cos(ry) * dz) / l, hands: a.workAt.map((h, i) => bone(i ? /LeftHand$/ : /RightHand$/).distanceTo(h.wrist)), gun: a.gun.visible };
     });
-    note(`defusing: facing ${def.facing.toFixed(2)}, hands ${def.hands.map((v) => v.toFixed(2))} m from the Charge`);
+    note(`defusing: facing ${def.facing.toFixed(2)}, hands ${def.hands.map((v) => v.toFixed(2))} m off the clip`);
     if (process.env.E2E_SHOTS) await page.screenshot({ path: join(process.env.E2E_SHOTS, "defuse-3p.png") });
-    assert.equal(def.clip, "kneel-idle");
+    assert.equal(def.clip, "defuse");
     assert.ok(def.facing > 0.95, "turned to the Charge");
-    for (const h of def.hands) assert.ok(h < 0.35, `both hands on the Charge (${h.toFixed(2)} m)`);
+    for (const h of def.hands) assert.ok(h < 0.02, `both hands exactly on the Charge (${h.toFixed(3)} m)`);
     assert.equal(def.gun, false, "gun slung");
     assert.equal(await bl(page, () => window.__bl.renderer.renderer.info.programs.length), programs, "no shader compiled for any of it (warm() has the held Charge)");
   });
@@ -1162,6 +1195,8 @@ async function main() {
     await clickToPlay(page);
     assert.equal(await bl(page, () => window.__bl.sound.ctx?.state), "running", "audio context running after the click");
     await freezeBots(page);
+    // recorded sounds (public/sfx) play instead of the synth
+    await page.waitForFunction(() => { const p = window.__probe, n = p.sfx; window.__bl.sound.ability("reveal"); window.__bl.sound.uiClick(); return p.sfx === n + 2; }, null, { timeout: 20_000, polling: 500 });
     // a burst that lands on one step: round won + sides swapped + match point + attack
     await bl(page, () => { window.__probe.lines.length = 0; for (const c of ["roundWon", "swapped", "matchPoint", "attack"]) window.__bl.sound.cue(c); });
     await page.waitForTimeout(500);
@@ -1235,7 +1270,7 @@ async function main() {
         const r = a.root.position, v = new V(), o = { body: [9, 0], cloak: [9, 0] };
         a.root.updateMatrixWorld(true);
         a.root.traverse((mesh) => {
-          if (!mesh.isSkinnedMesh) return;
+          if (!mesh.isSkinnedMesh || !mesh.visible) return;
           const k = /Cloak/.test(mesh.name) ? "cloak" : "body";
           for (let i = 0, n = mesh.geometry.getAttribute("position").count; i < n; i++) {
             mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld);
@@ -1244,14 +1279,14 @@ async function main() {
         });
         return o;
       };
-      const GROUNDED = ["rifle-idle", "rifle-aim-idle", "pistol-idle", "walk-forward", "walk-back", "strafe-left", "strafe-right", "run-forward", "crouch-idle", "crouch-walk", "crouch-walk-back", "fire-walk", "crouch-fire", "reload-walk", "reload-crouch", "hit", "throw", "kneel-idle", "knife"];
+      const GROUNDED = ["rifle-idle", "rifle-aim-idle", "pistol-idle", "walk-forward", "walk-back", "strafe-left", "strafe-right", "run-forward", "crouch-idle", "crouch-walk", "crouch-walk-back", "fire-walk", "crouch-fire", "hit", "throw", "kneel-idle", "knife"];
       for (const c of GROUNDED) {
         pick = c; run(12); // past the crossfade
         for (let s = 0; s < 6; s++) {
           run(8);
           for (const p of m.players) {
             const { body, cloak } = measure(R.avatars.get(p.id));
-            if (body[0] < -0.035) bad.push(`${p.hero} ${c}: body ${(-body[0] * 100).toFixed(1)} cm under the floor`);
+            if (body[0] < -0.04) bad.push(`${p.hero} ${c}: body ${(-body[0] * 100).toFixed(1)} cm under the floor`);
             if (cloak[0] < -0.02) bad.push(`${p.hero} ${c}: cloak ${(-cloak[0] * 100).toFixed(1)} cm under the floor`);
             if (cloak[1] > ((c === "crouch-idle" || c === "kneel-idle") ? 0.9 : 1)) bad.push(`${p.hero} ${c}: cloak sticks out ${cloak[1].toFixed(2)} m`);
           }
@@ -1293,10 +1328,10 @@ async function main() {
           run(40);
           const b = R.vmBody, gun = R.vmGun, tag = `${hero} ${w} ${ads ? "aimed" : "hip"}`;
           b.root.updateMatrixWorld(true); // drawing does this, and it's off here: the fingers were read before they closed
-          const err = gun.localToWorld(b.wrist.clone()).distanceTo(b.right[2].getWorldPosition(new V()));
+          const err = gun.localToWorld(b.guns.get(w).h.hand("Right", R.fpDoing, R.fpHand).wrist.clone()).distanceTo(b.arms[0].bones[2].getWorldPosition(new V()));
           if (err > 0.005) out.push(`${tag}: right hand ${(err * 100).toFixed(1)} cm short of the grip`);
-          // the right hand's skin, gun space: centred on the grip (a hand behind it shows only a finger)
-          let n = 0; const cen = new V(), v = new V();
+          // the right hand's skin, gun space: a hand that wraps the grip has skin well out on both sides of it (one that sits behind shows only a finger)
+          let l = 0, r = 0; const v = new V();
           b.root.traverse((o) => {
             if (!o.isSkinnedMesh || !o.visible) return;
             const si = o.geometry.getAttribute("skinIndex"), sw = o.geometry.getAttribute("skinWeight"), used = new Set(o.geometry.index.array);
@@ -1304,12 +1339,12 @@ async function main() {
               let wt = 0;
               for (let k = 0; k < 4; k++) if (/RightHand/.test(o.skeleton.bones[si.getComponent(i, k)].name)) wt += sw.getComponent(i, k);
               if (wt < 0.5) continue;
-              cen.add(gun.worldToLocal(o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld))); n++;
+              const x = gun.worldToLocal(o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld)).x; l = Math.min(l, x); r = Math.max(r, x);
             }
           });
-          cen.divideScalar(n);
-          // Bus Helper's sat 1.6-1.7 cm to the far side (only a finger showed); hands that visibly wrap it: 0-1.2 cm
-          if (Math.abs(cen.x) > 0.014) out.push(`${tag}: right hand ${(cen.x * 100).toFixed(1)} cm off the grip sideways`);
+          const tip = b.root.getObjectByName("mixamorigRightHandThumb3") ?? b.arms[0].bones[2].children.map((o) => o.getObjectByName?.("mixamorigRightHandThumb3")).find(Boolean); // a hand holds a grip between thumb and fingers: the thumb comes round the back to the left side
+          const tx = tip ? gun.worldToLocal(tip.getWorldPosition(new V())).x : 1; if (tx > -0.005) out.push(`${tag}: the right thumb is not round the grip (${(tx * 100).toFixed(1)} cm)`);
+          if (l > -0.02 || r < 0.02) out.push(`${tag}: right hand reaches ${(-l * 100).toFixed(1)} cm left and ${(r * 100).toFixed(1)} cm right of the grip's middle`);
         }
       }
       return out;

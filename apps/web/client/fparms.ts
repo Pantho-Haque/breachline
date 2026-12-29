@@ -40,13 +40,14 @@ export function capMaterial(m: THREE.Material) {
 }
 
 /** One arm's twist rig: its forearm and hand, the hand's bind turn (forearm frame), and the twist bones. */
-export interface ArmChain { side: "Left" | "Right"; fore: THREE.Bone; hand: THREE.Bone; rest: THREE.Quaternion; twists: THREE.Bone[]; wrist: THREE.Bone }
+export interface ArmChain { side: "Left" | "Right"; fore: THREE.Bone; hand: THREE.Bone; rest: THREE.Quaternion; twists: THREE.Bone[]; wrist: THREE.Bone; hinge: THREE.Vector3 | null }
 
 interface Side {
   side: "Left" | "Right"; arm: THREE.Bone; fore: THREE.Bone; hand: THREE.Bone;
   twists: THREE.Bone[]; wrist: THREE.Bone; caps: [THREE.Bone, THREE.Bone, THREE.Bone]; // shoulder, elbow, wrist
   offsets: THREE.Vector3[]; // twist bones' positions, forearm frame (bind)
   rest: THREE.Quaternion | null;
+  hinge: THREE.Vector3 | null; // the axis the elbow bends about, upper arm frame (bind)
 }
 
 const bindOf = (sk: THREE.Skeleton, b: THREE.Bone) => { const i = sk.bones.indexOf(b); return i < 0 ? null : new THREE.Matrix4().copy(sk.boneInverses[i]!).invert(); };
@@ -70,24 +71,39 @@ export function fpArms(model: THREE.Object3D, keepBones: RegExp = ARM_BONES): Ar
       return b;
     };
     const twists = Array.from({ length: TWISTS }, (_, i) => bone(`fpTwist${side}${i + 1}`, fore));
-    sides.push({ side, arm, fore, hand, twists, wrist: bone(`fpWrist${side}`, fore), caps: [bone(`fpCap${side}Shoulder`, named.Neck ?? arm, true), bone(`fpCap${side}Elbow`, fore, true), bone(`fpCap${side}Wrist`, hand, true)], offsets: [], rest: null });
+    sides.push({ side, arm, fore, hand, twists, wrist: bone(`fpWrist${side}`, fore), caps: [bone(`fpCap${side}Shoulder`, named.Neck ?? arm, true), bone(`fpCap${side}Elbow`, fore, true), bone(`fpCap${side}Wrist`, hand, true)], offsets: [], rest: null, hinge: null });
   }
   model.traverse((o) => {
     const mesh = o as THREE.SkinnedMesh;
     if (!mesh.isSkinnedMesh) return;
+    if (mesh.name.endsWith("_far")) { mesh.visible = false; return; } // the light copy is for further off
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     const geo = rebind(mesh, sides, keepBones, mats.length);
     if (!geo) { mesh.visible = false; return; }
     mesh.geometry = geo;
     mesh.material = [...mats, ...mats.map(capMaterial)]; // a cap group's material: its own group's, matte (rebind)
   });
-  return sides.map((s) => ({ side: s.side, fore: s.fore, hand: s.hand, rest: s.rest ?? s.hand.quaternion.clone(), twists: s.twists, wrist: s.wrist }));
+  return sides.map((s) => ({ side: s.side, fore: s.fore, hand: s.hand, rest: s.rest ?? s.hand.quaternion.clone(), twists: s.twists, wrist: s.wrist, hinge: s.hinge }));
+}
+
+/** The heroes' own twist bones ("<bone>Twist", for the whole body: stance.ts) given back to the bone they roll with: the arms before the eye have finer ones. */
+function untwist(si: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, sw: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, bones: THREE.Bone[]): [THREE.BufferAttribute, THREE.BufferAttribute] {
+  const to = bones.map((b, i) => (b.name.endsWith("Twist") ? bones.indexOf(b.parent as THREE.Bone) : i)), n = si.count, idx = new Uint16Array(n * 4), wts = new Float32Array(n * 4);
+  for (let v = 0; v < n; v++) for (let k = 0; k < 4; k++) {
+    const w = sw.getComponent(v, k), b = to[si.getComponent(v, k)]!;
+    if (!w) continue;
+    let j = 0;
+    while (wts[v * 4 + j] && idx[v * 4 + j] !== b) j++; // merged with the parent's own share
+    idx[v * 4 + j] = b; wts[v * 4 + j]! += w;
+  }
+  return [new THREE.BufferAttribute(idx, 4), new THREE.BufferAttribute(wts, 4)];
 }
 
 /** Extends `mesh`'s skeleton with the sides' new bones and builds its arms-only geometry (null: no arm skin). */
 function rebind(mesh: THREE.SkinnedMesh, sides: Side[], keepBones: RegExp, matCount: number): THREE.BufferGeometry | null {
-  const src = mesh.geometry, si = src.getAttribute("skinIndex"), sw = src.getAttribute("skinWeight"), pos = src.getAttribute("position");
-  if (!si || !sw) return null;
+  const src = mesh.geometry, pos = src.getAttribute("position");
+  if (!src.getAttribute("skinIndex") || !src.getAttribute("skinWeight")) return null;
+  const [si, sw] = untwist(src.getAttribute("skinIndex"), src.getAttribute("skinWeight"), mesh.skeleton.bones);
   const sk = mesh.skeleton, bones = [...sk.bones], inv = [...sk.boneInverses];
   // per side in this skeleton: bind positions of the joints, the forearm's index, the new bones' indices
   const here: { s: Side; fore: number; hand: number; twist: number[]; wrist: number; cap: number[]; joints: THREE.Vector3[]; f0: THREE.Vector3; f1: THREE.Vector3 }[] = [];
@@ -100,6 +116,7 @@ function rebind(mesh: THREE.SkinnedMesh, sides: Side[], keepBones: RegExp, matCo
       s.offsets = s.twists.map((_, i) => off.clone().multiplyScalar((i + 1) / (TWISTS + 1)));
       s.twists.forEach((t, i) => t.position.copy(s.offsets[i]!));
       s.wrist.position.copy(off);
+      s.hinge = new THREE.Vector3(0, s.side === "Right" ? 1 : -1, 0).applyQuaternion(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(A)).invert()); // T-pose, facing +z: forearms bend forward
       s.rest = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(handInF));
     }
     const at = (m: THREE.Matrix4) => new THREE.Vector3().setFromMatrixPosition(m);
@@ -202,6 +219,26 @@ function rebind(mesh: THREE.SkinnedMesh, sides: Side[], keepBones: RegExp, matCo
   mesh.bind(new THREE.Skeleton(bones, inv), mesh.bindMatrix);
   return geo;
 }
+
+/**
+ * After the IK, before the hand is turned: rolls the upper arm about its own length until its elbow bends the way an
+ * elbow does, by weight `w`. The IK leaves that roll as it finds it, which shows as a notch at the elbow of an arm that
+ * is bent hard and seen whole (hands on the Charge). The forearm keeps its place.
+ */
+export function squareElbow(c: ArmChain, w: number) {
+  const arm = c.fore.parent!;
+  if (!c.hinge) return;
+  const a = arm.getWorldPosition(EL_A), b = c.fore.getWorldPosition(EL_B), axis = EL_X.subVectors(b, a).normalize(), n = c.hand.getWorldPosition(EL_N).sub(b).normalize().cross(axis).negate();
+  if (n.length() < 0.15) return; // nearly straight: it can't tell
+  const h = EL_H.copy(c.hinge).applyQuaternion(arm.getWorldQuaternion(TW_D));
+  h.addScaledVector(axis, -h.dot(axis)).normalize(); n.normalize();
+  const turn = Math.atan2(EL_A.crossVectors(h, n).dot(axis), h.dot(n)) * w;
+  c.fore.getWorldQuaternion(EL_F);
+  arm.quaternion.copy(arm.parent!.getWorldQuaternion(TW_Q).invert().multiply(EL_Q.setFromAxisAngle(axis, turn).multiply(TW_D)));
+  c.fore.quaternion.copy(arm.getWorldQuaternion(TW_Q).invert().multiply(EL_F));
+  arm.updateWorldMatrix(false, true);
+}
+const EL_A = new THREE.Vector3(), EL_B = new THREE.Vector3(), EL_X = new THREE.Vector3(), EL_N = new THREE.Vector3(), EL_H = new THREE.Vector3(), EL_Q = new THREE.Quaternion(), EL_F = new THREE.Quaternion();
 
 /**
  * After the hand is turned (poseFp): its twist since the bind pose, about the forearm's length, spread in equal steps

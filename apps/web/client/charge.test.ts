@@ -1,13 +1,27 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { TIMINGS, type Match, type Player } from "@tokkor/game";
-import { ChargeModel, chargeWork, plantLegs, plantLift, workProgress } from "./charge";
+import { ChargeModel, chargeWork, heat, workProgress } from "./charge";
+
+/** charge.glb in small: a body and its lights, a leg, a crown and the hands' bones, with the three clips. */
+function asset() {
+  const scene = new THREE.Group(), clip = (name: string, s: number, crown: number, leg: number) => new THREE.AnimationClip(name, s, [
+    new THREE.VectorKeyframeTrack("crown.position", [0, s], [0, 0, 0, 0, crown, 0]),
+    new THREE.VectorKeyframeTrack("leg_0.position", [0, s], [name === "defuse" ? leg : 0, 0, 0, leg, 0, 0]),
+  ]);
+  for (const n of ["charge", "crown", "leg_0", "wristLeft", "wristRight", "touchLeft", "touchRight"]) { const b = new THREE.Bone(); b.name = n; scene.add(b); }
+  scene.getObjectByName("wristRight")!.position.set(-0.2, 0.3, 0.1); // the clips' own side: the player at -z
+  scene.getObjectByName("touchRight")!.position.set(-0.2, 0.3, 0);
+  for (const n of ["charge_body", "charge_lights"]) { const x = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial()); x.name = n; scene.add(x); }
+  return { scene, clips: [clip("folded", 0.03, 0, 0), clip("plant", TIMINGS.plant + 0.7, 0, 1), clip("defuse", TIMINGS.defuse + 0.7, 0.2, 1)] };
+}
+const part = (c: ChargeModel, name: string) => c.group.getObjectByName(name)!;
 
 const geometries = (g: THREE.Object3D) => { const s = new Map<THREE.Object3D, THREE.BufferGeometry>(); g.traverse((o) => { if ((o as THREE.Mesh).isMesh) s.set(o, (o as THREE.Mesh).geometry); }); return s; };
 
 describe("ChargeModel", () => {
   it("every look (dropped beacon, planted ring, blast) is its own mesh from the start: no geometry first drawn mid-game", () => {
-    const c = new ChargeModel(), start = geometries(c.group);
+    const c = new ChargeModel(asset()), start = geometries(c.group);
     const m = { time: 10, phaseT: 3, players: [], charge: { state: "dropped", pos: { x: 1, y: 0, z: 1 }, carrier: null, plantedAt: 0 } } as unknown as Match;
     const seen = new Set<string>();
     for (const state of ["dropped", "planted", "dropped", "planted"]) {
@@ -36,27 +50,48 @@ describe("planting and defusing", () => {
     expect(workProgress(player({ defuse: TIMINGS.defuse * 2 }), "defuse")).toBe(1);
   });
 
-  it("plantLift / plantLegs: lifted in the hands at the start, on the floor with its legs out at the end", () => {
-    expect(plantLift(0)).toBeGreaterThan(0.2);
-    expect(plantLegs(0)).toBe(0);
-    expect([plantLift(1), plantLegs(1)]).toEqual([0, 1]);
+  it("the lights go from violet to red as the code is in, and to white as the core dies", () => {
+    expect([heat("plant", 0), heat("plant", 3.4), heat("defuse", 0), heat("defuse", 3), heat("defuse", 6)]).toEqual([0, 1, 1, 1, 2]);
   });
 
-  it("is pressed down where the rules plant it, and planted from the hands its legs are already out (no fold, no jump)", () => {
-    const c = new ChargeModel(), p = player({ plant: 0.1 }), m = match({}, [p]), at = { x: 5, y: 0, z: 5, yaw: 0.7 };
-    const legs = () => (c.group.children[0]!.children[0] as THREE.Mesh).morphTargetInfluences![0];
+  it("goes down where the rules plant it and stays as the hands left it, facing them (no fold, no jump)", () => {
+    const c = new ChargeModel(asset()), p = player({ plant: 0.1 }), m = match({}, [p]), at = { x: 5, y: 0, z: 5, yaw: 0.7 };
+    const leg = () => part(c, "leg_0").position.x;
     c.update(m, "viewer", at, 0.016);
     expect(c.group.visible).toBe(true);
-    expect(c.group.position.y).toBeGreaterThan(0.2); // in the hands
-    expect(c.group.rotation.y).toBe(0.7); // status panel to the planter
-    for (; p.plant < TIMINGS.plant; p.plant += 0.1) c.update(m, "viewer", at, 0.1);
+    expect(leg()).toBeLessThan(0.1);
+    expect(c.group.rotation.y).toBe(0.7); // keypad to the planter
+    let was = leg();
+    for (; p.plant < TIMINGS.plant; p.plant += 0.1) { c.update(m, "viewer", at, 0.1); expect(leg()).toBeGreaterThanOrEqual(was); was = leg(); }
     expect(c.group.position.toArray()).toEqual([5, 0, 5]);
-    expect(legs()).toBe(1);
     Object.assign(m.charge, { state: "planted", carrier: null, pos: { x: 5, y: 0, z: 5 }, plantedAt: m.time });
     p.acting = false; p.plant = 0;
     c.update(m, "viewer", null, 0.016);
     expect(c.group.position.toArray()).toEqual([5, 0, 5]);
     expect(c.group.rotation.y).toBe(0.7);
-    expect(legs()).toBe(1);
+    expect(leg()).toBeGreaterThanOrEqual(was);
+  });
+
+  it("defusing: the core comes up with the progress, back down to the saved half when let go; the defuser sees the copy in their hands", () => {
+    const p = player({ defuse: 5, pos: { x: 1, y: 0, z: 0 } } as Partial<Player>), m = match({ state: "planted", carrier: null, defuser: "p", saved: 0 }, [p]);
+    const c = new ChargeModel(asset()), up = () => part(c, "crown").position.y;
+    for (let i = 0; i < 60; i++) c.update(m, "viewer", null, 0.016);
+    const high = up();
+    expect(high).toBeGreaterThan(0.1);
+    expect(part(c, "charge_body").parent!.parent!.visible).toBe(true);
+    expect(Math.sin(c.group.rotation.y)).toBeCloseTo(1, 1); // its keypad has come round to the defuser
+    c.update(m, "p", null, 0.016);
+    expect(part(c, "charge_body").parent!.parent!.visible).toBe(false);
+    Object.assign(m.charge, { defuser: null, saved: TIMINGS.defuseHalf }); p.defuse = 0;
+    for (let i = 0; i < 60; i++) c.update(m, "viewer", null, 0.016);
+    expect(up()).toBeCloseTo((0.2 * TIMINGS.defuseHalf) / (TIMINGS.defuse + 0.7), 3);
+  });
+
+  it("hand(): the clips' own hand gets the clip's wrist; a smaller one comes nearer, so it touches the same spot", () => {
+    const c = new ChargeModel(asset()), at = new THREE.Vector3(), q = new THREE.Quaternion();
+    c.hand("Right", 0.116, at, q);
+    expect(at.x).toBeCloseTo(0.2); expect(at.z).toBeCloseTo(-0.1); // turned to the player on +z
+    c.hand("Right", 0.058, at, q);
+    expect(at.z).toBeCloseTo(-0.05);
   });
 });

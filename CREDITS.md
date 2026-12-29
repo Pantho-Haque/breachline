@@ -13,7 +13,7 @@ The game's characters are ours since 2026-12-25 (see "Character voices and model
 | Mend | Paladin (J. Nordstrom) |
 
 ## Animations (Mixamo, Adobe)
-31 clips from Mixamo in `assets-src/animations/` (idle, walk, run, strafe, crouch, jump, fire, reload, hit, 4 deaths, throw, kneel, knife), shared by all six heroes.
+Clips from Mixamo in `assets-src/animations/` (idle, walk, run, strafe, crouch, jump, fire, hit, 4 deaths, throw, kneel, knife; reloads are ours), shared by all six heroes.
 
 ## Map textures (Poly Haven, CC0)
 All CC0 1.0 (public domain, https://polyhaven.com/license). The 1K JPG originals are in `assets-src/textures/<asset>/`;
@@ -54,28 +54,9 @@ The buildings' looks are invented (`tools/maps/dress.py`); no photos are used.
 | Shop signs (`textures/signs`): 40 invented Bangla shop names, no real brands | Drawn by `tools/maps/textures.mjs` in Noto Sans Bengali (Google, https://fonts.google.com/noto/specimen/Noto+Sans+Bengali); only the rendered atlas ships | SIL Open Font License 1.1 |
 | Buses, rickshaw art, billboards, road signs, posters (`textures/banners`): invented operators and products, public place names only | Drawn by `tools/maps/textures.mjs` in Noto Sans Bengali (Google, SIL OFL) | Ours |
 
-## Guns (Quaternius, CC0)
-"Ultimate Guns Pack" by Quaternius (https://quaternius.com/packs/ultimategun.html), CC0 1.0 (public domain,
-https://creativecommons.org/publicdomain/zero/1.0/). The GLB files came from the pack's mirror on Poly Pizza
-(https://poly.pizza/bundle/Ultimate-Guns-Pack-cpgUfI4t2F) and are in `assets-src/guns/glb/<pack name>.glb`
-(`SOURCE.txt` there lists each file's Poly Pizza id). The game copies them to `public/assets/guns/` (local) or ships
-meshopt-compressed copies (deploy); `apps/web/client/guns.ts` maps them to weapons:
-
-| Weapon (class) | Pack model |
-| --- | --- |
-| Pip (Sidearm) | Pistol_5 |
-| Needle (Sidearm) | Revolver_1 |
-| Hornet (SMG) | SubmachineGun_3 |
-| Wasp (SMG) | SubmachineGun_2 |
-| Brute (Shotgun) | Shotgun_2 |
-| Ranger (Rifle) | AssaultRifle2_1 |
-| Lancer (Rifle) | AssaultRifle_4 |
-| Halberd (Rifle) | AssaultRifle_2 |
-| Kite (Sniper) | SniperRifle_4 |
-| Longbow (Sniper) | SniperRifle_3 |
-| Gale (Heavy) | Bullpup_1 |
-| Mauler (Heavy) | AssaultRifle_2 + Bipod |
-| Knife | Bayonet |
+## Guns
+Ours since 2026-12-28: all 13, their handling and their pictures are made in Blender by the scripts in `tools/guns/`. They have invented names and no real maker's marks.
+Before that the game used the "Ultimate Guns Pack" by Quaternius (CC0, https://quaternius.com/packs/ultimategun.html).
 
 ## First announcer voice (Kokoro TTS, Apache-2.0): no longer in the game
 

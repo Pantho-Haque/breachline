@@ -10,9 +10,14 @@ const urls = new Map<string, string>();
 /** The stored copy of a game file once download() has run; the plain path otherwise (and for files the build didn't list). */
 export const fileUrl = (path: string) => urls.get(path) ?? path;
 
+/** The full guns come one by one behind the game (HeroStage.tsx, place()): until then the light ones are in hand. */
+const FULL_GUN = /\/guns\/(small\/)?[^/]+\.glb$/;
+
 /** What a phone waits for: it plays on light graphics, which read no sky and only the colour of a surface, and only the
  *  duel's places. Those come one at a time (place(), below); a file left out here still loads by its plain path if asked for. */
-export const forPhone = (path: string) => !path.startsWith("/maps/") && !path.endsWith(".hdr") && (!path.startsWith("/textures/") || (path.endsWith("/color.webp") && !/^\/textures\/(salt|concrete|cap)\//.test(path)));
+export const forPhone = (path: string) => !/\/heroes\/[^/]+\.glb$/.test(path) && !FULL_GUN.test(path) && !path.startsWith("/maps/") && !path.endsWith(".hdr") && (!path.startsWith("/textures/") || (path.endsWith("/color.webp") && !/^\/textures\/(salt|concrete|cap)\//.test(path)));
+/** Computers don't need the phones' half-size models. */
+export const forComputer = (path: string) => !path.includes("/small/") && !FULL_GUN.test(path);
 
 /** Bytes still to fetch this visit; `update`: an earlier version is stored, so this is an update, not the first install. */
 export interface Download { loaded: number; total: number; update: boolean }

@@ -15,7 +15,7 @@ import type { Assets } from "./assets";
 import { Announcer, Sound } from "./audio";
 import { Controls } from "./input";
 import { Renderer } from "./render";
-import { heldWeapon, reloadCues, reloadProgress } from "./reload";
+import { heldWeapon, reloadCues, reloadProgress, wasEmpty } from "./reload";
 import { ORBIT, orbitEye, startYaw } from "./orbit";
 import { statusOf, type Status } from "./status";
 import { keyLabel, objectiveOf, type ObjectiveState } from "./objective";
@@ -751,7 +751,7 @@ export class LocalGame {
     for (const p of this.m.players) {
       const k = reloadProgress(p, now), k0 = this.reloadK.get(p.id) ?? -1;
       this.reloadK.set(p.id, k);
-      if (k >= 0) for (const c of reloadCues(heldWeapon(p), k0 < 0 || k0 > k ? -1 : k0, k)) this.sound.reload(ear, this.controls.yaw, p.id === view.id ? null : p.pos, c);
+      if (k >= 0) for (const c of reloadCues(heldWeapon(p), k0 < 0 || k0 > k ? -1 : k0, k, wasEmpty(p, heldWeapon(p)))) this.sound.reload(ear, this.controls.yaw, p.id === view.id ? null : p.pos, c);
     }
   }
   private footsteps(ear: { x: number; y: number; z: number }) {

@@ -9,6 +9,9 @@
 .tc-look { right: 0; width: 58%; }
 .tc-stick { position: fixed; left: calc(104px + env(safe-area-inset-left)); top: calc(100% - 104px - env(safe-area-inset-bottom)); width: 124px; height: 124px; margin: -62px 0 0 -62px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.28); background: rgba(8, 11, 16, 0.22); pointer-events: none; }
 .tc-stick.on { border-color: rgba(255, 255, 255, 0.55); }
+/* left where it is: you keep moving with the thumb off */
+.tc-stick.kept { border-color: var(--accent, #fff); }
+.tc-stick.kept i { background: var(--accent, #fff); opacity: 0.8; }
 .tc-stick i { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; background: rgba(255, 255, 255, 0.42); transform: translate(var(--nub, 0, 0)); }
 .tc-key { all: unset; position: absolute; box-sizing: border-box; width: 56px; height: 56px; display: grid; place-items: center; border-radius: 50%; color: #fff; background: rgba(8, 11, 16, 0.46); border: 2px solid rgba(255, 255, 255, 0.34); }
 .tc-key svg { width: 26px; height: 26px; }

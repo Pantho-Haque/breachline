@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 // Deploy asset pipeline: the cast (tools/cast/pack.sh, already glTF) and the Mixamo animations: FBX → glTF (three.js FBXLoader + GLTFExporter, the same loader `pnpm dev` plays the
-// FBX files with) → compressed (gltf-transform: meshopt + WebP textures).
+// FBX files with) → compressed (gltf-transform: meshopt + WebP textures), with a half-size set for phones in heroes/small and guns/small.
 // Output: apps/web/public/assets-glb/ (gitignored). Load it locally with
 //   NEXT_PUBLIC_ASSETS_URL=/assets-glb NEXT_PUBLIC_ASSET_FORMAT=glb pnpm dev
-// and `pnpm run deploy` ships it to Vercel with the site. `pnpm assets:glb heroes` redoes only the heroes.
-import { spawnSync } from "node:child_process";
+// and `pnpm run deploy` ships it to Vercel with the site. `pnpm assets:glb heroes`, `… charge` and `… guns` do only that part.
+// Heroes and guns that did not change since last time are left as they are.
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { Buffer, resolveObjectURL } from "node:buffer";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -12,7 +14,6 @@ import { heroModels } from "./cast/heroes.mjs";
 
 const root = new URL("../", import.meta.url).pathname;
 const src = join(root, "assets-src"), raw = join(root, ".assets-raw"), out = join(root, "apps/web/public/assets-glb");
-const run = (cmd, args) => { const r = spawnSync(cmd, args, { stdio: ["ignore", "pipe", "inherit"], encoding: "utf8" }); if (r.status !== 0) { console.error(r.stdout); process.exit(r.status ?? 1); } return r.stdout; };
 
 // three lives in the web app; import its ESM build so FBXLoader and GLTFExporter share one THREE.
 const three = join(root, "apps/web/node_modules/three");
@@ -91,10 +92,13 @@ async function writeGlb(object, file, animations = []) {
   writeFileSync(file, Buffer.concat([head, chunk(jsonBuf, "JSON"), chunk(bin, "BIN\0")]));
 }
 
+const part = process.argv[2]; // "heroes", "charge", "guns", or everything
+/** Made after its source and after this file last changed. */
+const done = (to, from) => existsSync(to) && statSync(to).mtimeMs > Math.max(statSync(from).mtimeMs, statSync(new URL(import.meta.url).pathname).mtimeMs);
 rmSync(raw, { recursive: true, force: true });
-mkdirSync(join(raw, "heroes"), { recursive: true });
-for (const [hero, f] of heroModels(src)) copyFileSync(f, join(raw, "heroes", `${hero}.glb`));
-if (process.argv[2] !== "heroes") {
+mkdirSync(raw, { recursive: true });
+if (!part || part === "charge") copyFileSync(join(src, "charge/game.glb"), join(raw, "charge.glb"));
+if (!part) {
 // Animations: built on the animation rig itself, not on a hero. Hero files can use other bone scales
 // (one Mixamo character is 10x the others), and the game keeps each hero's own bone lengths anyway.
 const clips = readdirSync(join(src, "animations")).filter((f) => f.endsWith(".fbx")).map((f) => f.slice(0, -4)).sort();
@@ -111,31 +115,46 @@ await writeGlb(rig, join(raw, "anims.glb"), actions);
 console.log(`  anims.glb with ${actions.length} clips`);
 }
 
-// Hero bodies get textures resized to 2K and WebP; the animation file has no textures.
-const files = [...(existsSync(join(raw, "anims.glb")) ? ["anims.glb"] : []), ...readdirSync(join(raw, "heroes")).map((f) => `heroes/${f}`)];
-mkdirSync(join(out, "heroes"), { recursive: true });
-for (const f of files) {
-  const tmp = join(out, `${f}.tmp.glb`);
-  run("pnpm", ["dlx", "@gltf-transform/cli@4", "optimize", join(raw, f), tmp,
-    "--compress", "meshopt", "--texture-compress", "webp", "--texture-size", "2048",
-    "--simplify", "false", "--flatten", "false", "--join", "false", "--instance", "false"]);
-  renameSync(tmp, join(out, f));
-  console.log(`✓ ${f}: ${(statSync(join(raw, f)).size / 1e6).toFixed(1)} MB → ${(statSync(join(out, f)).size / 1e6).toFixed(1)} MB`);
-}
-rmSync(raw, { recursive: true, force: true });
-
-// Guns (CC0 pack, already glb, no textures): meshopt only. No palette: guns.ts bakes the material colours.
-const guns = join(src, "guns", "glb");
-if (existsSync(guns) && process.argv[2] !== "heroes") {
-  mkdirSync(join(out, "guns"), { recursive: true });
-  let before = 0, after = 0;
-  for (const f of readdirSync(guns).filter((f) => f.endsWith(".glb"))) {
-    run("pnpm", ["dlx", "@gltf-transform/cli@4", "optimize", join(guns, f), join(out, "guns", f), "--compress", "meshopt", "--simplify", "false", "--instance", "false", "--palette", "false"]);
-    before += statSync(join(guns, f)).size;
-    after += statSync(join(out, "guns", f)).size;
+const cli = promisify(execFile);
+const gltf = (...args) => cli("pnpm", ["--package=@gltf-transform/cli@4", "dlx", "gltf-transform", ...args], { maxBuffer: 1e8 });
+const MB = (f) => (statSync(f).size / 1e6).toFixed(1);
+/**
+ * One model → the computer's copy and, with `small`, the phone's, its pictures half as wide. The normal maps carry the folds, seams and
+ * edges that the triangles no longer do, and WebP at its usual setting smears them: 95.
+ */
+async function compress(from, to, small) {
+  const tmp = (n) => `${to}.${n}.tmp.glb`;
+  await gltf("optimize", from, tmp(0), "--compress", "meshopt", "--texture-compress", "false",
+    "--simplify", "false", "--flatten", "false", "--join", "false", "--instance", "false", "--palette", "false");
+  const pictures = async (at, out, normals) => {
+    await gltf("webp", at, tmp(2), "--slots", "!normal*", "--quality", "90");
+    await gltf("webp", tmp(2), out, "--slots", "normal*", ...normals);
+  };
+  await pictures(tmp(0), tmp(3), ["--quality", "95"]);
+  renameSync(tmp(3), to);
+  if (small) {
+    mkdirSync(dirname(small), { recursive: true });
+    await gltf("resize", tmp(0), tmp(1), "--width", "1024", "--height", "1024");
+    await pictures(tmp(1), tmp(3), ["--quality", "92"]);
+    renameSync(tmp(3), small);
   }
-  console.log(`✓ guns/: ${(before / 1e3).toFixed(0)} KB → ${(after / 1e3).toFixed(0)} KB`);
+  for (const n of [0, 1, 2]) rmSync(tmp(n), { force: true });
+  console.log(`✓ ${to.slice(out.length + 1)}: ${MB(from)} MB → ${MB(to)} MB${small ? `, phones ${MB(small)} MB` : ""}`);
 }
+
+const jobs = []; // [from, to, the phones' copy]
+for (const f of ["anims.glb", "charge.glb"]) if (existsSync(join(raw, f))) jobs.push([join(raw, f), join(out, f)]);
+if (!part || part === "heroes") for (const [hero, f] of heroModels(src)) jobs.push([f, join(out, "heroes", `${hero}.glb`), join(out, "heroes/small", `${hero}.glb`)]);
+// Guns (tools/guns/pack.sh): the full ones, and the light ones for other players' hands (no pictures).
+const guns = join(src, "guns", "game");
+if (existsSync(guns) && (!part || part === "guns")) {
+  const names = readdirSync(guns).filter((f) => f.endsWith(".glb"));
+  for (const dir of ["guns", "guns/small", "guns/far"]) if (existsSync(join(out, dir))) for (const f of readdirSync(join(out, dir))) if (f.endsWith(".glb") && !names.includes(f)) rmSync(join(out, dir, f));
+  for (const f of names) jobs.push([join(guns, f), join(out, "guns", f), join(out, "guns/small", f)], [join(guns, "far", f), join(out, "guns/far", f)]);
+}
+const todo = jobs.filter(([from, to]) => !done(to, from));
+await Promise.all([0, 1, 2].map(async () => { for (let j; (j = todo.shift());) { mkdirSync(dirname(j[1]), { recursive: true }); await compress(...j); } }));
+rmSync(raw, { recursive: true, force: true });
 
 // Budget from the plan: no hero over 6 MB.
 const big = readdirSync(join(out, "heroes")).filter((f) => statSync(join(out, "heroes", f)).size > 6e6);

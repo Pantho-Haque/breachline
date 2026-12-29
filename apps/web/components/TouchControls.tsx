@@ -1,7 +1,8 @@
 "use client";
-// Thumbs instead of keyboard and mouse: the left half is a stick that appears where you touch, the right half turns the
+// Thumbs instead of keyboard and mouse: the left half is a stick that appears where you touch and
+// stays where you leave it (you keep moving, the thumb is free; touching the left half again stops you), the right half turns the
 // view, and dragging the fire button aims while it shoots. Everything goes straight into the game's Controls.
-import { useRef, type CSSProperties, type PointerEvent as P, type ReactNode } from "react";
+import { useEffect, useRef, type CSSProperties, type PointerEvent as P, type ReactNode } from "react";
 import type { HudState } from "@/client/game";
 import type { Controls } from "@/client/input";
 import type { TouchSettings } from "@/lib/storage";
@@ -36,6 +37,8 @@ export function TouchControls({ c, s, t, onPause, onBuy }: { c: Controls; s: Hud
   const use = s.objective.prompt || s.progress ? (s.progress && !/^(Plant|Defus)/.test(s.progress.label) ? "Take" : s.side === "atk" ? "Plant" : "Defuse") : s.take ? "Take" : null;
   const stick = useRef<HTMLDivElement>(null);
   const at = useRef({ x: 0, y: 0 }); // where the stick finger landed
+  const thumb = useRef<number | null>(null); // the finger on the stick
+  const moving = useRef(false); // the stick is off its middle: lifting the thumb leaves it there
   const last = useRef(new Map<number, { x: number; y: number }>()); // look and fire fingers
   const drag = (e: P) => {
     const p = last.current.get(e.pointerId);
@@ -46,21 +49,37 @@ export function TouchControls({ c, s, t, onPause, onBuy }: { c: Controls; s: Hud
   const grab = (e: P) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); last.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); c.finger(true); };
   const drop = (e: P) => { if (last.current.delete(e.pointerId)) c.finger(false); };
   const nub = (x: number, y: number) => stick.current?.style.setProperty("--nub", `${x}px, ${y}px`);
+  const halt = () => {
+    moving.current = false; c.move(0, 0); nub(0, 0);
+    const st = stick.current; if (st) { st.classList.remove("on", "kept"); st.style.left = st.style.top = ""; }
+  };
+  const alive = s.me.alive;
+  // a death, a respawn or a new round never starts with you walking off by yourself (a pause unmounts all this)
+  useEffect(() => { if (thumb.current === null) halt(); }, [alive, s.round]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className={`tc${teams && !s.me.alive ? " dead" : ""}`} onContextMenu={(e) => e.preventDefault()}>
       <div className="tc-half tc-move" aria-label="Move"
         onPointerDown={(e) => {
-          e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId);
+          e.preventDefault();
+          if (thumb.current !== null) return; // a second finger here doesn't take the stick over
+          e.currentTarget.setPointerCapture(e.pointerId); thumb.current = e.pointerId;
+          halt();
           at.current = { x: e.clientX, y: e.clientY };
           const st = stick.current!; st.classList.add("on"); st.style.left = `${e.clientX}px`; st.style.top = `${e.clientY}px`;
         }}
         onPointerMove={(e) => {
-          if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+          if (thumb.current !== e.pointerId) return;
           const x = (e.clientX - at.current.x) / REACH, y = (e.clientY - at.current.y) / REACH, d = Math.hypot(x, y), k = d > 1 ? 1 / d : 1;
           nub(x * k * REACH, y * k * REACH);
-          if (d < DEAD) c.move(0, 0); else c.move(x * k, -y * k);
+          moving.current = d >= DEAD;
+          if (moving.current) c.move(x * k, -y * k); else c.move(0, 0);
         }}
-        onLostPointerCapture={() => { c.move(0, 0); nub(0, 0); const st = stick.current; if (st) { st.classList.remove("on"); st.style.left = st.style.top = ""; } }} />
+        onPointerCancel={halt} // the phone took the finger (a call, a system swipe): that is not leaving the stick there
+        onLostPointerCapture={(e) => {
+          if (thumb.current !== e.pointerId) return;
+          thumb.current = null;
+          if (moving.current && alive) stick.current?.classList.add("kept"); else halt();
+        }} />
       <div className="tc-half tc-look" aria-label="Look around" onPointerDown={grab} onPointerMove={drag} onLostPointerCapture={drop} />
       <div className="tc-stick" ref={stick}><i /></div>
 
@@ -85,7 +104,7 @@ export function TouchControls({ c, s, t, onPause, onBuy }: { c: Controls; s: Hud
         );
       })}
       {/* always there, only hidden: a button that goes while a thumb holds it would never hear the thumb lift */}
-      {teams && <Key name="use" label={use ?? "Use"} style={{ ...place("use", t), visibility: use ? "visible" : "hidden" }} down={() => c.hold("use", true)} up={() => c.hold("use", false)}><b>{use}</b></Key>}
+      {teams && <Key name="use" label={use ?? "Use"} style={{ ...place("use", t), visibility: use ? "visible" : "hidden" }} down={() => { if (thumb.current === null) halt(); c.hold("use", true); }} up={() => c.hold("use", false)}><b>{use}</b></Key>}
       {teams && s.phase === "buy" && s.me.alive && <Key name="buy" label="Shop" style={place("buy", t)} down={() => {}} up={onBuy}><b>◆ {s.me.funds.toLocaleString("en-US")} Shop</b></Key>}
       <Key name="pause" label="Pause" down={onPause}><I d="M9 5v14M15 5v14" /></Key>
     </div>

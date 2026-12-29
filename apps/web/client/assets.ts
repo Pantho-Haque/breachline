@@ -7,23 +7,32 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { buildGuns, GUN_FILES, type GunModel } from "./guns";
-import { fileUrl } from "./store";
+import { fileUrl, place } from "./store";
+import { isTouch } from "../lib/touch"; // relative: unit tests load this file without the @ alias
 
 const BASE = process.env.NEXT_PUBLIC_ASSETS_URL || "/assets";
 const FORMAT = process.env.NEXT_PUBLIC_ASSET_FORMAT === "glb" ? "glb" : "fbx";
+/** Phones read the same models with half-size pictures (tools/convert.mjs): a third of the memory, no difference on their screen. */
+const SMALL = () => (FORMAT === "glb" && isTouch() ? "small/" : "");
+/** The full gun's file. */
+export const gunFile = (id: string) => `${BASE}/guns/${SMALL()}${id}.glb`;
 
 export const CLIPS = [
   "rifle-idle", "rifle-aim-idle", "pistol-idle", "walk-forward", "walk-back", "strafe-left", "strafe-right", "run-forward",
-  "crouch-idle", "crouch-walk", "crouch-walk-back", "jump", "fire-walk", "crouch-fire", "reload-walk", "reload-crouch",
+  "crouch-idle", "crouch-walk", "crouch-walk-back", "jump", "fire-walk", "crouch-fire",
   "hit", "death-front", "death-back", "death-right", "death-backward", "throw", "kneel-idle", "knife",
 ] as const;
-export type ClipName = (typeof CLIPS)[number];
+/** The body planting and defusing (tools/charge/pack.py), in charge.glb with the Charge itself. They run on the rules' clock: render.ts sets their time. */
+export const WORK_CLIPS = ["plant", "defuse"] as const;
+export type ClipName = (typeof CLIPS)[number] | (typeof WORK_CLIPS)[number];
 const HIPS = /Hips\.position$/;
 
 export interface HeroAsset { model: THREE.Group; scale: number; hips: number; }
 export interface Assets {
   heroes: Map<string, HeroAsset>;
-  /** Weapon id → gun model (empty when assets-src/guns is missing: box guns then). */
+  /** The Charge, its moving parts on bones, and its clips: "folded", "plant", "defuse" (charge.ts). */
+  charge: { scene: THREE.Object3D; clips: THREE.AnimationClip[] };
+  /** Weapon id → gun model (empty when assets-src/guns/game is missing: plain bars then). */
   guns: Map<string, GunModel>;
   /** The clip set for one hero: hips movement scaled to that hero's skeleton. */
   clipsFor(heroId: string): Map<ClipName, THREE.AnimationClip>;
@@ -45,6 +54,19 @@ export function stripRootMotion(clip: THREE.AnimationClip, all = false) {
   if (!t) return;
   const v = t.values, up = upAxis(v);
   for (let i = 0; i < v.length; i += 3) for (let k = 0; k < 3; k++) if (all || k !== up) v[i + k] = v[k]!;
+}
+
+/** The throw clip plays with the grenade for 1.4 s before the arm swings; without that it lets go ~0.6 s in, when the rules and the demo let go. */
+const THROW_LEAD = 1.4;
+/** The clip without its first `t` seconds. */
+export function startAt(clip: THREE.AnimationClip, t: number) {
+  for (const k of clip.tracks) {
+    const n = k.getValueSize(), first = [...k.InterpolantFactoryMethodLinear(new Float32Array(n)).evaluate(t)];
+    const keep = [...k.times.keys()].filter((i) => k.times[i]! > t);
+    k.values = Float32Array.from([...first, ...keep.flatMap((i) => [...k.values.slice(i * n, i * n + n)])]);
+    k.times = Float32Array.from([0, ...keep.map((i) => k.times[i]! - t)]);
+  }
+  clip.duration -= t;
 }
 
 /**
@@ -97,6 +119,9 @@ function toStandard(root: THREE.Object3D) {
   });
 }
 
+/** A hero's light copy for further off ("<name>_far", tools/cast/pack.py): on the same bones and pictures as the full one. */
+export const isFar = (o: THREE.Object3D) => o.name.endsWith("_far");
+
 async function loadObject(url: string, format = FORMAT): Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }> {
   if (format === "glb") {
     const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(fileUrl(url));
@@ -114,6 +139,7 @@ export async function loadAssets(heroIds: string[]): Promise<Assets> {
     // Bone lengths differ between Mixamo characters (one is 10x the others), so clips drive rotations only;
     // each hero keeps its own bone offsets. The hips also move (crouch, jump, falls), rescaled per hero below.
     clip.tracks = clip.tracks.filter((t) => t.name.endsWith(".quaternion") || HIPS.test(t.name));
+    if (name === "throw") startAt(clip, THROW_LEAD);
     stripRootMotion(clip, name === "jump");
     clips.set(name, clip);
   };
@@ -128,13 +154,21 @@ export async function loadAssets(heroIds: string[]): Promise<Assets> {
       });
   // Guns and heroes are glb in both modes: raw files locally, meshopt-compressed for deploys.
   const gunScenes = new Map<string, THREE.Object3D>();
-  const gunJob = Promise.all(GUN_FILES.map((f) => loadObject(`${BASE}/guns/${f}.glb`, "glb").then(({ scene }) => { gunScenes.set(f, scene); }, () => {})));
+  const gunJob = Promise.all(GUN_FILES.map((f) => loadObject(`${BASE}/guns/far/${f}.glb`, "glb").then(({ scene }) => { gunScenes.set(f, scene); }, () => {})));
+  let charge!: Assets["charge"], man = 0; // man: how high the hips of the body in charge.glb stand (its clips' yardstick)
   await Promise.all([
     gunJob,
+    loadObject(`${BASE}/charge.glb`, "glb").then(({ scene, animations }) => {
+      const rig = scene.getObjectByName("charge_rig")!;
+      man = scene.getObjectByName("mixamorigHips")!.position.length();
+      charge = { scene: rig, clips: animations.map((a) => new THREE.AnimationClip(a.name, a.duration, a.tracks.filter((t) => !t.name.startsWith("mixamorig")))) };
+      for (const name of WORK_CLIPS) { const a = animations.find((x) => x.name === name)!; keep(name, new THREE.AnimationClip(name, a.duration, a.tracks.filter((t) => t.name.startsWith("mixamorig")))); }
+    }),
     ...animJobs,
     ...heroIds.map(async (id) => {
-      const { scene } = await loadObject(`${BASE}/heroes/${id}.glb`, "glb");
+      const { scene } = await loadObject(`${BASE}/heroes/${SMALL()}${id}.glb`, "glb");
       toStandard(scene);
+      scene.traverse((o) => { if (isFar(o)) o.visible = false; }); // only a match shows it (render.ts)
       const height = new THREE.Box3().setFromObject(scene).getSize(new THREE.Vector3()).y || 180;
       let hips = 0;
       scene.traverse((o) => { if (!hips && /Hips$/.test(o.name)) hips = o.position.length(); });
@@ -149,10 +183,11 @@ export async function loadAssets(heroIds: string[]): Promise<Assets> {
   // The animation rig's standing hip height: the yardstick for each hero's hips scale.
   const ref = hipsTrack(clips.get("rifle-idle") ?? [...clips.values()][0]!);
   const rigHips = ref ? Math.hypot(ref.values[0]!, ref.values[1]!, ref.values[2]!) : 0;
+  for (const name of WORK_CLIPS) { const v = hipsTrack(clips.get(name)!)?.values; if (v && rigHips) for (let i = 0; i < v.length; i++) v[i]! *= rigHips / man; }
   const perHero = new Map<string, Map<ClipName, THREE.AnimationClip>>();
   return {
-    heroes,
-    guns: buildGuns(gunScenes),
+    heroes, charge,
+    guns: buildGuns(gunScenes, async (id) => { await place(gunFile(id)); return (await loadObject(gunFile(id), "glb")).scene; }),
     clipsFor(heroId) {
       let set = perHero.get(heroId);
       if (set) return set;
@@ -191,7 +226,7 @@ function measurePose(model: THREE.Object3D, hipsBone: THREE.Object3D, mixer: THR
   let lowest = Infinity;
   model.traverse((o) => {
     const mesh = o as THREE.SkinnedMesh;
-    if (!mesh.isSkinnedMesh || /Cloak/i.test(mesh.name)) return; // a cloak hangs free at runtime (render.ts hangCloak)
+    if (!mesh.isSkinnedMesh || isFar(mesh) || /Cloak/i.test(mesh.name)) return; // a cloak hangs free at runtime (render.ts hangCloak)
     for (let i = 0, n = mesh.geometry.getAttribute("position").count; i < n; i++) {
       mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld);
       if (v.y < lowest) lowest = v.y;
@@ -263,7 +298,7 @@ function solePoints(model: THREE.Object3D): Soles {
   const v = new THREE.Vector3(), out: Soles = [];
   model.traverse((o) => {
     const mesh = o as THREE.SkinnedMesh, at: number[] = [];
-    if (!mesh.isSkinnedMesh) return;
+    if (!mesh.isSkinnedMesh || isFar(mesh)) return;
     for (let i = 0, n = mesh.geometry.getAttribute("position").count; i < n; i++) if (mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld).y < 0.07) at.push(i);
     const step = Math.max(1, Math.floor(at.length / 250));
     if (at.length) out.push({ mesh, at: at.filter((_, i) => i % step === 0) });

@@ -4,22 +4,23 @@ import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js
 import { HEROES, TALONS, WEAPONS, heroById, type Gesture, type GameEvent, type GameMap, type Match, type Player, type Seen, type Vec, type Wound } from "@tokkor/game";
 import { Solid } from "./solid";
 import { bodyOf, hitBody, type Body, type Part } from "./body";
-import type { Assets, ClipName } from "./assets";
-import { GRIP_SHIFT, KNIFE_LEFT_WRIST, SUPPRESSED, adsPose, sightGlass, VIEW_BODY, VIEW_CHARGE, VIEW_ELBOW, VIEW_MOTION, VIEW_POSE, VIEW_REACH, VIEW_SCALE, gripPose, grips, gunMesh, handRig, holdClip, holdKind, measureHolds, viewArms, type GripPose, type HandRig, type Holds } from "./guns";
-import { aim, armIK, holdGun, stand, stanceOf, tpGrip, turnWorld, unbend, type Arm, type Stance, type TpGrip } from "./stance";
+import { WORK_CLIPS, isFar, type Assets, type ClipName } from "./assets";
+import { SUPPRESSED, VIEW_WORK, gunMesh, holdKind, nearGun, picturesOf, sightGlass, viewOf } from "./guns";
+import { BY_HAND, C, Ci, Handling, bendFingers, doing, gunData, handAt0, handRest, poseGun, Recoil, type Doing } from "./handling";
+import { aim, armIK, armRest, fpArm, holdGun, rollSkin, stand, stanceOf, turnWorld, unbend, type Arm, type FpArm, type Stance } from "./stance";
 import { blobShadow, buildWorld } from "./world";
 import type { Traffic } from "./traffic";
-import { ARM_BONES, fpArms, twistArm, type ArmChain } from "./fparms";
+import { ARM_BONES, fpArms, squareElbow, twistArm, type ArmChain } from "./fparms";
 import { CAST_FX, Fx, auraOf, noAura, rimLight } from "./fx";
 import { ChargeBlast } from "./blast";
 import { animateProp, propMesh, setBlades, type PropLook } from "./props";
-import { ChargeModel, PLANT_HOLD, chargeWork, workProgress } from "./charge";
+import { ChargeModel, KNEEL, chargeWork } from "./charge";
 import type { SiteSigns } from "./sites";
 import type { Settings } from "@/lib/storage";
 import { teamColors } from "@/lib/team";
 import { isTouch } from "../lib/touch"; // relative: unit tests load this file without the @ alias
 import { RETICLE_DEG, makeReticle, setReticle } from "./reticle";
-import { ACTION, LOAD, heldWeapon, newSample, poseParts, reloadAvatarGun, reloadGrips, reloadPlan, reloadProgress, samplePlan, type Anchor, type Sample } from "./reload";
+import { heldWeapon, reloadProgress, wasEmpty } from "./reload";
 
 interface Avatar {
   root: THREE.Group;
@@ -44,50 +45,48 @@ interface Avatar {
   death: ClipName;
   /** Delivery Bhai's cloak: its bone chain top → bottom and each bone's length (world metres); hung by hangCloak(). */
   cloak: { bones: THREE.Object3D[]; lens: number[] } | null;
-  /** Planting / defusing the Charge: bones the pose bends, its blend (0..1) and the hands' last targets (kept while it fades out). */
-  work: { spine: THREE.Object3D[]; right: Arm; left: Arm } | null;
+  /** Planting / defusing the Charge: the arms, the blend (0..1) and the hands' last places (kept while it fades out). */
+  work: { spine: THREE.Object3D[]; right: Arm; left: Arm; foot: FrontFoot | null } | null;
   workW: number;
   workKind: "plant" | "defuse";
-  workL: THREE.Vector3;
-  workR: THREE.Vector3;
+  workAt: [WorkHand, WorkHand]; // right, left
   /** Casting: the hands' prop holders (scale undone like the gun's), the props in them by look, the cast being shown. */
   hands: [THREE.Group, THREE.Group] | null; // left, right
   props: Map<string, THREE.Object3D>;
   castAt: number;
   phase: number; // where in a loop this body starts
-  /** The gun held properly (stance.ts); null on a model without finger bones. */
+  /** The gun held properly (stance.ts); null on a model without finger bones. `holds`: this hero with this gun. */
   stance: Stance | null;
+  holds: Handling | null;
+  doing: Doing;
+  /** The full skin and the light one further off (assets.ts), each with its outline. */
+  near: THREE.Object3D[]; far: THREE.Object3D[];
 }
 
-type Kind = ReturnType<typeof holdKind>;
-const KINDS: Kind[] = ["long", "pistol", "knife"];
+interface WorkHand { size: number; wrist: THREE.Vector3; turn: THREE.Quaternion }
+/** `size`: the hand on the model as scaled, wrist to the index finger's knuckle (metres). */
+const workHand = (hand?: THREE.Object3D): WorkHand => {
+  const k = hand?.children.find((c) => /Index1$/.test(c.name));
+  return { size: k ? k.getWorldPosition(new THREE.Vector3()).distanceTo(hand!.getWorldPosition(new THREE.Vector3())) : 0.116, wrist: new THREE.Vector3(), turn: new THREE.Quaternion() };
+};
+
 /**
- * First-person body: a second copy of a hero under the gun camera, so the arms are its own. The body is posed by
- * the hold clip and anchored by the neck (VIEW_BODY); the gun sits at VIEW_POSE and both arms reach it by IK.
- * Each hand takes the weapon's grip (guns.ts grips(): where the palm closes, which way it faces, how the fingers
- * curl). Reloading, reloadHands() takes the hands off the grips (reload.ts: the magazine swap, the action worked).
- * With ikW < 1 the IK and the curls fade toward the clip's own pose and the gun follows the clip's right hand.
+ * First-person body: a second copy of a hero under the gun camera, so the arms are its own. The gun sits before the eye as
+ * it was posed in Blender (guns.ts viewOf), and both arms come from below the picture to where the hands are on it right now
+ * (handling.ts: held, reloaded, its bolt worked). The clips move only the body planting and defusing.
  */
 interface FpBody {
   root: THREE.Group; // child of the viewmodel, untransformed: holds the body and the gun
-  body: THREE.Group; // the model, turned to face -z (and VIEW_BODY's turn) with its neck at VIEW_BODY's
+  body: THREE.Group; // the model, turned to face -z, its neck under the eye
   mixer: THREE.AnimationMixer;
   actions: Map<ClipName, THREE.AnimationAction>;
   current: THREE.AnimationAction | null;
-  necks: Record<Kind, THREE.Vector3>; // neck bone in model space, per hold pose
-  reach: number; // shoulder → wrist, metres: shorter arms stand the body further forward
-  gunScale: number; // undoes the hand's world scale (one hero's bones are 10x the others)
-  right: Arm;
-  left: Arm | null;
-  guns: Map<string, THREE.Object3D>;
-  hold: THREE.Matrix4; // the current gun in right-hand space
-  wrist: THREE.Vector3; // the right hand in gun space (palm on the grip)
-  rigs: [HandRig, HandRig | null]; // right, left: finger bones for the grips
+  neck: THREE.Vector3; // in the model's rest pose
+  right: Arm; left: Arm;
+  arms: [FpArm, FpArm]; // right, left
+  guns: Map<string, { gun: THREE.Object3D; near: THREE.Object3D | null; h: Handling }>;
   twist: [ArmChain | null, ArmChain | null]; // right, left: the forearm twist rigs (fparms.ts)
-  ik: { wrist: THREE.Vector3; elbow: THREE.Vector3; turn: THREE.Quaternion | null }; // left hand on the current gun, gun-local
-  curlBones: THREE.Object3D[]; // both hands' finger bones and their turns on the current gun
-  curlQ: THREE.Quaternion[];
-  ikW: number; // IK blend (1: the arms on the gun)
+  work: [WorkHand, WorkHand]; // right, left: on the Charge
 }
 
 const ONE_SHOT = new Set<Pose>(["death-front", "death-back", "death-right", "death-backward", "knife", "throw", "hit", "jump"]);
@@ -126,7 +125,7 @@ const ready = (knife: THREE.AnimationClip | undefined) => {
 const LEGS = new Map<Pose, string>(); // "<clip>/legs" action keys, built once instead of every frame
 const legsKey = (name: Pose) => { let k = LEGS.get(name); if (!k) LEGS.set(name, (k = `${name}/legs`)); return k; };
 /** First-person gun: own layer and a narrow camera, so it doesn't stretch at the game FOV. */
-const VM_LAYER = 1, VM_FOV = 70; // wider than it was (52): the arms and gun read ~0.7x as big, about a fifth of the view
+const VM_LAYER = 1, VM_FOV = 60; // Blender's is 54; a little wider, so the gun leaves more of the street in view
 
 /**
  * Spent casings from your own gun, in first person: a pool of 12 brass cases (one draw call, the viewmodel's camera
@@ -163,17 +162,6 @@ class Casings {
   }
 }
 
-/**
- * Where the eye goes when aiming (render.ts gunTarget): a red-dot's window centre, the eye right on it; otherwise the
- * gun's top edge (iron sights) and the gun's ADS pose. A red-dot also gets its tinted glass (first person only).
- */
-function aimThrough(gun: THREE.Object3D, id: string) {
-  const sight = gun.userData.sight as THREE.Vector3 | undefined;
-  gun.userData.top = sight ? sight.y : new THREE.Box3().setFromObject(gun).max.y;
-  gun.userData.ads = sight ? { ...adsPose(id), below: 0 } : adsPose(id);
-  if (sight) gun.add(sightGlass(sight));
-}
-
 export class Renderer {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -183,15 +171,16 @@ export class Renderer {
   private vmCamera = new THREE.PerspectiveCamera(VM_FOV, 1, 0.01, 5);
   private guns = new Map<string, THREE.Object3D>();
   private bodies = new Map<string, FpBody | null>();
-  private kick = 0;
+  private kick = 0; // a thrown blade's flick; guns have their own recoil (handling.ts)
+  private recoil = new Recoil();
   private kickE = 0; // kick eased: a fast rise and a smooth settle instead of a one-frame jump
   private reticle = makeReticle(VM_LAYER); // the aimed sight (reticle.ts)
   private casings = new Casings(VM_LAYER);
-  private ejectedAt = -1; // a shotgun blast is many pellet events in one step: one case
+  private ejectAt = Infinity; // when the next case leaves the gun: at once, or when its bolt or pump is worked
   private sight = false; // the gun in hand has one
   private sway = { x: 0, y: 0, yaw: NaN, pitch: 0, side: 0 }; // the gun trailing a turn; `side`: trailing a strafe (eased m/s)
   private flash: THREE.PointLight;
-  private charge = new ChargeModel();
+  private charge: ChargeModel;
   sites: SiteSigns;
   private barrier: THREE.Group;
   private worldReady: Promise<void>;
@@ -203,6 +192,7 @@ export class Renderer {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: settings.preset !== "low" || isTouch(), stencil: true, powerPreference: "high-performance" });
     this.baseRatio = Math.min(settings.preset === "high" ? 2 : settings.preset === "medium" || isTouch() ? 1.5 : 1, devicePixelRatio); // 1 looks blurred on a phone or a sharp laptop screen; adaptResolution lowers it if it's slow
     if (isTouch()) { this.minRatio = Math.min(1.25, devicePixelRatio); this.fastest = 1000 / 60; }
+    if (isTouch() || settings.preset === "low") this.nearTo = 3 * 0.6;
     this.renderer.setPixelRatio(this.baseRatio);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     // Khronos PBR Neutral: keeps hero and site colours true (ACES skewed reds and clipped fire/flash highlights)
@@ -245,6 +235,7 @@ export class Renderer {
     this.scene.traverse((o) => { if ((o as THREE.Light).isLight) o.layers.enable(VM_LAYER); });
 
     this.sites = world.sites;
+    this.charge = new ChargeModel(assets.charge);
     this.scene.add(this.charge.group); // hidden until needed; warm() compiles it
     this.charge.held.traverse((o) => o.layers.set(VM_LAYER));
     this.viewmodel.add(this.charge.held); // the planter's own view of it (hidden until then; warm() compiles it too)
@@ -314,7 +305,9 @@ export class Renderer {
     for (const p of m.players) this.avatar(p); // ally name tags too: their sprite program is the pings'
     // both looks uploaded now (the one not on show would upload mid-game: in sight, or when the carrier plants)
     for (const a of this.avatars.values()) if (a.tagMaps) for (const t of a.tagMaps) this.renderer.initTexture(t);
-    this.setViewmodel(m.players.find((p) => p.id === this.localId));
+    const me = m.players.find((p) => p.id === this.localId);
+    await this.bringGuns(me);
+    this.setViewmodel(me);
     // first-person bodies for the whole team (shown when spectating a teammate): in the scene while compiling,
     // so their materials (not the avatars' rim-lit copies) are ready for the gun pass
     const spare: THREE.Object3D[] = [];
@@ -367,11 +360,17 @@ export class Renderer {
       mesh.castShadow = false; // shadow map is static; blobShadow() stands in
     });
     const body = bodyOf(model); // before the outline adds its own skinned meshes
-    if (enemy) outline(model, team.enemy, this.outlinePx, this.settings.preset !== "low" && !isTouch());
+    const near: THREE.Object3D[] = [], far: THREE.Object3D[] = [];
+    model.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) (isFar(o) ? far : near).push(o); });
+    if (near.length === 1 && far.length === 1) (far[0] as THREE.SkinnedMesh).bind((near[0] as THREE.SkinnedMesh).skeleton, (far[0] as THREE.SkinnedMesh).bindMatrix); // one skeleton to keep up to date
+    if (enemy) for (const l of [near, far]) l.push(...outline(l as THREE.SkinnedMesh[], team.enemy, this.outlinePx, this.settings.preset !== "low" && !isTouch()));
+    for (const o of far) o.visible = !near.length;
     const root = new THREE.Group();
     root.add(model);
-    // The gun rides the right hand; its holder undoes the skeleton's scale (one hero's bones are 10x the others).
+    const stance = stanceOf(p.hero, model); // it reads the rest pose
+    // The gun hangs on the body, not on a hand: either hand may leave it to work it (stance.ts holdGun).
     const gun = new THREE.Group();
+    root.add(gun);
     let hand: THREE.Object3D | undefined;
     model.traverse((o) => { if (!hand && /RightHand$/.test(o.name)) hand = o; });
     let left: THREE.Object3D | undefined;
@@ -382,8 +381,6 @@ export class Renderer {
       left.add(hands[0]); hand.add(hands[1]);
       for (const h of hands) h.scale.setScalar(1 / h.parent!.getWorldScale(new THREE.Vector3()).x);
     }
-    if (hand) { gun.scale.setScalar(1 / hand.getWorldScale(new THREE.Vector3()).x); hand.add(gun); }
-    else { gun.position.set(-0.16, 1.32, 0.3); gun.rotation.y = Math.PI; root.add(gun); }
     const marker = new THREE.Sprite(new THREE.SpriteMaterial({ color: team.enemy, depthTest: false, transparent: true }));
     marker.scale.set(0.35, 0.35, 1);
     marker.position.y = 2.25;
@@ -410,13 +407,13 @@ export class Renderer {
     let hash = 0;
     for (const ch of p.id) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
     a = { root, clips: this.assets.clipsFor(p.hero), mixer: new THREE.AnimationMixer(model), actions: new Map(), current: null, over: null, gun, marker, glow, tags, tagMaps, lastFire: -9, knifeAt: -9, body, hit: flinchBones(model), death: DEATHS[hash % DEATHS.length]!, cloak: cloakChain(model),
-      work: workBones(model), workW: 0, workKind: "plant", workL: new THREE.Vector3(), workR: new THREE.Vector3(), hands, props: new Map(), castAt: -1, phase: (hash % 997) / 997, stance: null };
+      work: workBones(model), workW: 0, workKind: "plant", workAt: [workHand(hand), workHand(left)], hands, props: new Map(), castAt: -1, phase: (hash % 997) / 997, stance, holds: null, doing: { T: 0, since: -1 }, near, far };
     this.avatars.set(p.id, a);
-    if (a.work) a.stance = stanceOf(p.hero, model, a.work.right, a.work.left, a.work.spine[1]!, a.mixer, a.clips); // first: it reads the rest pose
-    if (hand) gun.userData.holds = measureHolds(hand, a.mixer, a.clips);
     return a;
   }
   localTeam: number | null = null;
+  /** Bodies nearer than about 10 m (3 m on a phone or in the low setting) are drawn in full, the others light: metres times half the view's height. */
+  private nearTo = 10 * 0.6;
   /** The rules' eyes on the screen (Match.seen): shots start where the camera is and meet the bodies as last drawn. */
   readonly seen: Seen = {
     cover: (b, o, d, t) => (this.solid ? this.solid.meets(b, o, d, t) : t),
@@ -467,11 +464,10 @@ export class Renderer {
     return act;
   }
 
-  /** Upper-body clip layered over the legs: reloading, or firing on the move (else the legs' clip is whole-body). */
+  /** Upper-body clip layered over the legs: firing on the move (else the legs' clip is whole-body; reloads are the hands': stance.ts). */
   private overlay(m: Match, p: Player, a: Avatar): Pose | null {
     if (p.alive && castGesture(m, p) === "throw") return "throw";
     if (!p.alive || p.acting || p.crouching || !p.onGround || m.time - a.knifeAt < 0.6) return null;
-    if (p.reloadUntil > m.time) return "reload-walk";
     const f = -p.vel.x * Math.sin(p.yaw) - p.vel.z * Math.cos(p.yaw);
     const moving = Math.hypot(p.vel.x, p.vel.z) > 0.4;
     if (p.slot === "knife") return moving ? KNIFE_READY : null; // the walks carry a rifle: keep the knife held ready on every hero
@@ -480,18 +476,19 @@ export class Renderer {
 
   private pickClip(m: Match, p: Player, a: Avatar): Pose {
     if (!p.alive) return clip(a.death);
+    const work = chargeWork(m, p);
+    if (work) return clip(work, 0); // on the rules' clock: render() sets its time
     if (p.acting || castGesture(m, p) === "kneel") return clip("kneel-idle");
     if (m.time - a.knifeAt < 0.6) return clip("knife", 1.4);
     if (!p.onGround) return clip("jump");
     const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw), rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw);
     const f = p.vel.x * fx + p.vel.z * fz, r = p.vel.x * rx + p.vel.z * rz, s = Math.hypot(p.vel.x, p.vel.z);
-    const firing = m.time - a.lastFire < 0.25, reloading = p.reloadUntil > m.time;
+    const firing = m.time - a.lastFire < 0.25;
     if (p.crouching) {
-      if (reloading) return clip("reload-crouch");
       if (s > 0.4) return stride(f < -0.3 ? "crouch-walk-back" : "crouch-walk", s);
       return clip(firing ? "crouch-fire" : "crouch-idle");
     }
-    // standing reloads and fire on the move: overlay() layers the upper body over these
+    // fire on the move: overlay() layers the upper body over these
     if (s > 3.6 && f > s * 0.5) return stride("run-forward", s);
     if (s > 0.4) {
       if (Math.abs(r) > Math.abs(f)) return stride(r > 0 ? "strafe-right" : "strafe-left", s);
@@ -501,48 +498,47 @@ export class Renderer {
   }
 
   /**
-   * After the clip (kneel-idle): planting, the body kneels just behind the spot (the rules put the Charge at the
-   * planter's feet; the rules' position stays there) and both hands carry it down and press it in; defusing, the body turns to
-   * the Charge and the hands work on it, tapping in time with the defuse ticks. The spine leans over it, further the
-   * further away it is. `k` is the progress, null while the pose fades out (the hands keep their last targets).
+   * After the clip ("plant" / "defuse"): the body kneels where the clip has it, KNEEL from the Charge, and both hands go
+   * exactly where the Charge's own clip says (charge.ts hand()), whatever this hero's height and arms. Planting, the rules
+   * put the Charge at the player's feet, so the body is drawn that far behind it; defusing, it turns to the Charge and
+   * comes up to it. `on`: at work now (else the pose fades out and the hands keep their last places).
    */
-  private workPose(a: Avatar, bones: NonNullable<Avatar["work"]>, k: number | null, at: Vec, now: number) {
-    const w = THREE.MathUtils.smoothstep(a.workW, 0, 1), c = this.charge.group.position, defuse = a.workKind === "defuse";
-    if (defuse) { // face the Charge
+  private workPose(a: Avatar, bones: NonNullable<Avatar["work"]>, on: boolean, at: Vec) {
+    const w = THREE.MathUtils.smoothstep(a.workW, 0, 1), c = this.charge.group.position;
+    if (a.workKind === "defuse") {
       const face = Math.atan2(c.x - at.x, c.z - at.z), d = face - a.root.rotation.y;
       a.root.rotation.y += Math.atan2(Math.sin(d), Math.cos(d)) * w;
     }
-    const ry = a.root.rotation.y, fx = Math.sin(ry), fz = Math.cos(ry); // the body's forward; right is (-fz, fx)
-    // ponytail: render-only shuffles (the player's position stays; shots meet the body as
-    // drawn): planting, behind the spot; defusing from up to 1.6 m (bots use it from 1.2), up to 35 cm closer.
-    if (!defuse) a.root.position.add(WK_A.set(-fx * PLANT_HOLD.back + fz * PLANT_HOLD.left, 0, -fz * PLANT_HOLD.back - fx * PLANT_HOLD.left).multiplyScalar(w));
-    else a.root.position.add(WK_A.set(fx, 0, fz).multiplyScalar(THREE.MathUtils.clamp(Math.hypot(c.x - at.x, c.z - at.z) - 0.6, 0, 0.35) * w));
+    const ry = a.root.rotation.y, fx = Math.sin(ry), fz = Math.cos(ry); // the body's forward
+    // ponytail: render-only shuffle (the player's position stays; shots meet the body as drawn). Defusing from the full
+    // 1.6 m, the last 30 cm are the arms'; planting with a wall behind, the body stops at the wall.
+    let by = a.workKind === "defuse" ? THREE.MathUtils.clamp(Math.hypot(c.x - at.x, c.z - at.z) - KNEEL, -0.3, 0.8) : -KNEEL;
+    if (by < 0 && this.solid) by = -Math.max(0, Math.min(-by, (this.solid.cast({ x: at.x, y: at.y + 0.6, z: at.z }, { x: -fx, y: 0, z: -fz }, 0, -by + 0.2) ?? 9) - 0.2));
+    a.root.position.x += fx * by * w; a.root.position.z += fz * by * w;
     a.root.updateMatrixWorld(true);
-    if (k !== null) {
-      if (defuse) {
-        // at the Charge's near side, the hands taking turns (each at 2 Hz: together the 4 Hz defuse tick)
-        const dx = at.x - c.x, dz = at.z - c.z, l = Math.hypot(dx, dz) || 1, tap = Math.sin(now * Math.PI * 4) * 0.03;
-        WK_A.set(c.x + (dx / l) * 0.12, c.y + 0.52, c.z + (dz / l) * 0.12); // wrists over the panel, palms on it
-        a.workR.copy(WK_A).add(WK_B.set(-fz * 0.08, tap, fx * 0.08));
-        a.workL.copy(WK_A).add(WK_B.set(fz * 0.08, -tap, -fx * 0.08));
-      } else {
-        // wrists over the side grips while it goes down, then both palms on the cap, pressing on each plant tick
-        const press = THREE.MathUtils.smoothstep(k, 0.2, 0.4), push = this.charge.flash * 0.03;
-        const g = this.charge.group;
-        a.workR.lerpVectors(g.localToWorld(WK_A.set(0.2, 0.32, 0.02)), g.localToWorld(WK_B.set(0.08, 0.55 - push, 0.05)), press);
-        a.workL.lerpVectors(g.localToWorld(WK_A.set(-0.2, 0.32, 0.02)), g.localToWorld(WK_B.set(-0.08, 0.55 - push, 0.05)), press);
-      }
+    let short = 0; // arms shorter than the clip's: the body comes that much closer
+    for (let i = 0; i < 2; i++) {
+      const arm = i ? bones.left : bones.right, h = a.workAt[i]!;
+      if (on) this.charge.hand(i ? "Left" : "Right", h.size, h.wrist, h.turn);
+      const s = arm[0].getWorldPosition(WK_A), e = arm[1].getWorldPosition(WK_B), t = WK_T.subVectors(h.wrist, s), reach = 0.995 * (e.distanceTo(s) + e.distanceTo(arm[2].getWorldPosition(WK_P)));
+      const f = t.x * fx + t.z * fz, side = t.lengthSq() - f * f; // ahead, and all the rest
+      if (t.length() > reach) short = Math.max(short, f - Math.sqrt(Math.max(0, reach * reach - side)));
     }
-    // lean over it: the two upper spine bones, about the body's left (forward = down); then the shoulders levelled
-    // (kneel-idle aims a pistol, its right shoulder 15-20 cm up and out of reach of the floor)
-    WK_AX.set(fz, 0, -fx);
-    const far = THREE.MathUtils.clamp(Math.hypot(c.x - a.root.position.x, c.z - a.root.position.z) - 0.5, 0, 0.7);
-    for (const s of bones.spine) turnWorld(s, WK_AX, (0.34 + far * 0.4) * w);
-    const r = bones.right[0].getWorldPosition(WK_A), l = bones.left[0].getWorldPosition(WK_B);
-    turnWorld(bones.spine[1]!, WK_AX.set(fx, 0, fz), Math.atan2(r.y - l.y, Math.hypot(r.x - l.x, r.z - l.z)) * w);
-    // elbows out to the sides and a little back
-    armIK(bones.right, WK_T.copy(a.workR), WK_P.copy(a.workR).add(WK_B.set(-fz * 0.4 - fx * 0.2, -0.25, fx * 0.4 - fz * 0.2)), w);
-    armIK(bones.left, WK_T.copy(a.workL), WK_P.copy(a.workL).add(WK_B.set(fz * 0.4 - fx * 0.2, -0.25, -fx * 0.4 - fz * 0.2)), w);
+    if (short > 0) { short = Math.min(short, 0.3) * w; a.root.position.x += fx * short; a.root.position.z += fz * short; a.root.updateMatrixWorld(true); }
+    if (bones.foot) { // legs differ in length: the front sole goes flat on the floor, the knee the clip's way
+      const { leg, toe, toeRest, ankle, up } = bones.foot, t = leg[2].getWorldPosition(WK_T);
+      t.y = at.y + ankle;
+      armIK(leg, t, leg[1].getWorldPosition(WK_P), w);
+      const now = WK_A.copy(up).applyQuaternion(leg[2].getWorldQuaternion(WK_Q));
+      aim(leg[2], now, WK_B.copy(now).lerp(WK_P.set(0, 1, 0), w));
+      toe.quaternion.slerp(toeRest, w);
+    }
+    for (let i = 0; i < 2; i++) {
+      const arm = i ? bones.left : bones.right, h = a.workAt[i]!;
+      armIK(arm, WK_T.copy(h.wrist), arm[1].getWorldPosition(WK_P), w); // the elbow goes the clip's way
+      turnHand(arm[2], h.turn, w);
+      arm[2].updateWorldMatrix(false, true);
+    }
   }
 
   /**
@@ -612,10 +608,10 @@ export class Renderer {
       if (e.t === "shot") {
         const a = this.avatars.get(e.id);
         if (a) {
-          if (e.weapon !== "knife") a.lastFire = m.time;
+          if (e.weapon !== "knife") { a.lastFire = m.time; a.stance?.recoil.shot(m.time); }
           else { a.knifeAt = m.time; if (a.current === "knife") a.actions.get("knife")?.reset(); } // every swing restarts the clip
         }
-        if (e.weapon === "knife") { if (e.id === viewer) this.kick = 0.6; continue; }
+        if (e.weapon === "knife") continue;
         if (!SUPPRESSED.has(e.weapon) && e.weapon !== "talons") this.traffic.shot(e.from); // a quiet gun stays quiet
         let from = SHOT_FROM.set(e.from.x, e.from.y - 0.1, e.from.z); // scratch: Fx.shot copies what it keeps
         if (e.weapon === "talons") { // a blade leaves the throwing hand: no muzzle, no flash, a light flick
@@ -629,7 +625,8 @@ export class Renderer {
           continue;
         }
         if (e.id === viewer) {
-          this.kick = 1;
+          this.recoil.shot(m.time);
+          if (e.weapon !== "needle") this.ejectAt = m.time + ejectDelay(e.weapon); // a revolver keeps its cases
           this.flash.intensity = SUPPRESSED.has(e.weapon) ? 1.2 : 6;
           const gun = this.vmGun;
           if (gun && this.viewmodel.visible) { // scoped: the gun is hidden, the tracer starts at the eye
@@ -638,11 +635,6 @@ export class Renderer {
             this.flash.position.copy(p);
             const k = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / Math.tan(THREE.MathUtils.degToRad(VM_FOV / 2));
             from = this.camera.localToWorld(p.set(p.x * k, p.y * k, p.z));
-            if (this.ejectedAt !== m.time) { // the ejection port: right side of the receiver, behind the muzzle
-              this.ejectedAt = m.time;
-              const mz = gun.userData.muzzle as THREE.Vector3, can = (gun.userData.can as number | undefined) ?? 0;
-              this.casings.eject(this.vmCamera.worldToLocal(gun.localToWorld(EJECT.set(0.02, mz.y + 0.012, (mz.z + can) * 0.3))));
-            }
           }
         } else if (a?.root.visible && a.gun.children[0]) {
           const gun = a.gun.children[0];
@@ -680,214 +672,107 @@ export class Renderer {
       const m = /(Head|Neck|(Left|Right)(Arm|ForeArm|Hand))$/.exec(o.name);
       if (m) bones[m[1]!] ??= o;
     });
-    const { RightArm, RightForeArm, RightHand: hand, Head: head, Neck: neck, LeftArm, LeftForeArm, LeftHand } = bones;
-    const rig = hand && handRig(hand, "Right"); // rest pose: before any clip runs
-    if (asset && model && hand && head && RightArm && RightForeArm && rig) {
-      model.scale.setScalar(asset.scale * (VIEW_SCALE[heroId] ?? 1));
-      const clips = this.assets.clipsFor(heroId), mixer = new THREE.AnimationMixer(model);
-      const necks = {} as Record<Kind, THREE.Vector3>;
-      const handScale = hand.getWorldScale(new THREE.Vector3()).x;
-      for (const kind of KINDS) {
-        const clip = clips.get(holdClip(kind));
-        mixer.stopAllAction();
-        if (clip) { mixer.clipAction(clip).play(); mixer.update(0); }
-        necks[kind] = (neck ?? head).getWorldPosition(new THREE.Vector3());
+    const { RightArm, RightForeArm, RightHand, Neck, LeftArm, LeftForeArm, LeftHand } = bones;
+    if (asset && model && Neck && RightArm && RightForeArm && RightHand && LeftArm && LeftForeArm && LeftHand) {
+      model.scale.setScalar(asset.scale);
+      const right: Arm = [RightArm, RightForeArm, RightHand], left: Arm = [LeftArm, LeftForeArm, LeftHand], R = handRest(heroId, model, "Right"), L = handRest(heroId, model, "Left"); // the rest pose, unturned
+      const arm = (side: "Right" | "Left"): FpArm => { const bs = side === "Right" ? right : left; return { rest: armRest(bs), bones: bs, hand: (side === "Right" ? R : L)!, side, fore: new THREE.Vector3(), upper: new THREE.Vector3(), set: false }; };
+      if (R && L) {
+        const clips = this.assets.clipsFor(heroId), mixer = new THREE.AnimationMixer(model), arms: FpBody["arms"] = [arm("Right"), arm("Left")], neck = Neck.getWorldPosition(new THREE.Vector3());
+        // Only the arms (closed at the cut, with forearm twist bones): the head (the camera is inside it), torso and legs
+        // would fill the view.
+        const work: FpBody["work"] = [workHand(RightHand), workHand(LeftHand)], chains = fpArms(model, ARM_BONES);
+        const twist: FpBody["twist"] = [chains.find((c) => c.side === "Right") ?? null, chains.find((c) => c.side === "Left") ?? null];
+        const actions = new Map<ClipName, THREE.AnimationAction>();
+        for (const name of WORK_CLIPS) { const clip = clips.get(name); if (clip) actions.set(name, mixer.clipAction(clip)); }
+        const body = new THREE.Group(), root = new THREE.Group();
+        body.rotation.y = Math.PI;
+        body.add(model);
+        root.add(body);
+        root.traverse((o) => o.layers.set(VM_LAYER));
+        b = { root, body, mixer, actions, current: null, neck, right, left, arms, guns: new Map(), twist, work };
       }
-      mixer.stopAllAction();
-      const at = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3());
-      const reach = at(RightArm).distanceTo(at(RightForeArm)) + at(RightForeArm).distanceTo(at(hand));
-      // Only the arms (closed at the cut, with forearm twist bones): the head (the camera is inside it), torso and legs
-      // would fill the view.
-      const chains = fpArms(model, ARM_BONES);
-      const twist: FpBody["twist"] = [chains.find((c) => c.side === "Right") ?? null, chains.find((c) => c.side === "Left") ?? null];
-      const actions = new Map<ClipName, THREE.AnimationAction>();
-      for (const name of [...new Set(KINDS.map(holdClip)), "reload-walk"] as ClipName[]) {
-        const clip = clips.get(name);
-        if (clip) actions.set(name, mixer.clipAction(clip));
-      }
-      const body = new THREE.Group();
-      body.rotation.y = Math.PI;
-      body.add(model);
-      const root = new THREE.Group();
-      root.add(body);
-      root.traverse((o) => o.layers.set(VM_LAYER));
-      b = {
-        root, body, mixer, actions, current: null, necks, reach, gunScale: 1 / handScale,
-        right: [RightArm, RightForeArm, hand], left: LeftArm && LeftForeArm && LeftHand ? [LeftArm, LeftForeArm, LeftHand] : null,
-        guns: new Map(), hold: new THREE.Matrix4(), wrist: new THREE.Vector3(), rigs: [rig, LeftHand ? handRig(LeftHand, "Left") : null], twist,
-        ik: { wrist: new THREE.Vector3(), elbow: new THREE.Vector3(), turn: null }, curlBones: [], curlQ: [], ikW: 1,
-      };
     }
     this.bodies.set(heroId, b);
     return b;
   }
 
-  private playFp(b: FpBody, name: ClipName) {
-    const next = b.actions.get(name);
-    if (!next || next === b.current) return;
-    next.reset().setEffectiveWeight(1).fadeIn(0.15).play();
+  /** The body's clip while planting or defusing; none otherwise. */
+  private playFp(b: FpBody, name: ClipName | null) {
+    const next = (name && b.actions.get(name)) || null;
+    if (next === b.current) return;
+    next?.reset().setEffectiveWeight(1).fadeIn(0.15).play();
     b.current?.fadeOut(0.15);
     b.current = next;
   }
 
-  /** After the clip: place the gun (VIEW_POSE, or the clip's right hand while the IK is off) and IK the arms to it. */
-  private poseFp(b: FpBody, gun: THREE.Object3D, kind: Kind) {
-    // the body stands bladed for the grips, square for the reload clip (its hands stay in view)
-    const v = VIEW_BODY[kind], turn = Math.PI - v.turn * b.ikW;
-    b.body.rotation.y = turn;
-    b.body.position.set(v.neck[0], v.neck[1], v.neck[2] + b.reach - VIEW_REACH).sub(FP_P.copy(b.necks[kind]).applyAxisAngle(UP, turn));
+  private fpHand = handAt0();
+  private fpDoing: Doing = { T: 0, since: -1 };
+  /** The gun before the eye, its parts, and both arms reaching to where the hands are on it. */
+  private poseFp(b: FpBody, id: string, now: number, dt: number) {
+    const { gun, h } = b.guns.get(id)!, H = this.fpHand;
+    b.body.position.set(0, -0.3, 0.02).sub(FP_P.copy(b.neck).applyAxisAngle(UP, Math.PI));
+    this.gunTarget(id, h, now);
+    h.eye = FP_M.compose(GUN_P, GUN_Q, FP_S.setScalar(1)).invert();
+    gun.position.copy(GUN_P).applyQuaternion(C);
+    gun.quaternion.copy(C).multiply(GUN_Q).multiply(Ci);
     b.root.updateWorldMatrix(true, true);
-    FP_M.copy(b.root.matrixWorld).invert().multiply(b.right[2].matrixWorld).multiply(b.hold).decompose(FP_P, FP_Q, FP_S);
-    this.gunTarget(kind, gun);
-    gun.position.lerpVectors(FP_P, GUN_P, b.ikW);
-    gun.quaternion.slerpQuaternions(FP_Q, GUN_Q, b.ikW);
-    gun.updateMatrixWorld();
-    // Out of the arm's reach (short arms aiming a pistol): pull the gun straight back toward the eye until the wrist
-    // reaches its grip, so the hand never stops short of it. Back along the view axis: the sights stay centred.
-    const sh = b.root.worldToLocal(b.right[0].getWorldPosition(FP_A)), w = b.root.worldToLocal(gun.localToWorld(FP_B.copy(b.wrist)));
-    const dx = w.x - sh.x, dy = w.y - sh.y, reach = b.reach * 0.998;
-    const pull = sh.z - w.z - Math.sqrt(Math.max(0, reach * reach - dx * dx - dy * dy));
-    if (pull > 0) { gun.position.z += pull; gun.updateMatrixWorld(); }
-    const pole = VIEW_ELBOW[kind];
-    armIK(b.right, gun.localToWorld(IK_T.copy(b.wrist)), gun.localToWorld(IK_P.fromArray(pole.right).lerp(IK_C.fromArray(pole.rightAds), this.adsE)), 1);
-    // right hand turned to hold the gun: hand = gun × hold⁻¹
-    const hand = b.right[2];
-    hand.parent!.getWorldQuaternion(FP_Q).invert();
-    hand.quaternion.copy(FP_Q.multiply(gun.getWorldQuaternion(FP_R)).multiply(FP_R.setFromRotationMatrix(FP_M.extractRotation(b.hold)).invert()));
-    if (b.twist[0]) twistArm(b.twist[0]); else hand.updateWorldMatrix(false, true);
-    if (b.left && b.ikW > 0) {
-      IK_T.copy(b.ik.wrist); // aimed too: dropped under the sights it let go of the gun (a loose fist under a pistol)
-      // no grip (knife): wrist and elbow are viewmodel-space, so the slash doesn't swing that arm into view
-      const space = b.ik.turn ? gun : b.root;
-      armIK(b.left, space.localToWorld(IK_T), space.localToWorld(IK_P.copy(b.ik.elbow)), b.ikW);
-      // the left hand keeps its grip's turn on the gun wherever the gun goes (ADS, recoil)
-      const left = b.left[2], turn = b.ik.turn;
-      if (turn) {
-        gun.getWorldQuaternion(FP_R).multiply(turn);
-        left.getWorldQuaternion(FP_Q).slerp(FP_R, b.ikW);
-        left.parent!.getWorldQuaternion(FP_R).invert();
-        left.quaternion.copy(FP_R.multiply(FP_Q));
-      }
-      if (b.twist[1]) twistArm(b.twist[1]); else left.updateWorldMatrix(false, true);
+    poseGun(gun, id, this.fpDoing, h);
+    for (let i = 0; i < 2; i++) {
+      const f = b.arms[i]!, chain = b.twist[i];
+      h.hand(f.side, this.fpDoing, H);
+      fpArm(f, b.root, id, FP_P.copy(H.wrist).applyQuaternion(gun.quaternion).add(gun.position), FP_Q.copy(gun.quaternion).multiply(H.turn), this.adsE, dt);
+      bendFingers(f.hand, H.fingers, 1 - this.workE); // on the Charge: the clip's fingers
+      if (chain) twistArm(chain); else f.bones[2].updateWorldMatrix(false, true);
     }
-    // fingers round the grips (the clip's own fingers while it reloads)
-    for (let i = 0; i < b.curlBones.length; i++) b.curlBones[i]!.quaternion.slerp(b.curlQ[i]!, b.ikW);
   }
 
-  /**
-   * First person planting: both hands on the held Charge's side grips.
-   * Defusing: the hands go to where the Charge shows on screen (a point on that ray within arm's reach: the arms are
-   * drawn over the world), taking turns in time with the 4 Hz defuse tick; low in the middle when it's out of view.
-   */
-  private workHands(b: FpBody, now: number) {
-    const w = this.workE, vm = this.viewmodel;
-    if (this.workKind === "plant") { // on the side grips (render() pushes the Charge down on each tick)
-      const held = this.charge.held;
-      held.updateMatrixWorld();
-      vm.worldToLocal(held.localToWorld(WK_R.set(0.2, 0.2, 0.05)));
-      vm.worldToLocal(held.localToWorld(WK_L.set(-0.2, 0.2, 0.05)));
-    } else {
-      const c = this.charge.group.position, p = this.camera.worldToLocal(WK_A.set(c.x, c.y + 0.12, c.z)); // its foot: the hands on either side keep the cap and lights in sight
-      // camera tangent space → the gun camera's (narrower FOV), at 0.42 m
-      const k = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / Math.tan(THREE.MathUtils.degToRad(VM_FOV / 2)), d = 0.42;
-      if (p.z < -0.2) WK_A.set(THREE.MathUtils.clamp((p.x / -p.z) * k, -0.5, 0.5) * d, THREE.MathUtils.clamp((p.y / -p.z) * k, -0.9, -0.1) * d, -d);
-      else WK_A.set(0, -0.3, -d);
-      const tap = Math.sin(now * Math.PI * 4) * 0.02;
-      WK_R.copy(WK_A).add(WK_B.set(0.1, tap, 0));
-      WK_L.copy(WK_A).add(WK_B.set(-0.1, -tap, 0));
+  /** First person planting / defusing: the arms rise from below to the held Charge, each hand where its clip has it. */
+  private workHands(b: FpBody) {
+    const w = this.workE, vm = this.viewmodel, held = this.charge.held;
+    held.updateMatrixWorld(true);
+    { // the (unseen) shoulders to where the clip was made for
+      const mid = b.right[0].getWorldPosition(WK_A).add(b.left[0].getWorldPosition(WK_B)).multiplyScalar(0.5);
+      held.localToWorld(WK_T.fromArray(VIEW_WORK.shoulders));
+      b.body.position.addScaledVector(b.root.worldToLocal(WK_T).sub(b.root.worldToLocal(mid)), w);
+      b.body.updateWorldMatrix(false, true);
     }
-    // an arm too short for its grip: the (unseen) body comes closer
-    for (const [arm, to] of [[b.right, WK_R], [b.left, WK_L]] as const) if (arm) {
-      vm.localToWorld(WK_T.copy(to)); arm[0].getWorldPosition(WK_P);
-      const reach = 0.99 * (arm[1].getWorldPosition(WK_B).distanceTo(WK_P) + arm[2].getWorldPosition(WK_AX).distanceTo(WK_B)), short = WK_T.distanceTo(WK_P) - reach;
-      if (short > 0) { b.root.worldToLocal(WK_T); b.root.worldToLocal(WK_P); b.body.position.addScaledVector(WK_T.sub(WK_P).normalize(), short * w); b.body.updateWorldMatrix(false, true); }
+    for (let i = 0; i < 2; i++) {
+      const arm = i ? b.left : b.right, h = b.work[i]!, chain = b.twist[i];
+      this.charge.hand(i ? "Left" : "Right", h.size, h.wrist, h.turn, true);
+      armIK(arm, WK_T.copy(h.wrist), vm.localToWorld(WK_P.set(i ? -0.6 : 0.6, -0.7, -0.1)), w);
+      if (chain) squareElbow(chain, w);
+      turnHand(arm[2], h.turn, w);
+      if (chain) twistArm(chain); else arm[2].updateWorldMatrix(false, true);
     }
-    armIK(b.right, vm.localToWorld(WK_T.copy(WK_R)), vm.localToWorld(WK_P.set(0.5, -0.7, 0.1)), w);
-    if (b.left) armIK(b.left, vm.localToWorld(WK_T.copy(WK_L)), vm.localToWorld(WK_P.set(-0.5, -0.7, 0.1)), w);
   }
 
-  /**
-   * Third person reload, after the clip: the left arm does what the plan says (reload.ts), as in first person. On the
-   * load its hand takes the magazine (shell, round, speedloader) out of the gun, down to the belt and back up into the
-   * well, and the load stays in that hand instead of vanishing; on the action it pulls the handle, racks the pump or
-   * swings the cylinder. Its own grip (FORE) is the clip's pose.
-   */
-  private avatarReload(a: Avatar, left: Arm, id: string, k: number) {
-    const gun = a.gun.children[0], plan = reloadPlan(id);
-    if (!gun || !plan) return;
-    const s = samplePlan(plan, k, TPS);
-    poseParts(gun, s); // a dropped magazine falls in sight; the load shows wherever the plan has it
-    const wl = anchorW(s, LOAD);
-    const wt = Math.min(1, k / 0.06, (1 - k) / 0.06); // the whole reload, eased in from the clip and back out to it
-    if (wt < 1e-3) return;
-    a.root.updateMatrixWorld(true); // this frame's clip pose (the bones' world matrices are last frame's until now)
-    const load = gun.userData.load as THREE.Object3D | undefined, act = gun.userData.action as THREE.Object3D | undefined;
-    // the plan's hand path in gun space, as in first person: its anchor (the load's seat, the action) plus its offset;
-    // its own grip is wherever the clip holds it
-    const base = (x: Anchor, out: THREE.Vector3) => {
-      if (x === LOAD && load) return out.copy(load.userData.seat as THREE.Vector3);
-      if (x === ACTION) return plan.rackAt ? out.fromArray(plan.rackAt) : act ? out.copy(act.userData.seat as THREE.Vector3) : out.set(0, 0, 0);
-      // its own grip: under a pistol's grip (cupping it), on a long gun's handguard halfway to the muzzle
-      const mz = gun.userData.muzzle as THREE.Vector3 | undefined;
-      if (WEAPONS[id]?.slot !== "primary" && load) return out.copy(load.userData.seat as THREE.Vector3).add(TP_F.set(-0.02, -0.05, 0.01));
-      return mz ? out.set(mz.x, mz.y - 0.05, mz.z * 0.5) : out.set(0, -0.03, -0.25);
-    };
-    base(s.handA, TP_L); base(s.handB, TP_A);
-    TP_L.lerp(TP_A, s.handE).add(RL_O.fromArray(s.hand));
-    gun.localToWorld(TP_L);
-    const ry = a.root.rotation.y, fx = Math.sin(ry), fz = Math.cos(ry); // body forward; its left is (fz, -fx)
-    // fetching a new one: the gun-local pouch is wherever the clip points the gun; on a body it's the belt, left front
-    const pu = plan.pouch, pk = pu ? THREE.MathUtils.clamp(1 - Math.hypot(s.hand[0] - pu[0], s.hand[1] - pu[1], s.hand[2] - pu[2]) / 0.12, 0, 1) * wl : 0;
-    if (pk > 0) { const r = a.root.position; TP_L.lerp(TP_A.set(r.x + fx * 0.22 + fz * 0.12, r.y + 0.98, r.z + fz * 0.22 - fx * 0.12), pk); }
-    // carried (the plan moves hand and load as one): the load sits in that hand
-    if (load && s.show && wl > 0.5 && Math.hypot(s.load[0] - s.hand[0], s.load[1] - s.hand[1], s.load[2] - s.hand[2]) < 0.02) {
-      load.position.copy(load.parent!.worldToLocal(TP_A.copy(TP_L)));
-      load.visible = true;
-    }
-    IK_T.copy(TP_L);
-    IK_T.y -= 0.05; // the wrist under what the palm holds
-    IK_P.copy(IK_T).add(WK_B.set(fz * 0.35 - fx * 0.15, -0.3, -fx * 0.35 - fz * 0.15)); // elbow down, out to the left and back
-    armIK(left, IK_T, IK_P, wt);
-  }
-
-  private tpGrips = new Map<string, TpGrip>(); // per hero and weapon
   /** Both hands on the gun, easing off for what the clip does with them (a cast, a slash, planting) and lowering it to run. */
   private holdPose(a: Avatar, s: Stance, p: Player, name: Pose, rk: number, dt: number, now: number) {
-    const grip = a.gun.userData.grip as TpGrip | undefined, gun = a.gun.children[0];
-    if (!grip || !gun) return;
+    const h = a.holds, gun = a.gun.children[0], knife = p.slot === "knife";
+    if (!h || !gun) return;
     let casting = false;
     for (const o of a.props.values()) casting ||= o.visible;
     const ease = (v: number, on: boolean, rate = 7) => THREE.MathUtils.clamp(v + (on ? dt : -dt) * rate, 0, 1);
-    s.w = ease(s.w, a.gun.visible && a.workW === 0 && (grip.kind === "knife" || name !== "knife"));
+    s.w = ease(s.w, a.gun.visible && a.workW === 0 && (knife || name !== "knife"));
     s.wl = ease(s.wl, !casting && !(p.cast && now < p.cast.end));
     s.low = ease(s.low, name === "run-forward" && now - a.lastFire > 0.4 && rk < 0, 5);
-    if (!s.bent || !a.gun.visible || s.w === 0) return;
-    holdGun(s, grip, gun, a.root, p.pitch);
+    if (!s.bent || !a.gun.visible) return;
+    const w = heldWeapon(p), since = now - a.lastFire;
+    doing(w, rk, wasEmpty(p, w), since < 4 ? since : -1, a.doing);
+    holdGun(s, h, gun, a.root, p.pitch, a.doing, now);
+    poseGun(gun, w, a.doing, h);
   }
 
-  /** First-person reload, after poseFp: the left hand between its grip, the load and the action (reload.ts sample). */
-  private reloadHands(b: FpBody, gun: THREE.Object3D, id: string, s: Sample) {
-    const rig = b.rigs[1], fp = gun.userData.fp as { right: GripPose; left: GripPose | null } | undefined;
-    if (!b.left || !rig || !fp?.left) return;
-    let rl = gun.userData.reloadGrips as ReturnType<typeof reloadGrips> | undefined;
-    if (!rl) gun.userData.reloadGrips = rl = reloadGrips(gun, id, [b.rigs[0], rig], 1 / b.gunScale, fp.left);
-    const A = rl.left[s.handA], B = rl.left[s.handB];
-    reach(b.left, rig, gun, IK_T.lerpVectors(A.wrist, B.wrist, s.handE).add(RL_O.fromArray(s.hand)), IK_P.copy(b.ik.elbow), A, B, s.handE);
-    if (rl.bolt && s.right > 0) { // the right hand leaves its grip to work the bolt
-      IK_T.copy(rl.bolt.wrist).add(RL_O.fromArray(s.action)).lerp(b.wrist, 1 - s.right);
-      reach(b.right, b.rigs[0], gun, IK_T, IK_P.fromArray(VIEW_ELBOW[this.vmKind].right), fp.right, rl.bolt, s.right);
-    }
-  }
-
-  private swing = 0; // knife slash, 0..1..0
-  private dip = 0; // reload tilt, 0..1, already eased (reload.ts)
-  private tiltPose: { pos: readonly number[]; rot: readonly number[] } = VIEW_MOTION.reload; // the gun at full reload tilt
+  private equipT = 9; // seconds since the gun came out
+  private slashes = 0; // cuts so far: they go right to left, then back
+  private slashAt = -9;
   private adsT = 0; // aim down sights, 0 hip .. 1 aimed
   private adsE = 0; // adsT eased
   private workT = 0; // first person planting / defusing, 0 .. 1 (blend)
   private workE = 0; // workT eased
   private workKind: "plant" | "defuse" = "plant";
-  private workK = 0; // its progress, kept while the blend fades out
+  private workAt = 0; // seconds into it, kept while the blend fades out
   private castT = 0; // first person casting, 0 .. 1 (blend)
   private castE = 0; // castT eased
   private castView = new THREE.Group(); // under the gun camera: the prop in the casting hand
@@ -945,95 +830,86 @@ export class Renderer {
 
   /** The left arm reaches for the cast prop (after the gun pose has placed it on the grip). */
   private castHand(b: FpBody) {
-    if (!b.left) return;
     const vm = this.castView;
     armIK(b.left, vm.localToWorld(WK_T.copy(this.castAt).add(CF_V.set(0.01, -0.03, 0.07))), vm.localToWorld(WK_P.set(-0.5, -0.7, 0.1)), this.castE);
   }
-  /** VIEW_POSE for `kind` plus the slash and reload motions, blended to the gun's adsPose(), into GUN_P / GUN_Q (viewmodel space). */
-  private gunTarget(kind: Kind, gun: THREE.Object3D) {
-    const { pos, rot } = VIEW_POSE[kind], { swing: s, work: k } = VIEW_MOTION, d = this.tiltPose, ads = gun.userData.ads as ReturnType<typeof adsPose>;
-    const e = (this.adsE = this.adsT * this.adsT * (3 - 2 * this.adsT)), hip = 1 - e; // smoothstep
-    const dp = this.dip;
-    const wk = this.workE; // planting / defusing: the gun goes down out of view
-    GUN_P.set(
-      (pos[0] + s.pos[0] * this.swing + d.pos[0] * dp) * hip + k.pos[0] * wk,
-      (pos[1] + s.pos[1] * this.swing + d.pos[1] * dp) * hip - ((gun.userData.top as number) + ads.below) * e + k.pos[1] * wk,
-      (pos[2] + s.pos[2] * this.swing + d.pos[2] * dp) * hip - ads.dist * e + k.pos[2] * wk,
-    );
-    GUN_Q.setFromEuler(GUN_E.set((rot[0] + s.rot[0] * this.swing + d.rot[0] * dp) * hip + k.rot[0] * wk, (rot[1] + s.rot[1] * this.swing + d.rot[1] * dp) * hip + k.rot[1] * wk, (rot[2] + s.rot[2] * this.swing + d.rot[2] * dp) * hip + k.rot[2] * wk));
+  /**
+   * Where the gun is before the eye, into GUN_P / GUN_Q (the eye at 0; x right, y forward, z up: tools/guns/show.py gun_at()): held at
+   * the hip or, aimed, its sight straight ahead; tilted to what the hands do on it, knocked back by its shots, breathing.
+   */
+  private gunTarget(id: string, h: Handling, now: number) {
+    const { pos, rot, dist } = viewOf(id), x = (this.adsE = this.adsT * this.adsT * (3 - 2 * this.adsT)), hip = 1 - x, t = this.clock, i = hip * 0.9 + 0.02; // smoothstep
+    const v = h.tilt(this.fpDoing, FP_V), wk = this.workE;
+    this.recoil.add(id, now, 1 - x * (holdKind(id) === "pistol" ? 0.3 : 0.45), v);
+    const deg = Math.PI / 180, S = Math.sin;
+    GUN_P.set(pos[0] * hip + v[0]! + S(t * 1.3) * 0.0016 * i + 0.08 * wk, pos[1] * hip + v[1]! - 0.1 * wk, pos[2] * hip + v[2]! + S(t * 2.1) * 0.0024 * i - 0.42 * wk); // planting / defusing: down out of view
+    GUN_Q.setFromEuler(GUN_E.set((rot[0] * hip + v[3]! + S(t * 1.7) * 0.25 * i - 63 * wk) * deg, (rot[1] * hip + v[4]! + S(t * 1.1) * 0.35 * i) * deg, (rot[2] * hip + v[5]! + S(t * 0.9) * 0.3 * i) * deg, "ZXY"));
+    const sight = h.g.at.sight;
+    if (!x || !sight) return;
+    const c = FP_A.set(sight[0]! / 1000, sight[1]! / 1000, sight[2]! / 1000); // the sight's middle ahead of the eye, and the gun turning about it, not about the grip
+    GUN_P.x -= c.x * x; GUN_P.y += ((h.g.at.scope ? 0.058 : dist) - c.y) * x; GUN_P.z -= c.z * x;
+    const b = FP_B.copy(c).applyQuaternion(GUN_Q).sub(c);
+    GUN_P.x -= b.x * 0.9 * x; GUN_P.y -= b.y * x; GUN_P.z -= b.z * 0.9 * x;
+    const bow = S(Math.PI * x); // on the way up the gun dips in and settles
+    GUN_P.z -= 0.036 * bow * hip;
+    GUN_Q.multiply(FP_Q.setFromAxisAngle(FP_A.set(0, 1, 0), 6 * deg * bow));
   }
 
   private viewmodelKey = "";
   private vmShown: THREE.Object3D | null = null; // body root or procedural arms group, child of viewmodel
   private vmGun: THREE.Object3D | null = null; // its gun (muzzle in userData.muzzle)
+  private vmId = "";
   private vmBody: FpBody | null = null;
-  private vmKind: Kind = "long";
-  private equipT = 1;
   /** The aimed sight is up (the HUD crosshair steps aside for it). */
   get sighted() { return this.reticle.visible && this.adsE > 0.5; }
+  private carried = "";
+  private waited = 0;
+  private onCard = new Map<string, THREE.Object3D>(); // near guns whose pictures are on the graphics card
+  /** The full guns of whoever we look through, unpacked as soon as they are bought or picked up, before they are drawn. */
+  private bringGuns(p: Player | undefined) {
+    const key = p ? `${p.primary ?? ""}:${p.sidearm}` : this.carried;
+    if (key === this.carried) return;
+    this.carried = key;
+    return Promise.all(["knife", p!.sidearm, p!.primary].map(async (id) => {
+      if (!id) return;
+      await nearGun(id, this.assets.guns);
+      const near = this.assets.guns.get(id)?.near;
+      if (!near) return;
+      for (const t of picturesOf(near)) { this.renderer.initTexture(t); await new Promise((r) => setTimeout(r, 30)); } // one at a time: no hitch
+      this.onCard.set(id, near);
+    })).catch((e: unknown) => console.warn("gun not loaded", e)); // the light one stays in hand
+  }
   private setViewmodel(p: Player | undefined) {
     const id = !p || !p.alive ? "" : p.slot === "knife" ? "knife" : p.slot === "primary" && p.primary ? p.primary : p.sidearm;
     const key = id && p ? `${p.hero}:${id}` : "";
-    if (key === this.viewmodelKey) return;
+    let near = this.assets.guns.get(id)?.near ?? null;
+    if (near !== this.onCard.get(id)) near = null;
+    const same = key === this.viewmodelKey;
+    if (same && this.vmBody?.guns.get(id)?.near === near) return;
+    if (same && !this.vmBody) return;
     this.vmShown?.removeFromParent();
     this.vmShown = this.vmGun = this.vmBody = null;
     this.viewmodelKey = key;
     this.sight = !!id && setReticle(this.reticle, id);
     (this.reticle.material as THREE.MeshBasicMaterial).color.set(this.settings.crosshair?.color ?? "#7dffd0");
     if (!key || !p) return;
-    const kind = holdKind(id), b = this.fpBody(p.hero);
-    this.vmKind = kind;
-    this.equipT = 0;
-    if (b) {
-      let gun = b.guns.get(id);
-      if (!gun) {
-        gun = gunMesh(id, this.assets.guns, heroById(p.hero).color);
-        aimThrough(gun, id);
-        gun.traverse((o) => o.layers.set(VM_LAYER));
-        b.guns.set(id, gun);
-      }
-      let fp = gun.userData.fp as { right: GripPose; left: GripPose | null } | undefined;
-      if (!fp) { // once per hero and weapon
-        const g = grips(id), s = 1 / b.gunScale, inset = GRIP_SHIFT[p.hero] ?? 0; // per-hero palm offset: Bus Helper's hand sat behind the grip
-        gun.userData.fp = fp = { right: gripPose(b.rigs[0], g.right, s, inset), left: b.rigs[1] && g.left ? gripPose(b.rigs[1], g.left, s, inset) : null };
-      }
-      // the gun in right-hand space: (hand in gun space)⁻¹, scaled into the hand's units
-      FP_Q.copy(fp.right.rot).invert();
-      b.hold.compose(FP_P.copy(fp.right.wrist).applyQuaternion(FP_Q).negate(), FP_Q, FP_S.setScalar(1)).premultiply(FP_M.makeScale(b.gunScale, b.gunScale, b.gunScale));
-      b.wrist.copy(fp.right.wrist);
-      b.curlBones.length = b.curlQ.length = 0;
-      b.curlBones.push(...b.rigs[0].bones); b.curlQ.push(...fp.right.fingers);
-      if (fp.left && b.rigs[1]) { b.curlBones.push(...b.rigs[1].bones); b.curlQ.push(...fp.left.fingers); }
-      b.root.clear();
-      b.root.add(b.body, gun);
-      b.ikW = 1;
-      // no left grip (knife): that hand hangs down out of view in the clip's own turn
-      if (fp.left) b.ik.wrist.copy(fp.left.wrist); else b.ik.wrist.set(...KNIFE_LEFT_WRIST);
-      b.ik.turn = fp.left?.rot ?? null;
-      b.ik.elbow.set(...VIEW_ELBOW[kind].left);
-      this.playFp(b, holdClip(kind));
-      b.mixer.update(0);
-      this.vmShown = b.root; this.vmGun = gun; this.vmBody = b;
-      this.viewmodel.add(b.root);
-      this.poseFp(b, gun, kind);
-    } else {
-      let g = this.guns.get(key);
-      if (!g) {
-        g = new THREE.Group();
-        const gun = gunMesh(id, this.assets.guns, heroById(p.hero).color);
-        g.userData.muzzle = gun.userData.muzzle; g.userData.can = gun.userData.can;
-        aimThrough(gun, id);
-        g.userData.top = gun.userData.top; g.userData.ads = gun.userData.ads;
-        g.add(gun, viewArms(kind, gun.userData.muzzle as THREE.Vector3, heroById(p.hero).color));
-        g.traverse((o) => o.layers.set(VM_LAYER));
-        this.guns.set(key, g);
-      }
-      const pose = VIEW_POSE[kind];
-      g.position.set(...pose.pos);
-      g.rotation.set(...pose.rot);
-      this.vmShown = this.vmGun = g;
+    const b = this.fpBody(p.hero);
+    this.vmId = id;
+    if (!same) this.equipT = this.waited = 0; // the full gun taking the light one's place isn't drawn again
+    if (!b) return;
+    let g = b.guns.get(id);
+    if (!g || g.near !== near) { // once per hero and weapon
+      const gun = gunMesh(id, this.assets.guns, true);
+      gun.traverse((o) => o.layers.set(VM_LAYER));
+      b.guns.set(id, (g = { gun, near, h: new Handling(id, p.hero, { Right: b.arms[0].hand, Left: b.arms[1].hand }) }));
     }
-    this.viewmodel.add(this.vmShown);
+    b.root.clear();
+    b.root.add(b.body, g.gun);
+    b.arms[0].set = b.arms[1].set = false; // the elbows start where they belong
+    this.vmShown = b.root; this.vmGun = g.gun; this.vmBody = b;
+    this.viewmodel.add(b.root);
+    doing(id, -1, false, -1, this.fpDoing);
+    this.poseFp(b, id, 0, 0);
   }
 
   render(m: Match, view: { eye: Vec; yaw: number; pitch: number; target: string; scoped: boolean; zoom?: number }, dt: number, pose: (p: Player) => Vec & { yaw: number }, orbiting = false) {
@@ -1062,12 +938,13 @@ export class Renderer {
       this.play(a, name, clipSpeed, this.overlay(m, p, a));
       if (a.stance) unbend(a.stance); // last on, first off
       if (a.hit.bent) { a.hit.bones.forEach((b, i) => b.quaternion.copy(a.hit.rest[i]!)); a.hit.bent = false; } // the mixer skips a bone whose pose didn't change
+      const work = chargeWork(m, p);
+      if (work) a.actions.get(work)!.time = p[work];
       a.mixer.update(dt);
       if (p.alive && a.root.visible) flinch(a, now);
-      const work = chargeWork(m, p);
       a.workW = THREE.MathUtils.clamp(a.workW + (work ? dt : -dt) * 5, 0, 1);
       if (work) a.workKind = work;
-      if (a.workW > 0 && a.work && a.root.visible) this.workPose(a, a.work, work && workProgress(p, work), at, now);
+      if (a.workW > 0 && a.work && a.root.visible) this.workPose(a, a.work, !!work, at);
       if (a.cloak && a.root.visible) hangCloak(a.cloak, at.y);
       if (a.glow) a.glow.visible = p.alive;
       a.marker.visible = p.alive && p.team !== this.localTeam && p.buffs.revealed > now;
@@ -1090,24 +967,19 @@ export class Renderer {
       }
       if (a.gun.userData.id !== w) {
         a.gun.clear();
-        const g = gunMesh(w, this.assets.guns, heroById(p.hero).color), hold = (a.gun.userData.holds as Holds | undefined)?.[holdKind(w)];
-        if (hold) { g.position.copy(hold.pos); g.quaternion.copy(hold.rot); }
-        if (a.stance) {
-          const key = `${p.hero}:${w}`;
-          let grip = this.tpGrips.get(key);
-          if (!grip) this.tpGrips.set(key, (grip = tpGrip(a.stance, w, grips(w), g)));
-          a.gun.userData.grip = grip;
-          if (grip.kind !== "knife") { g.quaternion.copy(grip.right.rot).invert(); g.position.copy(grip.right.wrist).applyQuaternion(g.quaternion).negate(); }
-        }
+        const g = gunMesh(w, this.assets.guns);
+        if (a.stance) a.holds = new Handling(w, p.hero, a.stance.hands);
+        else { g.position.set(-0.16, 1.32, 0.3); g.rotation.y = Math.PI; }
+        if (a.gun.userData.id) a.lastFire = -9; // the other gun's shot
         a.gun.add(g);
         a.gun.userData.id = w;
       }
       a.gun.visible = p.alive && a.workW < 0.35 && this.castHands(m, p, a); // slung while both hands are on the Charge, or casting with both
       if (a.root.visible) {
-        const rk = reloadProgress(p, now);
-        if (a.stance && seen) this.holdPose(a, a.stance, p, name, rk, dt, now);
-        reloadAvatarGun(a.gun.children[0], w, rk); // the magazine out of the gun mid-reload
-        if (rk >= 0 && a.gun.visible && a.work && a.workW === 0) this.avatarReload(a, a.work.left, w, rk);
+        if (a.stance && seen) this.holdPose(a, a.stance, p, name, reloadProgress(p, now), dt, now);
+        if (a.stance) rollSkin(a.stance);
+        const full = Math.sqrt(dx * dx + dz * dz) * this.camera.projectionMatrix.elements[5]! ** -1 < this.nearTo; // through a scope, far is near
+        if (a.far.length && a.near[0]!.visible !== full) { for (const o of a.near) o.visible = full; for (const o of a.far) o.visible = !full; }
       }
     }
 
@@ -1135,6 +1007,7 @@ export class Renderer {
       this.camera.updateProjectionMatrix();
     }
     this.declutterTags(m, view.eye, view.target);
+    void this.bringGuns(viewer);
     this.setViewmodel(viewer);
     this.viewmodel.visible = !view.scoped;
     this.kick = Math.max(0, this.kick - dt * 12);
@@ -1143,9 +1016,8 @@ export class Renderer {
     this.adsT = THREE.MathUtils.clamp(this.adsT + (viewer?.ads && !view.scoped ? dt : -dt) / 0.15, 0, 1);
     const speed = viewer ? Math.hypot(viewer.vel.x, viewer.vel.z) : 0;
     const bob = Math.sin(this.clock * 9) * 0.006 * Math.min(1, speed / 3) * (1 - this.adsT * 0.7);
-    // equip: the new weapon comes up from below
-    this.equipT = Math.min(1, this.equipT + dt * 4);
-    const lower = (1 - this.equipT) ** 2;
+    // the full gun is unpacked in the blink before it comes up; the light one never fills the view, unless it takes too long
+    if (this.vmGun && !this.vmBody!.guns.get(this.vmId)!.near && this.waited < 0.8) this.waited += dt; else this.equipT += dt;
     // sway: the gun trails a turn and settles back; a third as much aimed, so the sight stays near the centre
     const sw = this.sway, rate = 1 / Math.max(dt, 1 / 240), dYaw = Number.isNaN(sw.yaw) ? 0 : Math.atan2(Math.sin(view.yaw - sw.yaw), Math.cos(view.yaw - sw.yaw));
     const swayK = 0.004 * (1 - this.adsT * 0.7), ease = Math.min(1, dt * 12);
@@ -1156,57 +1028,55 @@ export class Renderer {
     const side = viewer ? viewer.vel.x * Math.cos(view.yaw) - viewer.vel.z * Math.sin(view.yaw) : 0; // speed to the right, m/s
     sw.side += (side - sw.side) * Math.min(1, dt * 8);
     const move = sw.side * (1 - this.adsT * 0.7);
-    this.viewmodel.position.set(bob + sw.x - move * 0.004, Math.abs(bob) * 0.6 - this.kickE * 0.01 - lower * 0.25 + sw.y, this.kickE * 0.05);
-    this.viewmodel.rotation.x = this.kickE * 0.06 - lower * 0.6;
+    this.viewmodel.position.set(bob + sw.x - move * 0.004, Math.abs(bob) * 0.6 - this.kickE * 0.01 + sw.y, this.kickE * 0.05);
+    this.viewmodel.rotation.x = this.kickE * 0.06;
     this.viewmodel.rotation.z = sw.x * 1.5 - move * 0.005;
     this.castPose(viewer, now, dt);
     const b = this.vmBody, gun = this.vmGun;
     const work = viewer ? chargeWork(m, viewer) : null;
     this.workT = THREE.MathUtils.clamp(this.workT + (work && !view.scoped ? dt : -dt) * 4, 0, 1);
     this.workE = THREE.MathUtils.smoothstep(this.workT, 0, 1);
-    if (work) { this.workKind = work; this.workK = workProgress(viewer!, work); }
+    if (work) { this.workKind = work; this.workAt = viewer![work]; }
     const held = this.charge.held;
-    held.visible = this.workKind === "plant" && this.workE > 0 && !!gun;
-    if (held.visible) { // brought up from below, lowered as it's pressed in
-      const { from, to, tilt, scale } = VIEW_CHARGE, k = THREE.MathUtils.smoothstep(this.workK, 0.1, 0.9), up = (1 - this.workE) * 0.35;
-      held.position.set(from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k - up - this.charge.flash * 0.02, from[2] + (to[2] - from[2]) * k); // pushed down on each plant tick
-      held.rotation.set(tilt, 0, 0);
-      held.scale.setScalar(scale);
+    held.visible = this.workE > 0 && !!gun;
+    if (held.visible) { // brought up from below; the clip does the rest
+      const { eye, down, drop } = VIEW_WORK, sin = Math.sin(down), cos = Math.cos(down);
+      this.charge.hold(this.workKind, this.workAt);
+      held.rotation.set(down, 0, 0);
+      held.position.set(0, -eye[1] * cos + eye[2] * sin - drop - (1 - this.workE) * 0.5, -eye[1] * sin - eye[2] * cos);
     }
+    const vmFov = THREE.MathUtils.lerp(VM_FOV * (1 - 0.17 * this.adsE), VIEW_WORK.fov, this.workE); // closer on the sight, and on the hands, the gun already out of view
+    if (this.vmCamera.fov !== vmFov) { this.vmCamera.fov = vmFov; this.vmCamera.updateProjectionMatrix(); }
     if (gun) gun.visible = this.workE < 0.9;
     if (gun && viewer) {
-      const slash = (now - (this.avatars.get(viewer.id)?.knifeAt ?? -9)) / 0.4;
-      // a fast cut right to left (the first 30 %), then a slower recovery
-      const cut = slash < 0.3 ? slash / 0.3 : 1 - (slash - 0.3) / 0.7;
-      this.swing = slash >= 0 && slash < 1 ? cut * cut * (3 - 2 * cut) : 0;
-      // reloads play reload.ts's choreography: the gun turns to the work, the left hand swaps the load and works the action
-      const id = heldWeapon(viewer), plan = reloadPlan(id), rk = plan ? reloadProgress(viewer, now) : -1;
-      if (plan) samplePlan(plan, rk < 0 ? 1 : rk, RL);
-      this.dip = rk >= 0 ? RL.tilt : 0;
-      this.tiltPose = plan?.tilt ?? VIEW_MOTION.reload;
-      if (rk >= 0) this.viewmodel.position.y -= RL.bump * 0.008; // the jolt as a magazine seats or the action slams home
-      if (b) {
-        this.playFp(b, holdClip(this.vmKind));
-        b.mixer.update(dt);
-        b.ikW = THREE.MathUtils.clamp(b.ikW + dt * 7, 0, 1);
-        this.poseFp(b, gun, this.vmKind);
-        if (rk >= 0) this.reloadHands(b, gun, id, RL);
-        if (this.workE > 0) this.workHands(b, now);
-        if (this.castE > 0 && this.workE === 0) this.castHand(b);
-      } else {
-        this.gunTarget(this.vmKind, gun);
-        gun.position.copy(GUN_P);
-        gun.quaternion.copy(GUN_Q);
+      const me = this.avatars.get(viewer.id), id = this.vmId, since = now - (me?.lastFire ?? -9), knifeAt = me?.knifeAt ?? -9, d = this.fpDoing;
+      doing(id, reloadProgress(viewer, now), wasEmpty(viewer, id), since < 4 ? since : -1, d, this.adsT > 0.5, this.adsT > 0 ? Infinity : this.equipT);
+      if (id === "knife" && now - knifeAt < 0.6) { // a cut one way, then back; it lands at once, so the wind-up is skipped
+        if (knifeAt !== this.slashAt) { this.slashAt = knifeAt; this.slashes++; }
+        d.T = gunData(id)!.clips[this.slashes % 2 ? "slash" : "slash-back"]![0] + 0.1 + now - knifeAt;
       }
-      if (plan) poseParts(gun.userData.load || gun.userData.action ? gun : gun.children[0] ?? gun, RL); // procedural arms: the gun is the group's first child
+      if (now >= this.ejectAt) {
+        this.ejectAt = Infinity;
+        const at = gun.userData.eject as THREE.Vector3 | undefined;
+        if (at && this.viewmodel.visible) this.casings.eject(this.vmCamera.worldToLocal(gun.localToWorld(EJECT.copy(at))));
+      }
+      if (b) {
+        this.playFp(b, this.workE > 0 ? this.workKind : null);
+        for (const n of WORK_CLIPS) { const act = b.actions.get(n); if (act) act.setEffectiveTimeScale(0).time = this.workAt; }
+        b.mixer.update(dt);
+        this.poseFp(b, id, now, dt);
+        if (this.workE > 0) this.workHands(b);
+        if (this.castE > 0 && this.workE === 0) this.castHand(b);
+      }
     }
     // the sight, on the line from the eye through the gun's sights (GUN_P, this frame's pose): it rises with the gun
     // and rides its sway and recoil, centred once aimed
     const ret = this.reticle;
-    ret.visible = this.sight && !!gun && !!viewer && this.adsE > 0.02 && this.workE < 0.5;
+    if (gun?.userData.window) gun.userData.window.visible = this.adsE > 0.6;
+    ret.visible = this.sight && !!gun?.userData.sight && !!viewer && this.adsE > 0.02 && this.workE < 0.5;
     if (ret.visible) {
-      const ads = gun!.userData.ads as ReturnType<typeof adsPose>, k = 1 / Math.max(0.05, -GUN_P.z);
-      ret.position.set(GUN_P.x * k, (GUN_P.y + (gun!.userData.top as number) + ads.below) * k, -1);
+      const s = FP_A.copy(gun!.userData.sight as THREE.Vector3).applyQuaternion(gun!.quaternion).add(gun!.position);
+      ret.position.copy(s.multiplyScalar(1 / Math.max(0.05, -s.z)));
       ret.scale.setScalar(2 * Math.tan(THREE.MathUtils.degToRad(RETICLE_DEG / 2)));
       (ret.material as THREE.MeshBasicMaterial).opacity = this.adsE * this.adsE;
     }
@@ -1267,7 +1137,7 @@ export class Renderer {
   private pingMats: Partial<Record<"mark" | "enemy", THREE.SpriteMaterial>> = {};
 
   private makeDrop(weapon: string, id: number) {
-    const g = new THREE.Group(), gun = gunMesh(weapon, this.assets.guns, "#9aa3ad");
+    const g = new THREE.Group(), gun = gunMesh(weapon, this.assets.guns);
     gun.rotation.z = Math.PI / 2; // lying on its side
     g.add(gun);
     g.rotation.y = id * 2.4;
@@ -1334,11 +1204,13 @@ export class Renderer {
   }
 }
 
+/** Turns a hand to `turn` (world), by weight `w`. */
+function turnHand(hand: THREE.Object3D, turn: THREE.Quaternion, w: number) {
+  hand.getWorldQuaternion(FP_Q).slerp(turn, w);
+  hand.quaternion.copy(hand.parent!.getWorldQuaternion(FP_R).invert().multiply(FP_Q));
+}
 const IK_T = new THREE.Vector3(), IK_P = new THREE.Vector3(), IK_A = new THREE.Vector3(), IK_B = new THREE.Vector3(), IK_C = new THREE.Vector3();
 /** The bones the plant/defuse pose bends (Mixamo names); null on a rig without them. */
-const TPS = newSample(), TP_L = new THREE.Vector3(), TP_A = new THREE.Vector3(), TP_F = new THREE.Vector3(); // third person reload scratch
-/** How much the left hand is at anchor `x` in a reload sample (0..1). */
-const anchorW = (s: Sample, x: Anchor) => (s.handA === x ? 1 - s.handE : 0) + (s.handB === x ? s.handE : 0);
 const SEEN = new THREE.Vector3(), FL = new THREE.Vector3();
 function flinchBones(model: THREE.Object3D): Avatar["hit"] {
   const at = (name: RegExp) => { let f: THREE.Object3D | undefined; model.traverse((o) => { if (!f && (o as THREE.Bone).isBone && name.test(o.name)) f = o; }); return f; };
@@ -1386,10 +1258,20 @@ function flinch(a: Avatar, now: number) {
 }
 function workBones(model: THREE.Object3D) {
   const b: Record<string, THREE.Object3D> = {};
-  model.traverse((o) => { const m = /(Spine1|Spine2|(Left|Right)(Arm|ForeArm|Hand))$/.exec(o.name); if (m) b[m[1]!] ??= o; });
+  model.traverse((o) => { const m = /(Spine1|Spine2|(Left|Right)(Arm|ForeArm|Hand)|Left(UpLeg|Leg|Foot|ToeBase))$/.exec(o.name); if (m) b[m[1]!] ??= o; });
   const { Spine1, Spine2, RightArm, RightForeArm, RightHand, LeftArm, LeftForeArm, LeftHand } = b;
   if (!Spine1 || !Spine2 || !RightArm || !RightForeArm || !RightHand || !LeftArm || !LeftForeArm || !LeftHand) return null;
-  return { spine: [Spine1, Spine2], right: [RightArm, RightForeArm, RightHand] as Arm, left: [LeftArm, LeftForeArm, LeftHand] as Arm };
+  return { spine: [Spine1, Spine2], right: [RightArm, RightForeArm, RightHand] as Arm, left: [LeftArm, LeftForeArm, LeftHand] as Arm, foot: frontFoot(model, b) };
+}
+/** The foot that stands flat while its owner kneels on the other knee. Read from the rest pose, where both soles are on the floor. */
+interface FrontFoot { leg: Arm; toe: THREE.Object3D; toeRest: THREE.Quaternion; ankle: number; up: THREE.Vector3 } // ankle: above the floor; up: the floor's up, in the foot bone's space
+function frontFoot(model: THREE.Object3D, b: Record<string, THREE.Object3D>): FrontFoot | null {
+  const { LeftUpLeg, LeftLeg, LeftFoot, LeftToeBase } = b;
+  if (!LeftUpLeg || !LeftLeg || !LeftFoot || !LeftToeBase) return null;
+  model.updateWorldMatrix(true, true);
+  const floor = model.getWorldPosition(new THREE.Vector3()).y;
+  return { leg: [LeftUpLeg, LeftLeg, LeftFoot], toe: LeftToeBase, toeRest: LeftToeBase.quaternion.clone(), ankle: LeftFoot.getWorldPosition(new THREE.Vector3()).y - floor,
+    up: new THREE.Vector3(0, 1, 0).applyQuaternion(LeftFoot.getWorldQuaternion(new THREE.Quaternion()).invert()) };
 }
 /** First person cast hand spots (gun camera space: x right, y up, -z ahead): rising from below, cocked per gesture, flung out. */
 // The gun camera's view is ±35° high: |y / z| under ~0.6 is on screen. Every cocked spot is in view.
@@ -1401,7 +1283,7 @@ const CAST_COCK: Partial<Record<Gesture | "default", number[]>> = {
   palmOut: CAST_PALM, punch: [-0.06, -0.1, -0.52], default: [-0.15, -0.13, -0.38],
 };
 const CF_V = new THREE.Vector3(), CF_W = new THREE.Vector3();
-const WK_L = new THREE.Vector3(), WK_R = new THREE.Vector3(), WK_A = new THREE.Vector3(), WK_B = new THREE.Vector3(), WK_T = new THREE.Vector3(), WK_P = new THREE.Vector3(), WK_AX = new THREE.Vector3();
+const WK_Q = new THREE.Quaternion(), WK_A = new THREE.Vector3(), WK_B = new THREE.Vector3(), WK_T = new THREE.Vector3(), WK_P = new THREE.Vector3(), WK_AX = new THREE.Vector3();
 
 const FP_M = new THREE.Matrix4(), FP_P = new THREE.Vector3(), FP_S = new THREE.Vector3();
 const FP_Q = new THREE.Quaternion(), FP_R = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
@@ -1409,19 +1291,12 @@ const FP_A = new THREE.Vector3(), FP_B = new THREE.Vector3();
 const SHOT_FROM = new THREE.Vector3();
 const EJECT = new THREE.Vector3(); // scratch: a casing's start
 const GUN_P = new THREE.Vector3(), GUN_Q = new THREE.Quaternion(), GUN_E = new THREE.Euler();
-const RL = newSample(), RL_O = new THREE.Vector3();
-/** A first-person hand on `gun` by IK: wrist at `wrist`, elbow toward `pole` (gun-local; both overwritten), turned and
- * its fingers closed between grips `a` and `b` at `e`. */
-function reach(arm: Arm, rig: HandRig, gun: THREE.Object3D, wrist: THREE.Vector3, pole: THREE.Vector3, a: GripPose, b: GripPose, e: number) {
-  armIK(arm, gun.localToWorld(wrist), gun.localToWorld(pole), 1);
-  const hand = arm[2];
-  gun.getWorldQuaternion(FP_R).multiply(FP_Q.slerpQuaternions(a.rot, b.rot, e));
-  hand.parent!.getWorldQuaternion(FP_Q).invert();
-  hand.quaternion.copy(FP_Q.multiply(FP_R));
-  hand.updateWorldMatrix(false, true);
-  for (let i = 0; i < rig.bones.length; i++) rig.bones[i]!.quaternion.slerpQuaternions(a.fingers[i]!, b.fingers[i]!, e);
+const FP_V = [0, 0, 0, 0, 0, 0];
+/** Seconds from a shot to its case: at once, or when the bolt or pump comes back. */
+function ejectDelay(id: string) {
+  const g = gunData(id), c = BY_HAND.has(id) && g?.clips.fire, shot = c && g.shots.find((t) => t >= c[0]), back = c && g.cues.find(([t, n]) => t >= c[0] && /-back$/.test(n));
+  return shot && back ? back[0] - shot : 0;
 }
-
 const UPPER_BONE = /(Spine|Neck|Head|Shoulder|Arm|Hand)/;
 const halves = new WeakMap<THREE.AnimationClip, Record<"legs" | "upper", THREE.AnimationClip>>();
 /** The clip's tracks for the bones from the spine up ("upper") or the hips and legs ("legs"); shared per clip. */
@@ -1497,10 +1372,9 @@ export const outlineWidth = (h: number, touch = false) => touch ? 2.4 : Math.min
  * outside them. Without the marks it filled every thin or folded piece: caps, collars and a saree's end went solid pink.
  */
 let marks = 0;
-function outline(model: THREE.Object3D, color: string, px: { value: THREE.Vector2 }, soft: boolean) {
+function outline(bodies: THREE.SkinnedMesh[], color: string, px: { value: THREE.Vector2 }, soft: boolean) {
   marks = (marks % 255) + 1; // its own mark: another body behind it keeps its line
-  const bodies: THREE.SkinnedMesh[] = [];
-  model.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) bodies.push(o as THREE.SkinnedMesh); });
+  const lines: THREE.Object3D[] = [];
   const line = (b: THREE.SkinnedMesh, wide: number, opacity: number, order: number) => {
     const skin = (Array.isArray(b.material) ? b.material[0] : b.material) as THREE.MeshStandardMaterial;
     const m = new THREE.MeshBasicMaterial({
@@ -1522,25 +1396,27 @@ function outline(model: THREE.Object3D, color: string, px: { value: THREE.Vector
     l.position.copy(b.position); l.quaternion.copy(b.quaternion); l.scale.copy(b.scale);
     l.frustumCulled = b.frustumCulled; l.boundingSphere = b.boundingSphere; l.renderOrder = order;
     b.parent!.add(l);
+    lines.push(l);
   };
   for (const b of bodies) {
     for (const m of [b.material].flat()) { m.stencilWrite = true; m.stencilRef = marks; m.stencilZPass = THREE.ReplaceStencilOp; }
     line(b, 2, 1, 1);
     if (soft) line(b, 4.5, 0.3, 2);
   }
+  return lines;
 }
 
 /**
  * An avatar's material in its team's look (a copy). Enemies keep their own colours, lit a little more than the street
  * so they stand out of the shade: the edge (outline()) says whose side they are on. A tint or a rim here painted whole
- * heads at a distance, where a head is all rim. Allies get a faint rim (the name tag says who is an ally). Avatars are
+ * heads at a distance, where a head is all rim. Allies stay just as they were made (the name tag says who is one; a blue rim washed over their clothes). Avatars are
  * built inside warm(), so this program variant compiles before play.
  */
 export function teamMaterial(m: THREE.Material, enemy: boolean, team: { enemy: string; ally: string }) {
   const s = (m as THREE.MeshStandardMaterial).clone();
   s.emissive = new THREE.Color(enemy ? team.enemy : team.ally); s.emissiveIntensity = 0;
   if (enemy) s.emissiveMap = null;
-  rimLight(s, enemy ? team.enemy : team.ally, enemy ? 0 : 0.3, enemy ? 0.5 : 0);
+  if (enemy) rimLight(s, team.enemy, 0, 0.5);
   singleSided(s);
   return s;
 }

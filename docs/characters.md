@@ -38,7 +38,7 @@ first cast's ids; `heroId()` in the same file turns them into the new ones.
 - Check every side, not only the front: the first helmet, strap and collar were wrong only from the side.
 - Skin is built in layers: photo, tint, blotches, darker under-eyes, oily nose and forehead, spots, pores, single beard hairs. One flat tint looks like plastic. Judge it with the `skin` and `skin_side` close-ups in `photo.py`.
 - Faces are mixed from general features plus an expression. Never model one from a photo of a known person.
-- In the game: at most 30,000 triangles, one mesh and one material each (`tools/cast/pack.py`), under 1 MB per character.
+- In the game: about 23,000 triangles near and 7,000 far, one material each (`tools/cast/pack.py`), about 3 MB per character, 2 MB on phones.
 - Test the game's run pose, front and back. Standing still hides cloth that pokes through.
 
 ## Bodies
@@ -58,10 +58,10 @@ The references are jobs, never a person.
 
 ![Five of the six with the same rifle: five heights, five ways of standing](cast-bodies.png)
 
-**Hands on the gun.** The clips were made for one rifle. After each clip, `stance.ts` puts the stock to the shoulder, reaches both arms
-for that gun's own grips (`grips()` in `guns.ts`, the same as in first person) and closes the fingers on it. The gun comes down on a run.
-The menu uses the same code, with the gun carried low across the body. A pistol is held thumbs forward: the right palm behind the grip,
-the left hand round the front of the right one.
+**Hands on the gun.** The clips were made for one rifle. After each clip, `stance.ts` puts the stock to the shoulder and the eye behind the
+sight, and both arms reach for where `handling.ts` says the hands are at that moment: on the grip, on the magazine, on the bolt. Those places are
+worked out in Blender on each hero's own hands (`tools/cast/handling.py`, about 10 minutes a hero) and are the same in first person, on other
+players and in the menu. The gun comes down on a run.
 
 ![The menu pose: both hands on the rifle, elbows down](cast-hold.png)
 
@@ -201,7 +201,7 @@ Needs Blender 5.3 with the MPFB extension, and the MakeHuman system assets pack 
 
 ## Putting a model in the game
 
-After any change in `cast.blend`, for example new faces in January:
+After any change in a finished character, for example new faces in January:
 
 ```bash
 tools/cast/pack.sh rider guard
@@ -211,11 +211,14 @@ node tools/portraits.mjs http://localhost:3200
 E2E_CHROME=<path to Chrome> node tools/duel-card.mjs   # the picture on shared duel links
 ```
 
-`pack.sh` takes about a minute per character and works on a copy, so an open Blender is not touched. It removes what cannot be seen,
-reduces triangles, bakes skin, cloth patterns and soft shadows into one set of pictures (colour 2048, normal and roughness 1024), and adds
-the fingertip bones the game needs to close a hand round a gun. It leaves out the news reader's papers and the helper's folded notes: those hands hold guns.
+`pack.sh` takes about four minutes per character, reads `blender-final/source/` and changes nothing there, so an open Blender is not touched. It removes
+what cannot be seen, reduces triangles, and photographs folds, skin, cloth and soft shadows of the full model into one set of pictures (colour and
+normal 2048, roughness 1024). Colours are muted by an eighth, as Blender's film look does. It leaves out the news reader's papers and the helper's folded notes: those hands hold guns.
 `cast.json`'s `replaces` says which hero each one becomes. Restart the dev server afterwards, or players keep the old file.
-If the hand test says a palm is "off the grip sideways", move it closer in `GRIP_SHIFT` (`apps/web/client/guns.ts`): the news reader, guard and Ammu use 3 mm.
+The thumbs of all six were rebuilt with `tools/cast/thumbs.py` (they pointed about 55 degrees the wrong way at rest). It is already in `source/`; a new hero needs it once, before `handling.py`.
+
+If hands, bones or a gun's shape changed: `Blender -b blender-final/source/<who>.blend -P tools/cast/handling.py -- <who> $PWD/assets-src/cast/handling/<who>.json`, then `node tools/cast/handling.mjs`.
+If a gun changed: `tools/guns/pack.sh <gun>`, `pnpm assets:glb guns` and `node tools/portraits.mjs http://localhost:3200 guns` for the buy menu.
 Then run `pnpm test` and the browser tests ([README](../README.md#checks)).
 
 `python3 tools/blender/live.py shot out.png` takes a picture of the 3D view.
@@ -229,6 +232,35 @@ Done for the tea seller and the bus helper. The other four wait for pictures.
 3. In the character's script: no face or mood shapes, `bend(name)` after `make_body` moves the head to those points, `wear()` after `head` lays the pictures on the skin, and `hairline(hair)` fades ready-made hair into the picture's own. The code is `tools/cast/likeness.py`.
 
 Brows, moustache and stubble are in the picture, so add none. The rider's script already uses the shared kit, but running it before he has pictures gives him a plain face: his present one is only in `assets-src/cast/cast.blend`.
+
+## The high-poly cast
+
+Waiting for approval (2026-12-28); the game still uses the models above. The files are in `blender-final/`, not in git.
+
+To remake finished characters after a change in the movements: `tools/cast/build.sh [names]`. It starts from the bodies and clips kept in `blender-final/source/`.
+
+From the very beginning, one character at a time (each script's first lines show the command):
+
+1. `tools/cast/high.py`: smooth skin, real folds from a cloth simulation, arms and thighs that twist along their length. `drape.py` keeps legs inside a lungi or saree, and shirt, trousers and skin together at the hip.
+2. `clips.py` and `work.py`: the game's motion clips and the approved plant/defuse as plain numbers.
+3. `moves.py` (with `reel.py`, `weapon.py`, `hands.py`): 22 movements on one timeline. Soles on the floor, stock in the shoulder, eye behind the sight, both hands on the gun, and the parts moving with the hand that works them. The guns and their handling come from `tools/guns/`. It prints what it measured: anything under the floor, arms too short, joints that jump.
+4. `floor.py`: checks the finished meshes against the floor. `moves.py` alone once said "nothing below the floor" while a sandal was 26 mm in it: it looked at four points, not the shoe.
+5. `stage.py`: floor, light and camera, for one file or for all six.
+
+Look at the run from the front before approving anything in long cloth: standing and kneeling looked right while the running leg came through.
+
+### How a hand holds a gun
+
+Touching the gun is not enough: a flat hand on a bent wrist also touches it. `settle()` in `tools/guns/hands.py` places the hand and bends all fingers together, and weighs these rules (from hand-motion studies and shooting manuals):
+
+- **Fingers** bend most at the middle joint: about 42-54 degrees at the knuckle, 52-58 in the middle, and the tip about 0.6 of the middle. Thinner things need more bend. Fingers lie side by side.
+- **Thumb** closes on the other side from the fingers. A handguard lies in the V between thumb and fingers.
+- **Wrist** stays near straight: up to 32 degrees back, 10 to the palm, 20 to the little finger, 10 to the thumb. More is only for a moment in a reload.
+- **Elbow** hangs under the hand. It swings round to keep the wrist straight (`Pose.swivel` in `moves.py`), but never through the chest or belly.
+- **Pistol**: arms long, shoulders square to it. Held close, the wrists have to fold.
+- **Shooting hand**: the web between thumb and finger sits high behind the grip, the thumb crosses to the left side, three fingers wrap under the trigger guard, and the first finger lies along it. On pistols the other hand wraps over those fingers. `THUMB` in `tools/guns/show.py` says where the thumb goes.
+
+Check: `Blender -b -P tools/guns/grips.py -- <folder> <gun>...` makes close-ups and marks joints outside their range as BAD. `moves.py` prints wrists over 60 degrees and joints that turn over 45 in one frame. A pistol's ring and little finger are marked BAD "off": they lie on the other hand, which is right.
 
 ## Still to do
 

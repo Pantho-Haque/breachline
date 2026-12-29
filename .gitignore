@@ -9,6 +9,8 @@ next-env.d.ts
 .vercel/
 # Mixamo source files may not be redistributed; built game files are made locally by `pnpm assets`
 assets-src/
+/blender-final/
+/tokkor.blend*
 apps/web/public/assets/
 apps/web/public/assets-glb/
 .assets-raw/
@@ -23,3 +25,13 @@ maps-src/**/*.blend
 maps-src/**/*.blend1
 maps-src/**/*.state
 maps-src/**/*.raw.glb
+__pycache__/
+
+# Blender's files and its automatic backups, wherever they are saved
+*.blend
+*.blend[0-9]*
+
+# Secrets (an .env.example with no real values may be committed)
+.env
+.env.*
+!.env.example

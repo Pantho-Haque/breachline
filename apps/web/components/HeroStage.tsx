@@ -6,10 +6,10 @@ import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { HEROES, heroById, type AbilityKey } from "@tokkor/game";
 import { AbilityDemo } from "@/client/abilityDemo";
-import { loadAssets, type Assets, type ClipName } from "@/client/assets";
-import { gunMesh } from "@/client/guns";
+import { gunFile, loadAssets, type Assets, type ClipName } from "@/client/assets";
+import { GUN_FILES, gunMesh, nearGun } from "@/client/guns";
 import { carryGun, poseCarry, unbend, type Carry } from "@/client/stance";
-import { download, forPhone, place, type Download } from "@/client/store";
+import { download, forComputer, forPhone, place, type Download } from "@/client/store";
 import { DUEL_MAPS } from "@/lib/duel";
 import { isTouch } from "@/lib/touch";
 
@@ -37,11 +37,12 @@ export function sharedAssets(onState?: (s: LoadState) => void): { assets: Promis
     emit({ phase: "download", loaded: 0, total: 0, update: false });
     const touch = isTouch();
     let live = true; // once this attempt fails, files still arriving from it must not overwrite the failure (or a retry's bar)
-    job = download((d) => { if (live) emit({ ...d, phase: "download" }); }, touch ? forPhone : undefined)
+    job = download((d) => { if (live) emit({ ...d, phase: "download" }); }, touch ? forPhone : forComputer)
       .then(() => { emit({ ...state, phase: "prepare" }); return loadAssets(HEROES.map((h) => h.id)); })
       .then((a) => {
         emit({ ...state, phase: "done" });
-        if (touch) void (async () => { for (const m of DUEL_MAPS) await place(`/maps/${m}.glb`).catch(() => {}); })(); // one after another, behind whatever the player does
+        // one after another, behind whatever the player does; what everyone starts with first
+        void (async () => { for (const f of [...["knife", "pip", ...GUN_FILES].map(gunFile), ...(touch ? DUEL_MAPS.map((m) => `/maps/${m}.glb`) : [])]) await place(f).catch(() => {}); })();
         return a;
       }, (e: unknown) => {
         console.error(e);
@@ -171,13 +172,9 @@ export function HeroStage({ hero, ability, className }: { hero: string; ability?
       gunObj = null;
       carry = null;
       if (found) {
-        const hand = found;
-        const gun = new THREE.Group(), g = gunMesh(WEAPON, assets.guns, heroById(id).color);
-        carry = carryGun(id, model, hand, mixer, clips, WEAPON, g);
-        gun.scale.setScalar(1 / hand.getWorldScale(new THREE.Vector3()).x);
-        gun.add(g);
-        hand.add(gun);
-        gunObj = gun;
+        gunObj = gunMesh(WEAPON, assets.guns, true);
+        carry = carryGun(id, model, WEAPON, gunObj);
+        pivot.add(gunObj);
       }
       pivot.add(model);
       play("rifle-idle");
@@ -193,6 +190,7 @@ export function HeroStage({ hero, ability, className }: { hero: string; ability?
       if (!alive) return;
       assets = a;
       setHero.current(want.current);
+      if (!a.guns.get(WEAPON)?.near) void nearGun(WEAPON, a.guns).then(() => alive && setHero.current(want.current), () => {}); // the light gun until the full one is here
       if (!demo) return;
       const dummy = a.heroes.get(DUMMY) ?? [...a.heroes.values()][0];
       if (dummy) demo.setDummies(dummy.model, dummy.scale, a.clipsFor(a.heroes.has(DUMMY) ? DUMMY : [...a.heroes.keys()][0]!));
@@ -201,7 +199,7 @@ export function HeroStage({ hero, ability, className }: { hero: string; ability?
       demo.warm(renderer, scene, camera);
     };
     // a failed download shows "Try again" (FileStatus): that starts a fresh load, which this stage waits on
-    retry.current = () => void sharedAssets().assets.then((a) => alive && onAssets(a), () => {});
+    retry.current = () => void sharedAssets().assets.then(onAssets, () => {});
     retry.current();
 
     const resize = () => {

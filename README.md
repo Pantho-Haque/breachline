@@ -31,15 +31,17 @@ a friend who opens it gets the same map, spots and bots, and tries to beat your 
 It plays on phones too, held sideways: `components/TouchControls.tsx` for the thumbs, `client/aim.ts` for the light aim help. The duel's taunt video is `client/clip.ts` (filming) and `client/khocha.ts` (the six characters).
 
 Faster loading: `pnpm assets:glb` (Node only, no Blender) compresses the heroes into `apps/web/public/assets-glb/`
-(about 10x smaller). `pnpm assets:glb heroes` redoes only the heroes. How to change a character: `docs/characters.md`. Once that folder exists, `pnpm dev` uses it. Rerun it after changing `assets-src/`.
+(about 10x smaller). `pnpm assets:glb heroes` redoes only the heroes, `pnpm assets:glb charge` only the Charge (made by `tools/charge/`; the order is in `docs/decisions.md`). How to change a character: `docs/characters.md`. Once that folder exists, `pnpm dev` uses it. Rerun it after changing `assets-src/`.
+`… guns` only the guns. Phones get the same models with half-size pictures (`heroes/small`, `guns/small`).
 Hero portraits (`apps/web/public/portraits/`) are renders of the models: with `pnpm dev` running,
 `PW=<playwright-core> CHROME=<chrome> node tools/portraits.mjs http://localhost:3000` redraws them (page `/dev/portraits`, `page.dev.tsx`: `next dev` only, left out of production builds by `pageExtensions`).
 Buy menu gun art (`apps/web/public/ui/guns/`: `<id>.webp` flat silhouettes for the small slots, `<id>-3q.webp` lit
-three-quarter colour renders for the cards and detail pane) comes from the same gun models: `PW=… CHROME=… node tools/gun-icons.mjs`
-(no dev server needed). Armor icons are hand-drawn SVGs in `apps/web/public/ui/armor/`.
+three-quarter colour renders for the cards and detail pane) comes from the same gun models: `PW=… CHROME=… node tools/portraits.mjs http://localhost:3200 guns`.
+Armor icons are hand-drawn SVGs in `apps/web/public/ui/armor/`.
 During the buy phase (25 s on pistol rounds, 15 s otherwise) you can test-fire any gun: no ammo is used and nobody is hurt.
-Guns (`client/guns.ts`): the Wasp and Halberd carry suppressors (a small flash, a muffled report), the Ranger, Lancer
-and Mauler a handstop under the support hand, and every gun shows worn bare metal along its hard edges up close.
+Guns are our own, built in Blender (`tools/guns/`, finished files in `blender-final/guns/`). `tools/guns/pack.sh` makes them light: a full gun for the
+player's own eyes, unpacked when held (`client/guns.ts`), and a tiny one for everyone else's hands. How they are held, reloaded and worked is
+`client/handling.json`, written from the Blender files by `tools/cast/handling.py` and `.mjs` and played by `client/handling.ts`.
 Bullets leave holes by what they hit (`client/fx.ts` SURFACES): chipped craters in brick, plaster and concrete, splinters
 in crates, bright punched rings in steel, with sparks, sawdust or grit to match; a shot through cover holes it going in,
 and the floor stops bullets.
@@ -77,7 +79,7 @@ An agent a bot teammate already took still opens for a look ("Taken by Rakib"); 
 | 4 | drop the Charge (for a teammate) | M (hold) | tactical map (click: ping) |
 | P | practice range: pick another agent (also the **Change agent** button on the ability card), watch each ability's demo, refill / ult toggles | | |
 
-Sound is synthesized live (no audio files): menu music starts on your first click or key; the **Sound on/off** switch at
+Sound is synthesized live, or played from `public/sfx` where a recording exists ([docs/sound.md](docs/sound.md)): menu music starts on your first click or key; the **Sound on/off** switch at
 the top of the menu is the master mute (music, blips and matches; remembered), and Settings has the music volume and
 the spoken announcer toggle. Leaving a match cuts its sound at once (queued lines, the plant beep, speech).
 
@@ -122,7 +124,7 @@ apps/web/        Next.js app (menu, game, HUD) → Vercel
   lib/storage.ts local storage (versioned keys)
 packages/game/   the rules in pure TypeScript: movement, guns, economy, rounds, abilities, bots, the maps (Kiln, Driftyard, Saltworks and the Dhaka maps: Gulshan 2, Mirpur 10, Uttara)
 scripts/         assets.mjs (local copy), login.mjs (the Vercel login check before a deploy)
-tools/           convert.mjs (FBX → compressed .glb via three.js + gltf-transform), portraits.mjs, gun-icons.mjs
+tools/           convert.mjs (FBX → compressed .glb via three.js + gltf-transform), portraits.mjs (also the buy menu's guns), charge/ (the Charge, Blender)
 ```
 
 ## Checks

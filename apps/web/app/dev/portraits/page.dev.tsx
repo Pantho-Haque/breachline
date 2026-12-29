@@ -1,12 +1,14 @@
 "use client";
 // Dev-only: renders every hero into the two portrait images (bust 256×256, card 512×768) as WebP data URLs on
-// window.__portraits. tools/portraits.mjs drives it in a headless browser and saves public/portraits/<id>-*.webp.
+// window.__portraits, and with ?guns every gun for the buy menu: "<id>" a light silhouette (512×192), "<id>-3q" as it looks in
+// the game (960×480). tools/portraits.mjs drives it in a headless browser and saves public/portraits/<id>-*.webp.
 import { useEffect, useState } from "react";
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { HEROES } from "@tokkor/game";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { sharedAssets } from "@/components/HeroStage";
-import { gunMesh } from "@/client/guns";
+import { GUN_FILES, gunMesh, nearGun } from "@/client/guns";
 import { carryGun, poseCarry, type Carry } from "@/client/stance";
 
 const WEAPON = "lancer";
@@ -14,6 +16,7 @@ const SHOTS = { bust: [256, 256], card: [512, 768] } as const;
 
 async function renderAll(): Promise<Record<string, string>> {
   const assets = await sharedAssets().assets;
+  await nearGun(WEAPON, assets.guns);
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -32,19 +35,15 @@ async function renderAll(): Promise<Record<string, string>> {
     model.scale.setScalar(asset.scale);
     const clips = assets.clipsFor(h.id);
     const mixer = new THREE.AnimationMixer(model);
-    let hand: THREE.Object3D | undefined, head: THREE.Object3D | undefined;
-    model.traverse((o) => { if (!hand && /RightHand$/.test(o.name)) hand = o; if (!head && /Head$/.test(o.name)) head = o; });
+    let head: THREE.Object3D | undefined;
+    model.traverse((o) => { if (!head && /Head$/.test(o.name)) head = o; });
     model.updateMatrixWorld(true);
     let carry: Carry | null = null;
-    if (hand) {
-      const gun = new THREE.Group(), g = gunMesh(WEAPON, assets.guns, h.color);
-      gun.scale.setScalar(1 / hand.getWorldScale(new THREE.Vector3()).x);
-      carry = carryGun(h.id, model, hand, mixer, clips, WEAPON, g);
-      gun.add(g); hand.add(gun);
-    }
+    const gun = gunMesh(WEAPON, assets.guns, true), root = new THREE.Group();
+    carry = carryGun(h.id, model, WEAPON, gun);
+    root.add(gun);
     const idle = clips.get("rifle-idle");
     if (idle) { mixer.clipAction(idle).play(); mixer.update(0.4); }
-    const root = new THREE.Group();
     root.rotation.y = -0.3; // a three-quarter turn, face still towards the camera
     scene.add(root.add(model));
     root.updateMatrixWorld(true);
@@ -56,7 +55,7 @@ async function renderAll(): Promise<Record<string, string>> {
       renderer.setSize(w, hgt, false);
       const cam = new THREE.PerspectiveCamera(kind === "bust" ? 20 : 24, w / hgt, 0.1, 50);
       if (kind === "bust") { cam.position.set(eye.x + 0.25, eye.y + 0.05, eye.z + 1.9); cam.lookAt(eye.x, eye.y - 0.07, eye.z); }
-      else { cam.position.set(eye.x + 0.6, eye.y - 0.35, eye.z + 4.6); cam.lookAt(eye.x, eye.y - 0.72, eye.z); }
+      else { cam.position.set(eye.x + 0.6, eye.y - 0.4, eye.z + 4.75); cam.lookAt(eye.x, eye.y - 0.77, eye.z); }
       renderer.render(scene, cam);
       out[`${h.id}-${kind}`] = renderer.domElement.toDataURL("image/webp", kind === "bust" ? 0.85 : 0.8);
     }
@@ -66,11 +65,46 @@ async function renderAll(): Promise<Record<string, string>> {
   return out;
 }
 
+/** Every gun, barrel to the right, filling its picture. */
+async function renderGuns(): Promise<Record<string, string>> {
+  const assets = await sharedAssets().assets, out: Record<string, string> = {};
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.toneMapping = THREE.NeutralToneMapping; renderer.setClearColor(0, 0);
+  const scene = new THREE.Scene(), key = new THREE.DirectionalLight(0xffffff, 3), rim = new THREE.DirectionalLight(0xbfd4ff, 3);
+  key.position.set(2, 3, -1.5); rim.position.set(-1, 2, 2);
+  scene.add(key, rim);
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment()).texture;
+  const flat = new THREE.MeshStandardMaterial({ color: 0xdfe4ea, roughness: 1, metalness: 0 }), v = new THREE.Vector3();
+  for (const id of GUN_FILES) {
+    await nearGun(id, assets.guns);
+    const gun = gunMesh(id, assets.guns, true);
+    scene.add(gun);
+    for (const [name, w, h, from] of [[id, 512, 192, [1, 0, 0]], [`${id}-3q`, 960, 480, [1, 0.32, -0.55]]] as const) {
+      const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10), box = new THREE.Box2();
+      cam.position.set(from[0], from[1], from[2]).normalize().multiplyScalar(4); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
+      scene.updateMatrixWorld(true);
+      gun.traverse((o) => { // the outline of what is seen, on the picture's plane
+        const m = o as THREE.Mesh, p = m.geometry?.getAttribute("position");
+        for (let q: THREE.Object3D | null = o; q; q = q.parent) if (!q.visible) return;
+        if (p) for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld).applyMatrix4(cam.matrixWorldInverse); box.expandByPoint(new THREE.Vector2(v.x, v.y)); }
+      });
+      const c = box.getCenter(new THREE.Vector2()), s = box.getSize(new THREE.Vector2()), half = Math.max(s.x / 2, (s.y / 2) * (w / h)) * 1.06;
+      cam.left = c.x - half; cam.right = c.x + half; cam.top = c.y + half * h / w; cam.bottom = c.y - half * h / w; cam.updateProjectionMatrix();
+      scene.overrideMaterial = name === id ? flat : null;
+      renderer.setSize(w, h, false); renderer.render(scene, cam);
+      out[name] = renderer.domElement.toDataURL("image/webp", 0.88);
+    }
+    gun.removeFromParent();
+  }
+  renderer.dispose();
+  return out;
+}
+
 export default function Portraits() {
   const [shots, setShots] = useState<Record<string, string> | null>(null);
   useEffect(() => {
     if (process.env.NODE_ENV !== "development") return;
-    renderAll().then((r) => { (window as unknown as { __portraits: unknown }).__portraits = r; setShots(r); },
+    (location.search === "?guns" ? renderGuns() : renderAll()).then((r) => { (window as unknown as { __portraits: unknown }).__portraits = r; setShots(r); },
       (e) => { (window as unknown as { __portraits: unknown }).__portraits = { error: String(e) }; });
   }, []);
   if (process.env.NODE_ENV !== "development") return null;

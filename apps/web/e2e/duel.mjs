@@ -406,7 +406,24 @@ const scenarios = {
     await touch("touchEnd", 1);
     await p.waitForTimeout(500);
     const t2 = await me(); await p.waitForTimeout(300); const t3 = await me();
-    assert.ok(Math.hypot(t3.x - t2.x, t3.z - t2.z) < 0.05 && t3.yaw === t2.yaw, "lifting them stops");
+    assert.ok(Math.hypot(t3.x - t2.x, t3.z - t2.z) > 0.3 && t3.yaw === t2.yaw, "the stick stays where the thumb left it: still walking, not turning");
+    assert.equal(await p.locator(".tc-stick.kept").count(), 1, "and it shows");
+    const still = async (why) => {
+      await p.waitForTimeout(500);
+      const a = await me(); await p.waitForTimeout(300); const b = await me();
+      assert.ok(Math.hypot(b.x - a.x, b.z - a.z) < 0.05, why);
+      assert.deepEqual([await p.evaluate(() => window.__bl.controls.stick.z), await p.locator(".tc-stick.kept").count()], [0, 0], why);
+    };
+    await touch("touchStart", 1, 130, 230); await touch("touchEnd", 1);
+    await still("a tap on the left half stops");
+    await touch("touchStart", 1, 130, 230); await touch("touchMove", 1, 130, 170);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] }); fingers.clear();
+    await still("a finger the phone takes away stops");
+    await touch("touchStart", 1, 130, 230); await touch("touchMove", 1, 130, 170); await touch("touchEnd", 1);
+    await p.evaluate(() => { const g = window.__bl; g.me.hp = 0; g.me.diedAt = g.m.time; g.me.alive = false; });
+    await p.waitForFunction(() => window.__bl.controls.stick.z === 0, null, { timeout: 5000 });
+    await p.evaluate(() => { const g = window.__bl; g.me.hp = 100; g.me.alive = true; });
+    await still("dying stops");
 
     await p.getByRole("button", { name: "Change weapon" }).tap();
     await p.waitForFunction(() => window.__bl.me.slot === "sidearm");

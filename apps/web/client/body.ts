@@ -47,9 +47,11 @@ function measure(mesh: THREE.SkinnedMesh): Data {
 /** `model`'s hulls. Call before anything else is added to it (the enemy outline is a second set of skinned meshes). */
 export function bodyOf(model: THREE.Object3D): Body {
   const pieces: Piece[] = [], skins: Skin[] = [];
+  let far = false; // a hero's light copy (assets.ts) is the same skin with a third of the corners to pose
+  model.traverse((o) => { far ||= o.name.endsWith("_far"); });
   model.traverse((o) => {
     const mesh = o as THREE.SkinnedMesh;
-    if (!mesh.isSkinnedMesh) return;
+    if (!mesh.isSkinnedMesh || (far && !mesh.name.endsWith("_far"))) return;
     const data = measure(mesh);
     skins.push({ mesh, data, at: null });
     for (const [j, [lo, hi]] of data.hulls) pieces.push({ bone: mesh.skeleton.bones[j]!, lo, hi });
