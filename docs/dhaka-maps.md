@@ -72,6 +72,16 @@ node tools/maps/shots.mjs gulshan2 /tmp/shots      # player's-eye pictures (need
 uv run tools/maps/cards.py /tmp/shots              # menu pictures (needs shots of all six maps)
 ```
 
+**High-poly versions in Blender**: `blender-final/maps/<id>.blend` (not in git), for looking at and working on.
+`tools/maps/blend.py` runs `dress.py` with its drawing primitives swapped for the detailed parts in `tools/maps/hp.py`, so
+the layout, the signs and the collision are the game's. It fails if `dress.py` no longer has what it hooks into, and prints
+two checks: every shop sign where the game has it, nothing standing in a free square. 59 to 74 million triangles with the
+repeats: **not for the browser**; what goes into the game still has to fit the budget above.
+
+```bash
+/Applications/Blender.app/Contents/MacOS/Blender -b -P tools/maps/blend.py -- gulshan2   # about 2 minutes; overwrites the file
+```
+
 Data steps, only to refresh from OpenStreetMap and Overture: `fetch.mjs`, `fetch_overture.sh`, `prepare.mjs`. Sources
 and dates are in `maps-src/<id>/01-raw/SOURCES.md`. Each map's centre and rotation are in `layouts.py` (they replace
 `00-area.json`).
