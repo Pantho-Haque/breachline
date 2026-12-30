@@ -393,7 +393,9 @@ const scenarios = {
       const g = window.__bl, foe = g.m.players.find((q) => q.team !== g.me.team), end = performance.now() + 1500;
       (function hold() { foe.pos.x = g.me.pos.x - Math.sin(yaw) * 7; foe.pos.z = g.me.pos.z - Math.cos(yaw) * 7; foe.pos.y = g.me.pos.y; if (performance.now() < end) requestAnimationFrame(hold); })();
     }, t0.yaw);
-    await touch("touchStart", 1, 130, 230); await touch("touchMove", 1, 130, 170);
+    const mid = () => p.locator(".tc-stick").boundingBox().then((b) => [b.x + b.width / 2, b.y + b.height / 2]), [sx, sy] = await mid();
+    await touch("touchStart", 1, sx + 20, sy + 15); await touch("touchMove", 1, sx, sy - 60); // off its middle: the stick doesn't come to the thumb
+    assert.deepEqual(await mid(), [sx, sy], "the stick stays in its corner");
     await touch("touchStart", 2, 560, 120);
     for (let i = 1; i <= 8; i++) { await touch("touchMove", 2, 560 - i * 10, 120); await p.waitForTimeout(100); } // slowly: a quick swipe outruns the help anyway
     const t1 = await me();
@@ -408,18 +410,23 @@ const scenarios = {
     const t2 = await me(); await p.waitForTimeout(300); const t3 = await me();
     assert.ok(Math.hypot(t3.x - t2.x, t3.z - t2.z) > 0.3 && t3.yaw === t2.yaw, "the stick stays where the thumb left it: still walking, not turning");
     assert.equal(await p.locator(".tc-stick.kept").count(), 1, "and it shows");
+    assert.deepEqual(await mid(), [sx, sy], "still in its corner");
+    // the left thumb is free now: beside the stick it turns her, and she walks on
+    await touch("touchStart", 1, 260, 150); for (let i = 1; i <= 5; i++) { await touch("touchMove", 1, 260 + i * 10, 150); await p.waitForTimeout(30); } await touch("touchEnd", 1);
+    assert.ok(t3.yaw - (await me()).yaw > 0.1, "the left thumb turns right while the stick is held");
+    assert.equal(await p.evaluate(() => window.__bl.controls.stick.z), 1, "and she keeps walking");
     const still = async (why) => {
       await p.waitForTimeout(500);
       const a = await me(); await p.waitForTimeout(300); const b = await me();
       assert.ok(Math.hypot(b.x - a.x, b.z - a.z) < 0.05, why);
       assert.deepEqual([await p.evaluate(() => window.__bl.controls.stick.z), await p.locator(".tc-stick.kept").count()], [0, 0], why);
     };
-    await touch("touchStart", 1, 130, 230); await touch("touchEnd", 1);
-    await still("a tap on the left half stops");
-    await touch("touchStart", 1, 130, 230); await touch("touchMove", 1, 130, 170);
+    await touch("touchStart", 1, sx, sy - 40); await touch("touchEnd", 1);
+    await still("a tap on the stick stops");
+    await touch("touchStart", 1, sx, sy); await touch("touchMove", 1, sx, sy - 60);
     await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] }); fingers.clear();
     await still("a finger the phone takes away stops");
-    await touch("touchStart", 1, 130, 230); await touch("touchMove", 1, 130, 170); await touch("touchEnd", 1);
+    await touch("touchStart", 1, sx, sy); await touch("touchMove", 1, sx, sy - 60); await touch("touchEnd", 1);
     await p.evaluate(() => { const g = window.__bl; g.me.hp = 0; g.me.diedAt = g.m.time; g.me.alive = false; });
     await p.waitForFunction(() => window.__bl.controls.stick.z === 0, null, { timeout: 5000 });
     await p.evaluate(() => { const g = window.__bl; g.me.hp = 100; g.me.alive = true; });
@@ -449,7 +456,7 @@ const scenarios = {
     // (`grip` drops then), and another way with the stick when a wall stops her
     const [fx, fy] = await middle("Shoot"), home = [600, 150];
     let [x, y] = home, way = 0, firing = 0, was = await me();
-    await touch("touchStart", 1, 130, 230); await touch("touchMove", 1, 130, 170);
+    await touch("touchStart", 1, sx, sy); await touch("touchMove", 1, sx, sy - 60);
     await touch("touchStart", 2, x, y);
     for (let i = 1; ; i++) {
       const s = await p.evaluate(() => {
@@ -525,7 +532,8 @@ const scenarios = {
     await text(p, ".tc-step", /left thumb/);
     if (process.env.DUEL_SHOTS) await p.screenshot({ path: `${process.env.DUEL_SHOTS}/steps.png` });
     const c = (x) => p.evaluate(x);
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 130, y: 230 }] }); await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: 150, y: 170 }] });
+    const sb = await p.locator(".tc-stick").boundingBox(), sx = sb.x + sb.width / 2, sy = sb.y + sb.height / 2;
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: sx, y: sy }] }); await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: sx + 20, y: sy - 60 }] });
     await text(p, ".tc-step", /right thumb/); await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await drag(p.locator(".tc-look"), -110, 0);
     await text(p, ".tc-step", /red button/);

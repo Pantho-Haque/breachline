@@ -28,8 +28,8 @@ function Thumbs() {
       <section>
         <h2>Your thumbs</h2>
         <dl>
-          <dt>Left side</dt><dd>Walk: put your thumb down and slide. Lift it and you keep walking; tap to stop</dd>
-          <dt>Right side</dt><dd>Look around</dd>
+          <dt>Left stick</dt><dd>Push it to walk. Let go and you keep walking, so the thumb is free to turn; tap the stick to stop</dd>
+          <dt>Anywhere else</dt><dd>Slide to look around, with either thumb</dd>
           <dt>Red button</dt><dd>Hold to shoot, slide to aim</dd>
         </dl>
       </section>

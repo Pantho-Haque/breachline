@@ -4,6 +4,7 @@ Newest first. Dates are the day the work was committed, or decided. Add a row fo
 
 | Date | Decision | Why | More |
 |---|---|---|---|
+| 2026-12-30 | On a phone the move stick is **fixed in its corner**. Push it for a direction, let go and it holds, tap it to stop. A finger anywhere else turns the view, so with the stick held the left thumb steers and the right one shoots or uses skills. Replaces the stick that appeared under the thumb | The owner played on a phone: the stick jumped to wherever the thumb landed, and the left thumb could not turn | `components/TouchControls.tsx` |
 | 2026-12-29 | **The new look, menu, challenge page and end of a duel are in the game**, approved by the owner. The preview at `/dev/ui` is deleted | The owner checked the prototype and said build it | [ui-plan.md](ui-plan.md), [result-page.md](result-page.md) |
 | 2026-12-29 | The new look is one file, `app/look.css`, loaded over the old styles, instead of rewriting each one | Every screen changes at once without touching files others are editing. The old rules under it are a debt with a step of its own | [ui-plan.md](ui-plan.md#not-built-yet) |
 | 2026-12-29 | Bangla first, English one tap away on the menu. New pages write both lines in place; older English screens are swapped line by line as they appear | Hundreds of lines did not have to move out of their components first. A line without Bangla stays English instead of breaking | [language.md](language.md) |

@@ -277,7 +277,7 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
           <div className="panel sheet go">
             <b>{touch ? "Tap to play" : "Click to play"}</b>
             {duel && <p style={{ margin: "4px 0 0" }}>75 seconds, everyone against everyone. {duel.rival ? <>Beat <b>{duel.rival.name}</b>: {duel.rival.score.toLocaleString("en")} points.</> : "Score as high as you can."}</p>}
-            {touch ? <p className="muted" style={{ margin: "8px 0 0" }}>Left thumb moves: lift it and you keep going, tap to stop. Right thumb looks around. Hold the red button to shoot, and slide it to aim.</p> : <dl>
+            {touch ? <p className="muted" style={{ margin: "8px 0 0" }}>Push the left stick to walk: let go and you keep going, tap it to stop. Slide anywhere else to turn. Hold the red button to shoot, and slide it to aim.</p> : <dl>
               <dt><kbd>{[keys.forward, keys.left, keys.back, keys.right].map(keyLabel).join(" ")}</kbd></dt><dd>Move</dd>
               <dt>Mouse</dt><dd>Aim · left click shoots</dd>
               <dt><kbd>{keyLabel(keys.buy)}</kbd></dt><dd>Buy guns and armor</dd>

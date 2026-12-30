@@ -4,9 +4,8 @@
 .stage.touch :is(.pn-ms-layer, .pn-layer), .stage.touch :is(.pn-ms-layer, .pn-layer) * { touch-action: pan-y; } /* results and menus scroll */
 .stage.touch .panel { backdrop-filter: none; background: rgba(8, 11, 16, 0.66); } /* the blur behind each panel cost a Poco M2 a third of its frames (27 → 43 a second without) */
 .tc { position: absolute; inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); } /* clear of the notch and the home bar */
-.tc-half { position: fixed; top: 0; bottom: 0; }
-.tc-move { left: 0; width: 42%; }
-.tc-look { right: 0; width: 58%; }
+.tc-look { position: fixed; inset: 0; }
+.tc-move { position: fixed; left: 0; bottom: 0; width: calc(208px + env(safe-area-inset-left)); height: calc(208px + env(safe-area-inset-bottom)); } /* the stick, with room for a thumb that misses it a little */
 .tc-stick { position: fixed; left: calc(104px + env(safe-area-inset-left)); top: calc(100% - 104px - env(safe-area-inset-bottom)); width: 124px; height: 124px; margin: -62px 0 0 -62px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.28); background: rgba(8, 11, 16, 0.22); pointer-events: none; }
 .tc-stick.on { border-color: rgba(255, 255, 255, 0.55); }
 /* left where it is: you keep moving with the thumb off */
@@ -96,6 +95,6 @@
 .stage.touch .hud .obj-row { top: 88px; } .stage.touch .hud .obj-side { display: none; }
 .stage.touch .hud .obj-banner { top: 40%; scale: 0.62; }
 .stage.touch .hud .obj-line { white-space: normal; text-align: center; width: max-content; max-width: 46vw; font-size: 0.8rem; padding: 3px 12px; }
-.tc.dead > :not(.tc-half, .tc-pause) { visibility: hidden !important; } /* 3v3, out until the next round: a tap watches the next teammate */
+.tc.dead > :not(.tc-look, .tc-pause) { visibility: hidden !important; } /* 3v3, out until the next round: a tap watches the next teammate */
 .stage.touch .hud .spec { left: 50%; right: auto; top: auto; bottom: 64px; transform: translateX(-50%); white-space: nowrap; }
 .stage.touch .hud .pn-rend { top: 84px; zoom: 0.78; }
