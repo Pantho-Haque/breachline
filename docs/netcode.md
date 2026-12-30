@@ -82,7 +82,7 @@ In a match, press **`** for the readout: fps, ping, how far back others are draw
 
 - Effects of other players' abilities on you (a slow, a pull, a hit's tag-slow) are only known after a round trip. You get a small correction that fades.
 - Your abilities' world effects (smokes, walls, devices) appear when the server's snapshot says so, about half a round trip after your cast animation.
-- The snapshots' channel is reliable and ordered, so a packet lost on the way from the host still stalls the ones behind it. Changing that is in [open-questions.md](open-questions.md#3-the-rest-of-the-lag).
+- The snapshots' channel is reliable and ordered, so a packet lost on the way from the host still stalls the ones behind it. Changing that is in [open-questions.md](open-questions.md#2-the-rest-of-the-lag).
 - The host decides everything, so a host with a modified page could cheat, and the host plays at 0 ping. Fine for friends.
 - A guest's seat is theirs until the match ends. The host gives each guest a key, kept in the guest's browser. After a reload or a broken connection the guest says hello with it and gets the same player back; a bot plays meanwhile. A guest tries for a minute.
 - The first round's clock stands still until every guest has loaded, or for a minute (`go` in `host.worker.ts`).

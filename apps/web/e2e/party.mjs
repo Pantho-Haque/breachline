@@ -471,7 +471,7 @@ await scenario("host again: a host who opens the party's own link is its host, i
     for (const p of [a, b]) await sees(p, ["Ana", "Ben"], []);
     await button(a, "Ready").waitFor();
     assert.equal(await a.page.locator(".online-code b").innerText(), g.code, "the same code");
-    assert.equal(await a.page.locator(".party-modes button:not(:disabled)").count(), 3, "Ana runs it");
+    assert.equal(await a.page.locator(".party-modes button:not(:disabled)").count(), 4, "Ana runs it");
   };
   await a.page.goto(link); await a.page.locator(".online-member.me").waitFor({ timeout: 30_000 }); await same();
   await a.page.goto("about:blank"); await b.page.waitForTimeout(1500); await shot(b, "host-away"); // closed, then the link again
@@ -506,6 +506,24 @@ await scenario("host ends the match: the party stays, everyone is back in its lo
   await b.page.locator(".online-member.me").waitFor({ timeout: 20_000 });
   for (const p of [a, b]) await sees(p, ["Ana", "Ben"], []);
   await g.match([a, b], "kiln");
+});
+
+await scenario("last team standing: no Charge, no respawn, visible at the end, and the round goes to the team that is left", async (g) => {
+  const [a, b] = await g.party(["Ana", "Ben"]);
+  await b.page.getByRole("button", { name: /Switch/ }).first().click();
+  await a.page.getByRole("radio", { name: /Last Team Standing/ }).click();
+  await b.page.locator(".party-modes button", { hasText: "Last Team Standing" }).waitFor({ timeout: 5_000 }); await shot(a, "elim-lobby");
+  await g.match([a, b], "mirpur");
+  assert.equal(await a.page.evaluate(() => window.__bl.m.charge.carrier), null, "nobody has a Charge");
+  await a.page.waitForTimeout(700); await shot(a, "elim-buy");
+  await host(a, { still: true, phaseT: 0.05 }); for (const p of [a, b]) await phase(p, "combat");
+  await b.page.waitForTimeout(1000); await shot(b, "elim-fight");
+  await host(a, { phaseT: 14 });
+  await b.page.getByText("Everyone is visible now").waitFor({ timeout: 5_000 }); await b.page.waitForTimeout(400); await shot(b, "elim-visible");
+  await host(a, { phaseT: 0.05 });
+  for (const p of [a, b]) await until(p, () => window.__bl.m.rounds.length === 1 || window.__bl.m.score[0] + window.__bl.m.score[1] === 1);
+  await a.page.waitForTimeout(900); await shot(a, "elim-end");
+  await until(b, () => window.__bl.m.round === 2 && window.__bl.m.phase === "buy", null, 15_000);
 });
 
 await scenario("full match: six friends, three a side, all in one match", async (g) => {

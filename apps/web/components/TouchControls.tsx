@@ -34,7 +34,7 @@ function Key({ name, label, down, up, held, off, style, children }: { name: stri
 
 export function TouchControls({ c, s, t, onPause, onBuy }: { c: Controls; s: HudState; t: TouchSettings; onPause: () => void; onBuy: () => void }) {
   // 3v3: abilities, the shop, and one button for whatever is in reach (plant, defuse, pick up)
-  const teams = s.mode === "standard" || s.mode === "fast" || s.mode === "teamdm", me = s.board.find((p) => p.me);
+  const teams = s.mode === "standard" || s.mode === "fast" || s.mode === "elim" || s.mode === "teamdm", me = s.board.find((p) => p.me);
   const use = s.objective.prompt?.button ? s.objective.prompt.button : s.progress ? (s.progress && !/^(Plant|Defus)/.test(s.progress.label) ? "Take" : s.side === "atk" ? "Plant" : "Defuse") : s.take ? "Take" : null;
   const stick = useRef<HTMLDivElement>(null);
   const tap = useRef({ x: 0, y: 0, at: 0, stops: false }); // how the stick finger landed: a short touch on a held stick lets go of it

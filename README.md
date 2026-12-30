@@ -15,7 +15,7 @@ pnpm dev            # copies the heroes and animations into the app, then starts
 pnpm play           # the same game as a production build: much faster than dev mode (play and judge speed here)
 ```
 
-Open http://localhost:3000. The Play tab is the hub: under **Vs bots** pick a mode tile (Standard, Fast, Deathmatch,
+Open http://localhost:3000. The Play tab is the hub: under **Vs bots** pick a mode tile (Standard, Last Team Standing, Fast, Team Deathmatch, Deathmatch,
 Practice Range) and a difficulty, then **Play**: hero select (40 s, lock in), the loading screen, the match. Under
 **Online with friends**, create a party or join one by code (see below). Every finished match earns account XP
 (`lib/progress.ts`: match, rounds won, kills, a win bonus, double for the first win of the day), shown as your level

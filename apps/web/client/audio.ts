@@ -1,7 +1,7 @@
 // Recorded takes from public/sfx where there is one (tools/sfx), else small synthesized sounds: shots, hits, the Charge, abilities. Panned and faded by distance.
 // Also the menu UI blips and the round announcer (tones + optional browser speech, in our own words).
 import { pub } from "../lib/pub";
-import { HEROES, MODES, TIMINGS, freeMode, sideOf, type AbilityKind, type GameEvent, type Match, type Team, type Vec } from "@tokkor/game";
+import { HEROES, MODES, TIMINGS, freeMode, hasCharge, sideOf, type AbilityKind, type GameEvent, type Match, type Team, type Vec } from "@tokkor/game";
 import { load } from "../lib/storage";
 
 /** The one master mute (the menu's Sound on/off switch, saved as settings.menuSound): menu blips and every match sound. */
@@ -730,7 +730,7 @@ export class Announcer {
       if (e.t === "phase" && e.phase === "buy" && !m.over) {
         if (e.round === mode.swapAfter + 1) this.say("swapped");
         if (Math.max(m.score[0], m.score[1]) === mode.winRounds - 1) this.say("matchPoint");
-      } else if (e.t === "phase" && e.phase === "combat") this.say(sideOf(m, team) === "atk" ? "attack" : "defend");
+      } else if (e.t === "phase" && e.phase === "combat") { if (hasCharge(m.mode)) this.say(sideOf(m, team) === "atk" ? "attack" : "defend"); }
       else if (e.t === "plant") this.say("planted");
       else if (e.t === "defuse") this.say("defused");
       else if (e.t === "round") this.say(e.winner === team ? "roundWon" : "roundLost");

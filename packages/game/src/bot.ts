@@ -211,8 +211,9 @@ export class BotController {
     if (!p.alive) return idleInput(p.yaw, p.pitch, p.slot);
     if (b.spotRound !== m.round) this.assignSpot(m, p, b);
     this.shop(m, p);
-    const hunt = freeMode(m) && m.mode !== "practice"; // deathmatch, alone or in teams
-    if (hunt && !p.primary) buy(m, p.id, this.rnd() < 0.5 ? "lancer" : "halberd"); // free, any time
+    const dm = freeMode(m) && m.mode !== "practice"; // deathmatch, alone or in teams
+    const hunt = dm || (m.mode === "elim" && m.phase === "combat" && TIMINGS.combat - m.phaseT > 15); // last team standing: to a spot first, then go and find them
+    if (dm && !p.primary) buy(m, p.id, this.rnd() < 0.5 ? "lancer" : "halberd"); // free, any time
     // Buy phase: stand still behind the barrier. Perception here locked on through the glass and fired at the drop;
     // pathing here pinned bots on the barrier, hopping every second.
     if (m.phase === "buy") {

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { MAPS, MODES, isFree, seatPlayers, sideOf, type Difficulty, type Mode, type Side } from "@tokkor/game";
+import { MAPS, MODES, hasCharge, isFree, seatPlayers, sideOf, type Difficulty, type Mode, type Side } from "@tokkor/game";
 import { LocalGame, botNames, type HudState } from "@/client/game";
 import { OnlineLink } from "@/client/online";
 import { HOST_LEFT, Party } from "@/client/p2p";
@@ -282,7 +282,7 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
               <dt>Mouse</dt><dd>Aim · left click shoots, right click scopes</dd>
               <dt><kbd>{keyLabel(keys.aim)}</kbd><kbd>{keyLabel(keys.fire)}</kbd></dt><dd>Scope · shoot, handy on a touchpad</dd>
               <dt><kbd>{keyLabel(keys.buy)}</kbd></dt><dd>Buy guns and armor</dd>
-              {!isFree(hud.mode) && <><dt><kbd>{keyLabel(keys.use)}</kbd></dt><dd>Plant, defuse, pick up</dd></>}
+              {hasCharge(hud.mode) && <><dt><kbd>{keyLabel(keys.use)}</kbd></dt><dd>Plant, defuse, pick up</dd></>}
               {!duel && <><dt>{(["abilityC", "abilityQ", "abilityE", "abilityX"] as const).map((k) => <kbd key={k}>{keyLabel(keys[k])}</kbd>)}</dt><dd>Abilities</dd></>}
               <dt><kbd>{keyLabel(keys.scoreboard)}</kbd></dt><dd>Scores · <kbd>Esc</kbd> menu</dd>
             </dl>}

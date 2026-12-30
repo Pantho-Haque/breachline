@@ -4,7 +4,7 @@
 // side-swap / match-point banner, and coach tips for the first two matches (one at a time, from the HUD state).
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { TIMINGS } from "@tokkor/game";
+import { REVEAL_LAST, TIMINGS } from "@tokkor/game";
 import type { HudState } from "@/client/game";
 import { keyLabel, placeWaypoint, type ObjectiveState } from "@/client/objective";
 import { ChargeGlyph, SideGlyph } from "./AbilityIcon";
@@ -20,6 +20,7 @@ const GOAL = { atk: "Plant the Charge at A or B", def: "Stop the plant or defuse
 function tracker(s: HudState, dropKey: string | null): { text: string; time?: string; tone: "atk" | "def" | "warn" } | null {
   const o = s.objective, atk = s.side === "atk";
   if (s.phase === "end" || s.phase === "over") return null;
+  if (o.elim) return s.phase === "buy" ? { text: "Buy phase · nobody comes back this round", tone: "def" } : s.phaseT <= REVEAL_LAST ? { text: "Everyone is visible now. Finish it!", time: fmt(s.phaseT), tone: "warn" } : { text: "Take out the other team · no respawn", tone: "atk" };
   if (o.state === "planted") {
     const time = fmt(s.phaseT);
     if (o.defusing > 0) return atk ? { text: "They're defusing the Charge — stop them!", time, tone: "warn" } : { text: `Defusing… ${Math.round(o.defusing * 100)}%`, time, tone: "def" };
@@ -41,6 +42,7 @@ function goalLine(s: HudState, use: string): string | null {
   const o = s.objective;
   if (s.round !== 1 && s.round !== o.swapAfter + 1) return null;
   if (!(s.phase === "buy" || (s.phase === "combat" && TIMINGS.combat - s.phaseT < 8))) return null;
+  if (o.elim) return "Take out the other team. Nobody comes back until the next round";
   if (s.side === "def") return `DEFEND: hold A or B; if they plant, hold ${use} on the Charge to defuse it`;
   const who = o.carrierMe ? "take the Charge" : o.carrier ? `go with ${o.carrier}` : "pick up the Charge and go";
   return `ATTACK: ${who} to A or B and hold ${use} to plant the Charge`;
@@ -90,7 +92,7 @@ function Waypoints({ o }: { o: ObjectiveState }) {
   );
 }
 
-interface Banner { id: number; kicker: string; title: string; sub: string; tag: string | null; side: "atk" | "def" }
+interface Banner { id: number; kicker: string; title: string; sub: string; tag: string | null; side: "atk" | "def" | null }
 
 function useRoundBanner(s: HudState): Banner | null {
   const [b, setB] = useState<Banner | null>(null);
@@ -104,6 +106,7 @@ function useRoundBanner(s: HudState): Banner | null {
     if (free || !live || shown.current === round) return;
     shown.current = round;
     const swap = round === o.swapAfter + 1;
+    if (o.elim) { setB({ id: round, kicker: swap ? "Sides swapped" : `Round ${round}`, title: "Last team standing", sub: "Take out the other team", tag: point, side: null }); return; }
     setB({ id: round, kicker: swap ? "Sides swapped" : `Round ${round}`, title: side === "atk" ? "Attack" : "Defend", sub: swap ? `You now ${side === "atk" ? "attack" : "defend"} · ${GOAL[side]}` : GOAL[side], tag: point, side });
   }, [round, free, live]);
   useEffect(() => {
@@ -132,13 +135,13 @@ const firstOnSide = (s: HudState) => s.round === 1 || s.round === s.objective.sw
 const fits = (_: Tip, s: HudState) => s.me.alive; // the dead get the HUD's spectate line instead
 /** In order: the first tip not yet seen whose `when` holds is shown, until `done` or `max` seconds (default 7). */
 const TIPS: Tip[] = [
-  { id: "atk-side", when: (s) => s.side === "atk" && s.round === 1, text: () => "You are ATTACKING · teammates have blue tags", max: 4 },
+  { id: "atk-side", when: (s) => !s.objective.elim && s.side === "atk" && s.round === 1, text: () => "You are ATTACKING · teammates have blue tags", max: 4 },
   // any buy completes it: on the pistol round (800) no primary is affordable, a Needle is
   { id: "atk-buy", when: (s) => s.side === "atk" && firstOnSide(s) && s.phase === "buy", done: (s) => s.me.hasPrimary || Object.keys(s.bought).length > 0, text: (_, k) => `Press ${keyLabel(k.buy)} and buy a gun` },
   { id: "atk-barriers", when: (s) => s.side === "atk" && firstOnSide(s) && s.phase === "buy", done: (s) => s.phase !== "buy", text: () => "The barriers open when the timer hits 0" },
-  { id: "atk-go", when: (s) => s.side === "atk" && firstOnSide(s) && s.phase === "combat" && !s.objective.carrierMe, done: (s) => !!s.objective.prompt,
+  { id: "atk-go", when: (s) => !s.objective.elim && s.side === "atk" && firstOnSide(s) && s.phase === "combat" && !s.objective.carrierMe, done: (s) => !!s.objective.prompt,
     text: (s) => `Follow the gold markers to A or B${s.objective.carrier ? ` · stay with ${s.objective.carrier}` : ""}` }, // the carrier has a card of their own, and the big prompt on the site
-  { id: "def-side", when: (s) => s.side === "def" && s.round === 1, text: () => "You are DEFENDING · hold a site", max: 5 },
+  { id: "def-side", when: (s) => !s.objective.elim && s.side === "def" && s.round === 1, text: () => "You are DEFENDING · hold a site", max: 5 },
   { id: "def-planted", when: (s) => s.side === "def" && firstOnSide(s) && s.objective.state === "planted" && s.phaseT > TIMINGS.defuse, done: (s) => s.objective.defusing > 0,
     text: (s, k) => `They planted at ${s.objective.site} · go there and hold ${keyLabel(k.use)} on the Charge` },
 ];
@@ -232,7 +235,7 @@ export function Objective({ s }: { s: HudState }) {
   return (
     <>
       <div className="obj-row">
-        <div className={`obj-side ${s.side}`}><SideGlyph side={s.side} size={12} />{s.side === "atk" ? "Attack" : "Defend"}</div>
+        {!o.elim && <div className={`obj-side ${s.side}`}><SideGlyph side={s.side} size={12} />{s.side === "atk" ? "Attack" : "Defend"}</div>}
         {/* round 1 (and after the swap) the plain-words goal takes the tracker's place: one line, not two saying the same */}
         {goal ? <div className={`obj-line ${s.side}`} aria-live="polite">{goal}</div>
           : line && <div className={`obj-line ${line.tone}`}>{line.text}{line.time && <b>{line.time}</b>}</div>}
@@ -244,9 +247,9 @@ export function Objective({ s }: { s: HudState }) {
           <div className="have" role="status"><ChargeGlyph size={44} /><div><b>You have the Charge</b><span>Take it to A or B{!touch && keys.drop && <>. <kbd>{keyLabel(keys.drop)}</kbd>drops it</>}</span></div></div>
         )}
       {banner && (
-        <div key={banner.id} className={`obj-banner ${banner.side}`}>
+        <div key={banner.id} className={`obj-banner ${banner.side ?? ""}`}>
           <small>{banner.kicker}</small>
-          <strong><SideGlyph side={banner.side} size={34} />{banner.title}</strong>
+          <strong>{banner.side && <SideGlyph side={banner.side} size={34} />}{banner.title}</strong>
           <span>{banner.sub}</span>
           {banner.tag && <em>{banner.tag}</em>}
         </div>

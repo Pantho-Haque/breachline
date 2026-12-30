@@ -840,6 +840,44 @@ describe("defuse checkpoint, dropping the Charge, buy-phase abilities, burst, pi
     expect(m.charge.carrier).toBe(carrier.id);
   });
 
+  describe("last team standing", () => {
+    const fight = () => { const m = createMatch({ players: six(), mode: "elim" }); tick(m, m.phaseT + 0.1); expect(m.phase).toBe("combat"); return m; };
+    const team = (m: Match, t: 0 | 1) => m.players.filter((p) => p.team === t);
+    const kill = (m: Match, ps: Match["players"], by: Match["players"][number]) => { for (const p of ps) damage(m, p, 999, by, "ranger", false); };
+
+    it("there is no Charge, the dead stay out, and wiping the other team takes the round, whichever side you are", () => {
+      for (const w of [0, 1] as const) {
+        const m = fight(), them = team(m, (1 - w) as 0 | 1);
+        expect([m.charge.carrier, m.charge.state]).toEqual([null, "defused"]);
+        kill(m, them.slice(1), team(m, w)[0]!); tick(m, 3);
+        expect(them.map((p) => p.alive)).toEqual([true, false, false]); expect(m.phase).toBe("combat");
+        kill(m, them, team(m, w)[0]!); step(m, 1 / 30, {});
+        expect(m.rounds).toEqual([{ winner: w, reason: "eliminated" }]);
+        tick(m, 5.5);
+        expect([m.round, m.phase, m.players.every((p) => p.alive)]).toEqual([2, "buy", true]);
+      }
+    });
+
+    it("at the end of the clock everyone is visible, then the team with more players left wins, then the healthier one", () => {
+      for (const [act, winner] of [[(m: Match) => kill(m, team(m, 0).slice(1, 2), team(m, 1)[0]!), 1], [(m: Match) => { team(m, 1)[2]!.hp = 40; }, 0]] as const) {
+        const m = fight(); act(m);
+        m.phaseT = 16; step(m, 1 / 30, {});
+        expect(m.players.some((p) => p.buffs.revealed > m.time)).toBe(false);
+        tick(m, 2);
+        expect(m.players.filter((p) => p.alive).every((p) => p.buffs.revealed > m.time)).toBe(true);
+        tick(m, 14.5);
+        expect(m.rounds).toEqual([{ winner, reason: "outlasted" }]);
+      }
+    });
+
+    it("bots play a whole match of it", () => {
+      const m = createMatch({ players: six().map((p) => ({ ...p, bot: true })), mode: "elim", seed: 5 }), bots = new BotController("normal", 5);
+      for (let i = 0; i < 30 * 900 && !m.over; i++) step(m, 1 / 30, bots.think(m, 1 / 30));
+      expect(Math.max(...m.score)).toBe(5);
+      expect(m.rounds.filter((r) => r.reason === "eliminated").length).toBeGreaterThan(m.rounds.length / 2);
+    });
+  });
+
   it("team deathmatch: kills are the team's score, the dead come back with full abilities, first to the target wins", () => {
     const m = createMatch({ players: six(), mode: "teamdm" });
     const [a, b] = [m.players.find((p) => p.team === 0)!, m.players.find((p) => p.team === 1)!];

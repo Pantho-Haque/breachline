@@ -93,7 +93,7 @@ export function load<K extends Key>(k: K): (typeof DEFAULTS)[K] {
     const merged = typed(fallback as object, value) as Record<string, unknown>;
     if (k === "profile") {
       merged.difficulty = oneOf(merged.difficulty, ["easy", "normal", "hard"], DEFAULTS.profile.difficulty);
-      merged.mode = oneOf(merged.mode, ["standard", "fast", "teamdm", "deathmatch", "practice"], DEFAULTS.profile.mode);
+      merged.mode = oneOf(merged.mode, ["standard", "elim", "fast", "teamdm", "deathmatch", "practice"], DEFAULTS.profile.mode);
       merged.map = oneOf(merged.map, ["random", ...Object.keys(MAPS)], DEFAULTS.profile.map);
     }
     if (k === "settings") {

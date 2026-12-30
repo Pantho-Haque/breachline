@@ -1,11 +1,12 @@
 // What the local player should be doing about the Charge, for the HUD (pushHud, 10 Hz). Waypoint sources are live
 // objects (a player, the match's Charge), so the HUD's own frame loop can track them without a new snapshot.
 import type * as THREE from "three";
-import { MODES, TIMINGS, canTakeCharge, clearLine, freeMode, siteAt, sideOf, type GameMap, type Match, type Vec } from "@tokkor/game";
+import { MODES, TIMINGS, canTakeCharge, clearLine, freeMode, hasCharge, siteAt, sideOf, type GameMap, type Match, type Vec } from "@tokkor/game";
 
 export interface Waypoint { id: string; label: string; tone: "site" | "charge" | "ally" | "danger"; src: { pos: Vec }; lift: number; onlyOff?: boolean }
 export interface ObjectiveState {
   free: boolean;
+  elim: boolean; // last team standing: rounds without the Charge
   state: Match["charge"]["state"] | "hidden"; // defenders don't see where an unplanted Charge is
   carrier: string | null; carrierMe: boolean; site: "A" | "B" | null;
   defusing: number; // 0..1, the furthest defuse in progress
@@ -60,12 +61,12 @@ export function objectiveOf(m: Match, localId: string, camera: THREE.Camera, use
   const me = m.players.find((p) => p.id === localId)!, c = m.charge, side = sideOf(m, me.team), atk = side === "atk";
   const carrier = c.state === "carried" ? m.players.find((p) => p.id === c.carrier) ?? null : null;
   const out: ObjectiveState = {
-    free: freeMode(m), state: atk || c.state === "planted" || c.state === "defused" || c.state === "exploded" ? c.state : "hidden",
+    free: freeMode(m), elim: m.mode === "elim", state: atk || c.state === "planted" || c.state === "defused" || c.state === "exploded" ? c.state : "hidden",
     carrier: atk && carrier ? carrier.name : null, carrierMe: carrier?.id === localId, site: c.site,
     defusing: 0, winRounds: MODES[m.mode].winRounds, swapAfter: MODES[m.mode].swapAfter, waypoints: [], prompt: null,
     notice: null, holdHint: null, siteDist: null, camera,
   };
-  if (out.free || m.phase === "end" || m.phase === "over") return out;
+  if (!hasCharge(m.mode) || m.phase === "end" || m.phase === "over") return out;
   for (const p of m.players) if (p.alive && p.acting && p.defuse > 0) out.defusing = Math.max(out.defusing, p.defuse / TIMINGS.defuse);
   const sites = sitesOf(m.map), key = keyLabel(useKey);
   if (c.state === "planted") {

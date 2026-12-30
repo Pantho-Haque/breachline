@@ -31,17 +31,17 @@ export function Versus({ map, us, them, load, error, onRetry, mode = "standard",
   const left = solo ? [] : ffa ? [...us, ...them] : us, right = solo || ffa ? [] : them;
   const enemySide = side === "atk" ? "def" : "atk";
   const swap = MODES[mode].swapAfter;
-  const goal = mode === "teamdm" ? `Team against team: first to ${MODES.teamdm.winKills} kills` : !teams || !side ? null : side === "atk"
+  const goal = mode === "elim" ? `No respawn: the last team standing takes the round · first to ${MODES.elim.winRounds}` : mode === "teamdm" ? `Team against team: first to ${MODES.teamdm.winKills} kills` : !teams || !side ? null : side === "atk"
     ? `Attack first: plant the Charge at A or B · sides swap after round ${swap}`
     : `Defend first: stop the plant or defuse the Charge · sides swap after round ${swap}`;
   return (
     <div className="versus">
       <div className="vs-team">
-        {teams && <div className="vs-head us">Your team{side && mode !== "teamdm" && ` · ${word[side]}`}</div>}
+        {teams && <div className="vs-head us">Your team{side && mode !== "teamdm" && mode !== "elim" && ` · ${word[side]}`}</div>}
         {left.map((s, i) => <Card key={i} s={s} i={i} side="us" />)}
       </div>
       <div className="vs-mid">
-        <div className="eyebrow">{solo ? "Practice range" : ffa ? "Deathmatch · free-for-all" : mode === "teamdm" ? MODES.teamdm.name : "Map"}</div>
+        <div className="eyebrow">{solo ? "Practice range" : ffa ? "Deathmatch · free-for-all" : mode === "teamdm" || mode === "elim" ? MODES[mode].name : "Map"}</div>
         <div className="vs-map">{map.name.toUpperCase()}</div>
         <MapPreview map={map} className="vs-preview" labels={teams ? { side } : true} />
         {!solo && <div className="vs-x">{ffa ? "FFA" : "VS"}</div>}

@@ -6,7 +6,7 @@ import { Portrait } from "./Portrait";
 import "./panels.css";
 
 type Row = HudState["board"][number];
-const tip = (r: RoundResult, n: number) => `Round ${n} · ${r.atk ? "attack" : "defense"} · ${r.won ? "won" : "lost"} · ${REASON_TEXT[r.reason] ?? r.reason}`;
+const tip = (r: RoundResult, n: number) => `Round ${n} · ${r.reason === "outlasted" ? "" : r.atk ? "attack · " : "defense · "}${r.won ? "won" : "lost"} · ${REASON_TEXT[r.reason] ?? r.reason}`;
 
 /** One chip per finished round: your colour if you won it, theirs if not; the number is the round. `big` adds how it ended. */
 export function RoundChips({ rounds, first = 1, big = false }: { rounds: RoundResult[]; first?: number; big?: boolean }) {

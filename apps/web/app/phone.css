@@ -52,7 +52,8 @@
 :root .home-3v3 { margin-top: 12px; }
 .bx-help.touch { display: none; } @media (pointer: coarse) { :root .bx-help.touch { display: block; } }
 @media (pointer: coarse) and (max-height: 500px) {
-  :root .home-setup { padding: 8px 14px 2px; margin-bottom: 8px; } :root .home-setup .home-tiles { grid-template-columns: repeat(4, auto); margin-bottom: 8px; }
+  :root .home-setup { padding: 8px 14px 2px; margin-bottom: 8px; } :root .home-setup .home-tiles { grid-template-columns: repeat(5, auto); margin-bottom: 8px; }
+  :root .home-next:has(.home-setup) { max-width: none; width: calc(100vw - 48px); }
   :root .home-setup .home-tile { min-height: 44px; align-content: center; padding: 6px 10px; } :root .home-setup .home-tile b { font-size: 0.95rem; white-space: nowrap; } :root .home-setup .home-tile small { display: none; }
   :root .home-setup .home-sec { margin-bottom: 8px; } :root .home-setup .home-maps { gap: 6px; } :root .home-setup .home-maps button { height: 44px; }
 

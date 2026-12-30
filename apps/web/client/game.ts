@@ -3,7 +3,7 @@ import { TAKE_REACH, nearestDrop,
   BotController, ECONOMY, HEROES, MAPS, MOVE, NET, TIMINGS, WEAPONS, buy, createMatch, currentWeapon, heroById, idleInput, placementOf, sell, sideOf, siteAt, step, zoomsOf,
   type AbilityKey, type AbilityKind, type Difficulty, type GameEvent, type InputCommand, type Match, type Player, type Side, type Team,
 } from "@tokkor/game";
-import { CALLS, MODES, dirFrom, hitPose, ORB_TIME, TAG_SLOW, eyeOf, foes, freeMode, los, practiceHero, requestGun, resetPractice, spreadOf, type Mode, type ReportLine, type Vec } from "@tokkor/game";
+import { CALLS, MODES, dirFrom, hitPose, ORB_TIME, TAG_SLOW, eyeOf, foes, freeMode, hasCharge, los, practiceHero, requestGun, resetPractice, spreadOf, type Mode, type ReportLine, type Vec } from "@tokkor/game";
 import { CommWheel, MapPing } from "./comms";
 import { nowS, type OnlineLink } from "./online";
 import { HELP, SLOW, drift, onTarget } from "./aim";
@@ -224,7 +224,7 @@ export class LocalGame {
     this.renderer = new Renderer(canvas, this.m.map, assets, this.local, opts.settings);
     this.renderer.gunLanded = (at) => this.sound.gunFalls(this.ear, this.controls.yaw, at);
     if (!opts.online) this.m.seen = this.renderer.seen; // online the host decides, and it has no screen
-    if (freeMode(this.m) && this.m.mode !== "practice") this.renderer.sites.hide();
+    if (!hasCharge(this.m.mode) && this.m.mode !== "practice") this.renderer.sites.hide();
     if (opts.duel) this.film = new Film(canvas);
     this.controls = new Controls(canvas, opts.settings, {
       onBuy: () => this.toggleBuy(),
@@ -856,7 +856,7 @@ export class LocalGame {
         .map((p) => ({ x: p.pos.x, z: p.pos.z, ally: p.team === me.team, alive: p.alive, me: p.id === this.local, yaw: p.yaw })),
       view: { x: target.pos.x, z: target.pos.z, yaw: target.id === this.local ? this.controls.yaw : target.yaw },
       // hidden from defenders: no coordinates either (a 0,0 that nothing draws), or a DOM peek finds the carrier
-      charge: sideOf(m, me.team) === "atk" || c.state === "planted" ? { x: c.state === "carried" ? (m.players.find((p) => p.id === c.carrier)?.pos.x ?? c.pos.x) : c.pos.x, z: c.state === "carried" ? (m.players.find((p) => p.id === c.carrier)?.pos.z ?? c.pos.z) : c.pos.z, state: c.state } : { x: 0, z: 0, state: "hidden" },
+      charge: (hasCharge(m.mode) && sideOf(m, me.team) === "atk") || c.state === "planted" ? { x: c.state === "carried" ? (m.players.find((p) => p.id === c.carrier)?.pos.x ?? c.pos.x) : c.pos.x, z: c.state === "carried" ? (m.players.find((p) => p.id === c.carrier)?.pos.z ?? c.pos.z) : c.pos.z, state: c.state } : { x: 0, z: 0, state: "hidden" },
       owned: { primary: me.primary, sidearm: me.sidearm, armor: me.armor, charges: { C: me.charges.C, Q: me.charges.Q } },
       scope: aimOf(target).scoped ? aimOf(target).zoom : 0,
       hero: me.hero,

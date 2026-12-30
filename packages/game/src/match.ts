@@ -334,10 +334,11 @@ function startRound(m: Match) {
   }
   const attackers = m.players.filter((p) => sideOf(m, p.team) === "atk");
   const carrier = attackers[Math.floor(rand(m) * attackers.length)] ?? null;
-  m.charge = { state: "carried", carrier: carrier?.id ?? null, pos: carrier ? copy(carrier.pos) : { x: 0, y: 0, z: 0 }, site: null, plantedAt: 0, saved: 0, defuser: null };
+  if (!hasCharge(m.mode)) noCharge(m);
+  else m.charge = { state: "carried", carrier: carrier?.id ?? null, pos: carrier ? copy(carrier.pos) : { x: 0, y: 0, z: 0 }, site: null, plantedAt: 0, saved: 0, defuser: null };
   m.effects = [];
   resetPickups(m);
-  m.phase = "buy"; m.phaseTotal = m.phaseT = pistol && m.mode === "standard" ? TIMINGS.buyPistol : TIMINGS.buy;
+  m.phase = "buy"; m.phaseTotal = m.phaseT = pistol && m.mode !== "fast" ? TIMINGS.buyPistol : TIMINGS.buy;
   m.events.push({ t: "phase", phase: "buy", round: m.round });
 }
 
@@ -447,12 +448,16 @@ export function step(m: Match, dt: number, inputs: Record<string, InputCommand>,
   // This tick's deaths count before its timers: a last-tick kill wins the round, like a last-tick plant or defuse.
   if (m.phase === "combat" || m.phase === "planted") {
     const alive = (side: Side) => m.players.some((p) => p.alive && sideOf(m, p.team) === side);
-    if (!alive("def")) endRound(m, teamOf(m, "atk"), "eliminated");
+    if (m.mode === "elim" && !(alive("def") && alive("atk"))) endRound(m, lastTeam(m), "eliminated");
+    else if (!alive("def")) endRound(m, teamOf(m, "atk"), "eliminated");
     else if (m.phase === "combat" && !alive("atk")) endRound(m, teamOf(m, "def"), "eliminated");
   }
   m.phaseT -= dt;
+  if (m.mode === "elim" && m.phase === "combat" && m.phaseT <= REVEAL_LAST) { // no hiding to the end
+    for (const p of m.players) if (p.alive) { p.buffs.revealed = Math.max(p.buffs.revealed, m.time + 0.5); p.spotted = m.time + 0.5; }
+  }
   if (m.phase === "buy" && m.phaseT <= 0) { m.phase = "combat"; m.phaseTotal = m.phaseT = TIMINGS.combat; m.events.push({ t: "phase", phase: "combat", round: m.round }); }
-  else if (m.phase === "combat" && m.phaseT <= 0) endRound(m, teamOf(m, "def"), "time");
+  else if (m.phase === "combat" && m.phaseT <= 0) endRound(m, m.mode === "elim" ? lastTeam(m) : teamOf(m, "def"), m.mode === "elim" ? "outlasted" : "time");
   else if (m.phase === "planted" && m.phaseT <= 0) {
     m.charge.state = "exploded";
     m.events.push({ t: "explode", pos: copy(m.charge.pos) });
@@ -529,6 +534,13 @@ function finish(m: Match, reason: string) {
   m.over = true; m.phase = "over";
   m.result = { winner, reason, top };
   m.events.push({ t: "match", winner, reason, top });
+}
+
+/** Last team standing: more players left, then more health, then the team that is behind, then a coin. */
+function lastTeam(m: Match): Team {
+  const left = (t: Team) => m.players.reduce((n, p) => n + (p.alive && p.team === t ? 1000 + p.hp : 0), 0);
+  const d = left(0) - left(1) || m.score[1] - m.score[0] || rand(m) - 0.5;
+  return d > 0 ? 0 : 1;
 }
 
 function endRound(m: Match, winner: Team, reason: string) {
@@ -1796,9 +1808,10 @@ export function buyFor(m: Match, buyerId: string, forId: string, weapon: string)
 
 // ---------- modes: standard, fast, team deathmatch, deathmatch, practice range ----------
 
-export type Mode = "standard" | "fast" | "teamdm" | "deathmatch" | "practice";
+export type Mode = "standard" | "elim" | "fast" | "teamdm" | "deathmatch" | "practice";
 export const MODES: Record<Mode, { name: string; blurb: string; winRounds: number; swapAfter: number; clock: number; winKills: number }> = {
   standard: { name: "Plant & Defuse", blurb: "Plant the Charge or stop it · first to 5 rounds", winRounds: TIMINGS.winRounds, swapAfter: TIMINGS.swapAfter, clock: TIMINGS.matchClock, winKills: Infinity },
+  elim: { name: "Last Team Standing", blurb: "No Charge, no respawn · first to 5 rounds", winRounds: TIMINGS.winRounds, swapAfter: TIMINGS.swapAfter, clock: TIMINGS.matchClock, winKills: Infinity },
   fast: { name: "Fast", blurb: "First to 3 · 8:00 · full abilities, fixed funds", winRounds: 3, swapAfter: 2, clock: 480, winKills: Infinity },
   teamdm: { name: "Team Deathmatch", blurb: "Team against team · first to 40 kills or 8:00", winRounds: Infinity, swapAfter: Infinity, clock: 480, winKills: 40 },
   deathmatch: { name: "Deathmatch", blurb: "Everyone for themselves · first to 30 kills or 8:00", winRounds: Infinity, swapAfter: Infinity, clock: 480, winKills: 30 },
@@ -1810,16 +1823,23 @@ export const DM_RESPAWN = 2;
 export const DUMMY_RESPAWN = 1.5;
 export const DUMMY_DISTANCES = [10, 20, 30, 50];
 
-/** What a party can play online: plant and defuse, team against team, everyone for themselves. */
-export const PARTY_MODES = ["standard", "teamdm", "deathmatch"] as const satisfies readonly Mode[];
+/** Last team standing: everyone is visible for the last seconds of a round (s). */
+export const REVEAL_LAST = 15;
+/** What a party can play online: plant and defuse, the last team standing, team against team, everyone for themselves. */
+export const PARTY_MODES = ["standard", "elim", "teamdm", "deathmatch"] as const satisfies readonly Mode[];
 /** No rounds or economy: guns are free at any time, the dead come back. */
 export const isFree = (mode: Mode) => mode === "practice" || mode === "deathmatch" || mode === "teamdm";
+/** Rounds about the Charge: sites, a carrier, planting. */
+export const hasCharge = (mode: Mode) => mode === "standard" || mode === "fast";
 export const freeMode = (m: Match) => isFree(m.mode);
 /** Who can hurt whom: the other team, or everyone else in deathmatch. */
 export const foes = (m: Match, a: Player, b: Player) => (m.mode === "deathmatch" ? a.id !== b.id : a.team !== b.team);
 
+/** No Charge in play: out of sight, and nothing can pick it up. */
+function noCharge(m: Match) { m.charge = { state: "defused", carrier: null, pos: { x: 0, y: -50, z: 0 }, site: null, plantedAt: 0, saved: 0, defuser: null }; }
+
 function startFree(m: Match) {
-  m.charge = { state: "defused", carrier: null, pos: { x: 0, y: -50, z: 0 }, site: null, plantedAt: 0, saved: 0, defuser: null };
+  noCharge(m);
   m.orbs = [];
   m.phase = "combat"; m.phaseTotal = m.phaseT = Infinity;
   m.events.push({ t: "phase", phase: "combat", round: m.round });

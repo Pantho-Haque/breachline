@@ -2,26 +2,15 @@
 
 What came up while fixing the 30 December list and needs the owner's word. Each has a recommendation. Once decided, move the answer to [decisions.md](decisions.md) and delete it here.
 
-## 1. One team wipes out the other
-
-You asked for "one team kills the other team, and that is how you win". Built: **Team Deathmatch**, where everyone respawns and the first team to 40 kills wins, like PUBG Mobile's. The other way to read it is **rounds without the Charge**: no respawn, the last team standing takes the round, like Free Fire's Clash Squad.
-
-| | Team Deathmatch (built) | Elimination rounds |
-|---|---|---|
-| When you die | back after 2 s | out until the next round, you watch |
-| Good for | quick fun, warming up, uneven friends | tense matches; Free Fire players know it |
-| Work left | none | small: the round machine and shop exist; it needs an ending for two teams that hide |
-
-**Recommendation:** play Team Deathmatch first. If friends miss the tension, add Elimination ("শেষ দল") as a fourth type.
-
-## 2. Settings of the new match types
+## 1. Settings of the new match types
 
 - Team Deathmatch: 40 kills, 8 minutes, abilities on. Is 40 right for three a side?
 - Deathmatch: 30 kills, no abilities, as it already was.
+- Last Team Standing: first to 5 rounds, 70 s each, everyone visible for the last 15 s.
 
 **Recommendation:** keep them for a week of play, then change the numbers.
 
-## 3. The rest of the lag
+## 2. The rest of the lag
 
 Fixed now: a lost message from a player no longer freezes them, and the ping is on screen. What is left, by effect:
 
@@ -31,19 +20,19 @@ Fixed now: a lost message from a player no longer freezes them, and the ping is 
 
 **Recommendation:** 3 first (some friends can't join at all), then 2. Look at a server only when strangers play each other.
 
-## 4. The host reloads during a match
+## 3. The host reloads during a match
 
 The party survives, the match does not: it ran in the page that closed. Saving the match every few seconds and picking it up again is possible. Handing it to another player is much harder.
 
 **Recommendation:** leave it. Do the saving only if it happens often.
 
-## 5. Joining a match that has started
+## 4. Joining a match that has started
 
 A new friend is told the party is playing. In both deathmatches they could simply take a bot's seat.
 
 **Recommendation:** yes for the two deathmatches, no for Plant & Defuse.
 
-## 6. Smaller ones
+## 5. Smaller ones
 
 - **Everyone's ping on the scoreboard**, as in Valorant. Easy; it shows who is lagging, and may start blame.
 - **T and H for the touchpad.** They sit next to the walking and ability keys and can be changed in Settings. Does it feel right on a real laptop?

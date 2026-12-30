@@ -54,11 +54,12 @@ export function HeadshotGlyph({ size = 14, color }: { size?: number; color?: str
   return <Svg size={size} color={color} label="headshot"><circle cx="12" cy="12" r="8" /><path d="M12 1.5v6M12 16.5v6M1.5 12h6M16.5 12h6" /></Svg>;
 }
 
-export const REASON_TEXT: Record<string, string> = { eliminated: "Team eliminated", time: "Time ran out", detonated: "Charge detonated", defused: "Charge defused" };
+export const REASON_TEXT: Record<string, string> = { eliminated: "Team eliminated", outlasted: "Time ran out: the team with more left wins", time: "Time ran out", detonated: "Charge detonated", defused: "Charge defused" };
 const REASON: Record<string, ReactNode> = {
   eliminated: <path d="M5 5l14 14M19 5 5 19" />,
   detonated: <path d="M12 2v6M12 16v6M2 12h6M16 12h6M5 5l4 4M15 15l4 4M19 5l-4 4M9 15l-4 4" />,
   defused: <path d="m4 12.5 5 5L20 6.5" />,
+  outlasted: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2.5" /></>,
   time: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2.5" /></>,
 };
 /** How a round ended: elimination, detonated, defused or time. Tiny sizes want a heavier `weight`. */
