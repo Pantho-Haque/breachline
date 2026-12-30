@@ -25,7 +25,7 @@ export interface InputCommand {
   view?: number; // online: the server time the shooter saw the other players at (lag compensation rewinds them there)
   mark?: { x: number; z: number }; // a spot clicked on the tactical map: pinged for the team, sent once
   drop?: boolean; // held key; drops the primary on press
-  dropCharge?: boolean; // held key; drops the Charge on press (a teammate can take it)
+  dropCharge?: boolean; // held key; drops the Charge on press (so does `drop` while you carry it)
   reset?: boolean; // practice range: held key; resets the targets on press
   call?: number; // index into CALLS: a comm-wheel call, sent once
 }
@@ -117,7 +117,6 @@ export interface Charge {
   carrier: string | null; pos: Vec; site: "A" | "B" | null; plantedAt: number;
   saved: number; // defuse progress kept on the Charge: 0, or TIMINGS.defuseHalf once someone passed it
   defuser: string | null; // the one defender defusing right now
-  droppedBy: string | null; droppedAt: number; // who dropped it on purpose (key 4) and when: they can't re-take it for 1.5 s
 }
 
 export type Phase = "buy" | "combat" | "planted" | "end" | "over";
@@ -156,6 +155,7 @@ export type GameEvent =
   | { t: "gift"; id: string; to: string; weapon: string }
   | { t: "defusing"; id: string; on: boolean }
   | { t: "chargeDrop"; id: string }
+  | { t: "chargeTake"; id: string }
   | { t: "cast"; id: string; key: AbilityKey; kind: AbilityKind; stage: "release" | "cancel"; pos: Vec; target?: string | null }
   | { t: "land"; eid: number; kind: AbilityKind; pos: Vec } // a thrown effect touches down
   | { t: "burst"; eid: number; kind: AbilityKind; pos: Vec; radius: number; part?: number; to?: Vec; target?: string }
@@ -295,7 +295,7 @@ export function createMatch(opts: { map?: keyof typeof MAPS; players: PlayerSetu
     time: 0, clock: opts.clock ?? MODES[mode].clock, round: 1, phase: "buy", phaseT: TIMINGS.buy, phaseTotal: TIMINGS.buy,
     score: [0, 0], lossStreak: [0, 0],
     players: (mode === "practice" ? opts.players.slice(0, 1) : opts.players).map(newPlayer),
-    charge: { state: "carried", carrier: null, pos: { x: 0, y: 0, z: 0 }, site: null, plantedAt: 0, saved: 0, defuser: null, droppedBy: null, droppedAt: 0 },
+    charge: { state: "carried", carrier: null, pos: { x: 0, y: 0, z: 0 }, site: null, plantedAt: 0, saved: 0, defuser: null },
     effects: [], events: [], rng: opts.seed ?? 1, nextId: 1, over: false, result: null, rounds: [],
     drops: [], orbs: [], pings: [],
     practice: mode === "practice" ? { refill: true, ult: true } : undefined,
@@ -334,7 +334,7 @@ function startRound(m: Match) {
   }
   const attackers = m.players.filter((p) => sideOf(m, p.team) === "atk");
   const carrier = attackers[Math.floor(rand(m) * attackers.length)] ?? null;
-  m.charge = { state: "carried", carrier: carrier?.id ?? null, pos: carrier ? copy(carrier.pos) : { x: 0, y: 0, z: 0 }, site: null, plantedAt: 0, saved: 0, defuser: null, droppedBy: null, droppedAt: 0 };
+  m.charge = { state: "carried", carrier: carrier?.id ?? null, pos: carrier ? copy(carrier.pos) : { x: 0, y: 0, z: 0 }, site: null, plantedAt: 0, saved: 0, defuser: null };
   m.effects = [];
   resetPickups(m);
   m.phase = "buy"; m.phaseTotal = m.phaseT = pistol && m.mode === "standard" ? TIMINGS.buyPistol : TIMINGS.buy;
@@ -351,7 +351,7 @@ export function buy(m: Match, id: string, item: BuyItem): boolean {
   const p = playerById(m, id);
   const free = freeMode(m);
   if (!p || !p.alive || (m.phase !== "buy" && !free) || !buyable(item)) return false;
-  if (free && (item === "C" || item === "Q") && m.mode === "deathmatch") return false;
+  if (free && (item === "C" || item === "Q") && m.mode !== "practice") return false; // team deathmatch: full again with every life
   const hero = heroById(p.hero);
   const pay = (price: number) => { if (free) price = 0; if (price > p.funds) return false; p.funds -= price; p.bought[item] = (p.bought[item] ?? 0) + price; return true; };
   const w = WEAPONS[item];
@@ -434,6 +434,12 @@ export function step(m: Match, dt: number, inputs: Record<string, InputCommand>,
   separateBodies(m, dt, boxes);
   if (m.lagComp) recordLag(m);
   updateEffects(m, dt, prev, boxes);
+  // A late command isn't a released key: what they held is still held (planting, defusing and taking a Cell go on), and
+  // nothing counts as a new press. room.ts lets go for someone who stays silent.
+  if (skip?.size) {
+    inputs = { ...inputs };
+    for (const p of m.players) if (skip.has(p.id)) inputs[p.id] = { ...idleInput(p.yaw, p.pitch, p.slot), use: p.prevUse, ping: p.prevPing, drop: p.prevDrop, reset: p.prevReset, dropCharge: p.prevDropCharge };
+  }
   updateCharge(m, dt, inputs);
   updatePickups(m, dt, inputs);
   if (freeMode(m)) return stepFree(m);
@@ -831,6 +837,7 @@ export function damage(m: Match, target: Player, amount: number, by: Player | nu
   if (!freeMode(m)) dropWeapon(m, target);
   if (by && foes(m, by, target)) {
     by.kills++;
+    if (m.mode === "teamdm") m.score[by.team]++;
     if (head) by.headshots++;
     by.funds = Math.min(ECONOMY.cap, by.funds + ECONOMY.kill);
     addUlt(by, 1);
@@ -1562,10 +1569,6 @@ function updateCharge(m: Match, dt: number, inputs: Record<string, InputCommand>
   if ((c.state === "dropped" || c.state === "planted") && c.pos.y > 0) {
     c.pos.y = Math.max(groundBelow(solids(m), c.pos.x, c.pos.z, c.pos.y), c.pos.y - 8 * dt);
   }
-  if (c.state === "dropped" && (m.phase === "combat" || m.phase === "buy")) {
-    const picker = m.players.find((p) => p.alive && sideOf(m, p.team) === "atk" && dist2d(p.pos, c.pos) < 1.2 && (p.id !== c.droppedBy || m.time - c.droppedAt >= 1.5));
-    if (picker) { c.state = "carried"; c.carrier = picker.id; c.droppedBy = null; c.pos = copy(picker.pos); } // a later death-drop locks no one out
-  }
   if (m.phase === "combat" && c.state === "carried") {
     const p = playerById(m, c.carrier)!;
     const site = siteAt(m.map, p.pos.x, p.pos.z);
@@ -1610,10 +1613,14 @@ function stopDefuse(m: Match, p: Player) {
   m.events.push({ t: "defusing", id: p.id, on: false });
 }
 
-/** Key 4: the carrier puts the Charge down at their feet for a teammate. */
+/** Can `p` take the dropped Charge from where they stand? (Attackers, with the use key.) */
+export const canTakeCharge = (m: Match, p: Player) =>
+  m.charge.state === "dropped" && p.alive && (m.phase === "buy" || m.phase === "combat") && sideOf(m, p.team) === "atk" && dist2d(p.pos, m.charge.pos) < TAKE_REACH && Math.abs(p.pos.y - m.charge.pos.y) < 1.5;
+
+/** G (or key 4): the carrier puts the Charge down at their feet for a teammate. */
 function dropCharge(m: Match, p: Player) {
   const c = m.charge;
-  c.state = "dropped"; c.pos = copy(p.pos); c.carrier = null; c.droppedBy = p.id; c.droppedAt = m.time; // updateCharge lowers it to the ground
+  c.state = "dropped"; c.pos = copy(p.pos); c.carrier = null; // updateCharge lowers it to the ground
   p.plant = 0;
   m.events.push({ t: "chargeDrop", id: p.id });
 }
@@ -1691,8 +1698,9 @@ function updatePickups(m: Match, dt: number, inputs: Record<string, InputCommand
   for (const p of m.players) {
     const inp = inputs[p.id], use = !!inp?.use, ping = !!inp?.ping, drop = !!inp?.drop, dropC = !!inp?.dropCharge;
     if (p.alive && m.phase !== "over") {
-      if (drop && !p.prevDrop && p.primary && p.slot === "primary" && !freeMode(m)) dropWeapon(m, p);
-      if (dropC && !p.prevDropCharge && m.charge.state === "carried" && m.charge.carrier === p.id && (m.phase === "buy" || m.phase === "combat")) dropCharge(m, p);
+      const carries = m.charge.state === "carried" && m.charge.carrier === p.id && (m.phase === "buy" || m.phase === "combat");
+      if (carries && ((drop && !p.prevDrop) || (dropC && !p.prevDropCharge))) dropCharge(m, p); // the Charge goes first, the gun on the next press
+      else if (drop && !p.prevDrop && p.primary && p.slot === "primary" && !freeMode(m)) dropWeapon(m, p);
       if (inp?.reset && !p.prevReset && m.mode === "practice") resetPractice(m, p);
       if (inp?.call !== undefined) callout(m, p, inp.call);
       const mk = inp?.mark;
@@ -1716,8 +1724,11 @@ function updatePickups(m: Match, dt: number, inputs: Record<string, InputCommand
         p.acting = true; p.orbT += dt;
         if (p.orbT >= ORB_TIME) { orb.taken = true; p.orbT = 0; addUlt(p, 1); m.events.push({ t: "pickup", id: p.id, item: "orb" }); }
       } else p.orbT = 0;
-      // guns: walk over one to fill an empty primary slot, press F to swap
-      if (!p.acting) {
+      // the Charge first, then guns: walk over one to fill an empty primary slot, press F to swap
+      if (use && !p.prevUse && canTakeCharge(m, p)) {
+        m.charge.state = "carried"; m.charge.carrier = p.id; m.charge.pos = copy(p.pos);
+        m.events.push({ t: "chargeTake", id: p.id });
+      } else if (!p.acting) {
         const auto = !p.primary && m.drops.find((d) => d.by !== p.id && WEAPONS[d.weapon]?.slot === "primary" && near(p, d.pos, 1.1));
         const swap = !auto && use && !p.prevUse ? nearestDrop(m, p, TAKE_REACH) : null;
         if (auto || swap) takeDrop(m, p, (auto || swap)!);
@@ -1783,12 +1794,13 @@ export function buyFor(m: Match, buyerId: string, forId: string, weapon: string)
   return true;
 }
 
-// ---------- modes: standard, fast, practice range, deathmatch ----------
+// ---------- modes: standard, fast, team deathmatch, deathmatch, practice range ----------
 
-export type Mode = "standard" | "fast" | "practice" | "deathmatch";
+export type Mode = "standard" | "fast" | "teamdm" | "deathmatch" | "practice";
 export const MODES: Record<Mode, { name: string; blurb: string; winRounds: number; swapAfter: number; clock: number; winKills: number }> = {
-  standard: { name: "Standard", blurb: "First to 5 rounds inside 15:00", winRounds: TIMINGS.winRounds, swapAfter: TIMINGS.swapAfter, clock: TIMINGS.matchClock, winKills: Infinity },
+  standard: { name: "Plant & Defuse", blurb: "Plant the Charge or stop it · first to 5 rounds", winRounds: TIMINGS.winRounds, swapAfter: TIMINGS.swapAfter, clock: TIMINGS.matchClock, winKills: Infinity },
   fast: { name: "Fast", blurb: "First to 3 · 8:00 · full abilities, fixed funds", winRounds: 3, swapAfter: 2, clock: 480, winKills: Infinity },
+  teamdm: { name: "Team Deathmatch", blurb: "Team against team · first to 40 kills or 8:00", winRounds: Infinity, swapAfter: Infinity, clock: 480, winKills: 40 },
   deathmatch: { name: "Deathmatch", blurb: "Everyone for themselves · first to 30 kills or 8:00", winRounds: Infinity, swapAfter: Infinity, clock: 480, winKills: 30 },
   practice: { name: "Practice range", blurb: "Free guns, target dummies, no clock", winRounds: Infinity, swapAfter: Infinity, clock: Infinity, winKills: Infinity },
 };
@@ -1798,13 +1810,16 @@ export const DM_RESPAWN = 2;
 export const DUMMY_RESPAWN = 1.5;
 export const DUMMY_DISTANCES = [10, 20, 30, 50];
 
+/** What a party can play online: plant and defuse, team against team, everyone for themselves. */
+export const PARTY_MODES = ["standard", "teamdm", "deathmatch"] as const satisfies readonly Mode[];
 /** No rounds or economy: guns are free at any time, the dead come back. */
-export const freeMode = (m: Match) => m.mode === "practice" || m.mode === "deathmatch";
+export const isFree = (mode: Mode) => mode === "practice" || mode === "deathmatch" || mode === "teamdm";
+export const freeMode = (m: Match) => isFree(m.mode);
 /** Who can hurt whom: the other team, or everyone else in deathmatch. */
 export const foes = (m: Match, a: Player, b: Player) => (m.mode === "deathmatch" ? a.id !== b.id : a.team !== b.team);
 
 function startFree(m: Match) {
-  m.charge = { state: "defused", carrier: null, pos: { x: 0, y: -50, z: 0 }, site: null, plantedAt: 0, saved: 0, defuser: null, droppedBy: null, droppedAt: 0 };
+  m.charge = { state: "defused", carrier: null, pos: { x: 0, y: -50, z: 0 }, site: null, plantedAt: 0, saved: 0, defuser: null };
   m.orbs = [];
   m.phase = "combat"; m.phaseTotal = m.phaseT = Infinity;
   m.events.push({ t: "phase", phase: "combat", round: m.round });
@@ -1818,6 +1833,7 @@ function stepFree(m: Match) {
     if (!p.alive && m.time - p.diedAt >= (p.dummy ? DUMMY_RESPAWN : DM_RESPAWN)) respawn(m, p);
   }
   if (m.mode === "deathmatch" && m.players.some((p) => p.kills >= MODES.deathmatch.winKills)) finish(m, "kills");
+  if (m.mode === "teamdm" && Math.max(...m.score) >= MODES.teamdm.winKills) finish(m, "kills");
   const t = m.practice;
   if (t) for (const p of m.players) if (!p.dummy) refillAbilities(p, t.refill, t.ult);
 }
@@ -1826,12 +1842,13 @@ function stepFree(m: Match) {
 function respawn(m: Match, p: Player) {
   p.pos = copy(p.dummy ? p.dummy.anchor : safeSpawn(m, p)); p.vel = { x: 0, y: 0, z: 0 };
   if (!p.dummy) { p.yaw = openYaw(m, p.pos); p.pitch = 0; }
-  if (m.mode === "deathmatch" && !p.bot) p.safeUntil = m.time + (m.time ? 2 : 3); // people only: a bot's would look like missed shots
-  p.hp = 100; p.armor = m.mode === "deathmatch" ? ARMOR.heavy.value : 0; p.alive = true; p.crouching = false;
+  if (m.mode !== "practice" && !p.bot) p.safeUntil = m.time + (m.time ? 2 : 3); // people only: a bot's would look like missed shots
+  p.hp = 100; p.armor = m.mode !== "practice" ? ARMOR.heavy.value : 0; p.alive = true; p.crouching = false;
   for (const id of [p.primary, p.sidearm]) if (id) refill(p, id);
   p.slot = p.primary ? "primary" : "sidearm";
   p.reloadUntil = 0; p.nextFire = 0; p.spray = 0; p.recoilP = 0; p.recoilY = 0; p.burstLeft = 0; p.acting = false; p.damagers = []; p.killedBy = null;
-  p.buffs = noBuffs(); p.cast = null; p.special = null; p.dashKills = 0; p.thornM = 0;
+  p.buffs = noBuffs(); p.cast = null; p.special = null; p.dashKills = 0; p.reviveUsed = false; p.thornM = 0;
+  if (m.mode === "teamdm") refillAbilities(p, true, false);
   m.events.push({ t: "respawn", id: p.id });
 }
 

@@ -205,7 +205,7 @@ describe("objective tracker", () => {
     const { m, hud } = await game();
     m.phase = "combat";
     m.charge.state = "carried"; m.charge.carrier = "me";
-    expect(lineOf(await objective(hud()))).toBe("You carry the Charge — plant it at A or B · 4 drops it");
+    expect(lineOf(await objective(hud()))).toBe("You carry the Charge — plant it at A or B · G drops it");
     m.round = MODES.standard.swapAfter + 1;
     m.charge.carrier = "b3";
     expect(lineOf(await objective(hud()))).toBe("Hold A and B — stop the plant");
@@ -452,7 +452,7 @@ describe("coach tips", () => {
   const tips = async () => import("./Objective");
   const keys = DEFAULTS.settings.keys;
 
-  it("round 1 on attack, in order, one at a time: side → buy → barriers → go → plant; each waits for the last to be seen", async () => {
+  it("round 1 on attack, in order, one at a time: side → buy → barriers → go; each waits for the last to be seen", async () => {
     const { nextTip } = await tips();
     const { m, me, hud } = await game();
     const seen: string[] = [];
@@ -466,11 +466,9 @@ describe("coach tips", () => {
     expect(next()).toBeNull(); // nothing left for the buy phase
     m.phase = "combat";
     m.charge.state = "carried"; m.charge.carrier = "me";
-    expect(next()?.text(hud(), keys)).toBe("You have the Charge · take it to A or B");
-    seen.push("atk-go");
-    const a = m.map.sites.A;
-    me.pos = { x: (a.x0 + a.x1) / 2, y: 0, z: (a.z0 + a.z1) / 2 }; me.onGround = true;
-    expect(next()?.text(hud(), keys)).toBe("Hold F to plant");
+    expect(next()).toBeNull(); // the carrier has a card of their own, and the big prompt on the site
+    m.charge.carrier = m.players.find((p) => p.team === me.team && p !== me)!.id;
+    expect(next()?.id).toBe("atk-go");
   });
 
   it("no tip while you're dead (the spectate line has the spot)", async () => {

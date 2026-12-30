@@ -48,7 +48,7 @@ describe("pushHud", () => {
     expect(s.phase).toBe("buy");
     expect(s.hint).toMatch(/^B to buy/);
     expect([s.spectating, s.report, s.roundEnd, s.over]).toEqual([null, null, null, null]);
-    expect(s.keys).toMatchObject({ use: "F", reload: "R", primary: "1", sidearm: "2", knife: "3", dropCharge: "4" });
+    expect(s.keys).toMatchObject({ use: "F", reload: "R", primary: "1", sidearm: "2", knife: "3", drop: "G" });
     expect(s.board.filter((b) => b.me)).toHaveLength(1);
   });
 
@@ -145,8 +145,8 @@ describe("pushHud", () => {
   });
 
   it("an unbound Charge-drop key shows as unbound, not as an empty key cap", async () => {
-    const { push } = await game({ settings: { keys: { ...DEFAULTS.settings.keys, abilityX: "Digit4", dropCharge: "" } } });
-    expect(push().keys.dropCharge).not.toBe("");
+    const { push } = await game({ settings: { keys: { ...DEFAULTS.settings.keys, abilityX: "Digit4", drop: "" } } });
+    expect(push().keys.drop).not.toBe("");
   });
 
   it("the defenders never get the carried Charge's position on the minimap", async () => {

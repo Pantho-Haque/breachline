@@ -58,6 +58,7 @@ class Game {
   async party(names) {
     const ps = await Promise.all(names.map((n) => this.player(n)));
     await ps[0].page.goto(BASE); await ps[0].page.getByRole("link", { name: "With friends" }).click();
+    if (this.query) await ps[0].page.goto(`${BASE}/online${this.query}`);
     await button(ps[0], "Create a party").click();
     this.code = (await ps[0].page.locator(".online-code b").textContent({ timeout: 30_000 })).trim();
     for (const p of ps.slice(1)) await this.join(p); // in order, so teams are known: the first three are Team A
@@ -81,6 +82,8 @@ class Game {
     if (SHOTS) await ps[1].page.screenshot({ path: `${SHOTS}/lobby-guest.png` });
     await button(ps[0], "Start hero select").click();
     for (const p of ps) { await p.page.locator(".sel-lock").waitFor({ timeout: 15_000 }); await p.page.locator(".sel-lock").click(); }
+    const last = ps.at(-1).page; await last.locator(".count", { hasText: "3" }).waitFor({ timeout: 10_000 }); // everyone is in: three, two, one
+    if (SHOTS) { await last.waitForTimeout(350); await last.screenshot({ path: `${SHOTS}/lobby-count.png` }); }
     await this.inMatch(ps, map);
   }
   async inMatch(ps, map) {
@@ -100,6 +103,8 @@ class Game {
 const roster = (p) => p.page.evaluate(() => window.__bl.m.players.map((x) => [x.id, x.name, x.team, x.hero, x.bot]).sort((a, b) => (a[0] < b[0] ? -1 : 1)));
 const see = (p, id) => p.page.evaluate((id) => { const x = window.__bl.m.players.find((q) => q.id === id); return { x: x.pos.x, z: x.pos.z, hp: x.hp, alive: x.alive, kills: x.kills }; }, id);
 const phase = (p, ph) => until(p, (ph) => window.__bl.m.phase === ph, ph, 20_000);
+
+const shot = (p, name) => SHOTS && p.page.screenshot({ path: `${SHOTS}/${name}.png` });
 
 // ---------- scenarios ----------
 // loopback, with the microphone permission below (without it a page only offers its default route): otherwise a VPN on
@@ -162,7 +167,8 @@ await scenario("hero select: a teammate's locked hero is taken, a latecomer is t
   await alert(late, /already picking heroes or playing/);
   if (SHOTS) await b.page.screenshot({ path: `${SHOTS}/select.png` });
   await a.page.goto("about:blank"); // the host closes the tab
-  await alert(b, /host left/i);
+  await alert(b, /host's page closed/i, 5_000); // they may be reloading it: wait for them
+  await alert(b, /couldn't reach the host again/i, 90_000);
   await b.page.getByRole("button", { name: "Create a party" }).waitFor({ timeout: 5_000 }); // and can start over
 });
 
@@ -397,14 +403,15 @@ await scenario("host closes the tab mid-match: guests are told at once", async (
   const [a, b, c] = await g.party(["Ana", "Ben", "Cy"]);
   await g.match([a, b, c], "kiln");
   await a.page.goto("about:blank");
-  for (const p of [b, c]) await alert(p, /host left/i, 5_000);
+  for (const p of [b, c]) await alert(p, /host's page closed/i, 5_000);
+  await shot(b, "host-closed");
 });
 
 await scenario("host leaves mid-match: guests are told and can get out", async (g) => {
   const [a, b] = await g.party(["Ana", "Ben"]);
   await g.match([a, b], "kiln");
   await a.page.evaluate(() => document.exitPointerLock());
-  await button(a, "Quit match").click(); await a.page.getByRole("link", { name: "Quit match" }).click();
+  await button(a, "Quit match").click(); await shot(a, "host-quit"); await a.page.getByRole("link", { name: "Close the party" }).click();
   const box = await alert(b, /host left/i, 15_000);
   if (SHOTS) await b.page.screenshot({ path: `${SHOTS}/host-left.png` });
   assert.ok(await b.page.locator(".quit-x a").isVisible(), "or out to the menu");
@@ -413,6 +420,92 @@ await scenario("host leaves mid-match: guests are told and can get out", async (
   await b.page.locator(".online-member.me").waitFor();
   await a.page.getByRole("link", { name: "With friends" }).click(); await button(a, "Create a party").click(); // the host can too, and isn't pulled back into the old match
   await a.page.locator(".online-member.me").waitFor();
+});
+
+/** A party ready to fight over a slow line (75 ± 15 ms each way), nobody but the friends moving. */
+async function slowMatch(g, names) {
+  const ps = await g.party(names), [a] = ps;
+  await g.match(ps, "kiln");
+  await host(a, { still: true, phaseT: 0.05 });
+  for (const p of ps) await phase(p, "combat");
+  return ps;
+}
+
+await scenario("charge: a friend is told they have it, drops it with G, another takes it with F and plants on a slow line without a hitch", async (g) => {
+  g.query = "?netsim=75,15";
+  const [a, b] = await slowMatch(g, ["Ana", "Ben"]);
+  const site = await a.page.evaluate(() => { // a spot on site A with room around it
+    const { rows, size, w } = window.__bl.m.map, cell = size.x / w, at = (r, c) => rows[r]?.[c] === "a";
+    for (let r = 1; r < rows.length; r++) for (let c = 1; c < rows[r].length; c++) if ([0, 1, 2].every((i) => [0, 1, 2].every((j) => at(r + i, c + j)))) return { x: (c + 1.5) * cell, z: (r + 1.5) * cell };
+  });
+  await host(a, { charge: a.id });
+  await a.page.locator(".have", { hasText: "You have the Charge" }).waitFor({ timeout: 5_000 });
+  await a.page.locator(".stack .gun.chg").waitFor(); await shot(a, "charge-mine");
+  await host(a, { place: { [a.id]: { ...site, yaw: 0 }, [b.id]: { x: site.x + 1.5, z: site.z, yaw: 0 } } });
+  await a.page.keyboard.press("KeyG");
+  await until(b, () => window.__bl.m.charge.state === "dropped");
+  assert.equal(await a.page.locator(".stack .gun.chg").count(), 0, "it's out of the carrier's hands");
+  await host(a, { place: { [b.id]: { ...site, yaw: 0 } } });
+  await b.page.locator(".act", { hasText: "Take the Charge" }).waitFor({ timeout: 5_000 }); await shot(b, "charge-take");
+  await b.page.keyboard.press("KeyF");
+  await b.page.locator(".stack .gun.chg").waitFor({ timeout: 5_000 });
+  const prompt = b.page.locator(".act", { hasText: "Press and hold F" });
+  await prompt.waitFor({ timeout: 5_000 }); await shot(b, "charge-plant");
+  await b.page.evaluate(() => { const l = window.__acting = []; setInterval(() => l.push(window.__bl.m.players.find((p) => p.id === window.__bl.local).acting), 16); });
+  const t0 = Date.now();
+  await b.page.keyboard.down("KeyF"); await b.page.waitForTimeout(1500); await shot(b, "charge-planting");
+  await until(b, () => window.__bl.m.charge.state === "planted", null, 10_000);
+  const took = (Date.now() - t0) / 1000, l = await b.page.evaluate(() => window.__acting);
+  await b.page.keyboard.up("KeyF");
+  const stops = l.slice(l.indexOf(true), l.lastIndexOf(true)).filter((x) => !x).length;
+  console.log(`     planted in ${took.toFixed(1)} s, ping ${await b.page.locator(".net-ping").innerText()}`);
+  assert.equal(stops, 0, "planting never stops and starts again");
+  const fast = await b.page.evaluate(async () => { let n = 0; for (const c of window.__pcs) for (const r of (await c.getStats()).values()) if (r.type === "data-channel" && r.label === "fast") n += r.messagesSent; return n; });
+  assert.ok(fast > 100, `commands go over the line that never waits (${fast})`);
+  await shot(b, "charge-planted");
+});
+
+await scenario("host again: a host who opens the party's own link is its host, in the lobby and after a match", async (g) => {
+  const [a, b] = await g.party(["Ana", "Ben"]), link = `${BASE}/online?code=${g.code}&join=1&from=Ana`;
+  const same = async () => {
+    for (const p of [a, b]) await sees(p, ["Ana", "Ben"], []);
+    await button(a, "Ready").waitFor();
+    assert.equal(await a.page.locator(".online-code b").innerText(), g.code, "the same code");
+    assert.equal(await a.page.locator(".party-modes button:not(:disabled)").count(), 3, "Ana runs it");
+  };
+  await a.page.goto(link); await a.page.locator(".online-member.me").waitFor({ timeout: 30_000 }); await same();
+  await a.page.goto("about:blank"); await b.page.waitForTimeout(1500); await shot(b, "host-away"); // closed, then the link again
+  await a.page.goto(link); await a.page.locator(".online-member.me").waitFor({ timeout: 30_000 }); await same();
+  await g.match([a, b], "kiln");
+  await a.page.goto(link); await a.page.locator(".online-member.me").waitFor({ timeout: 30_000 }); // mid-match: the match is gone, the party isn't
+  await b.page.getByRole("link", { name: /party/i }).first().click().catch(() => {});
+  await b.page.locator(".online-member.me").waitFor({ timeout: 40_000 }); await same();
+  await g.match([a, b], "kiln"); // and it plays
+});
+
+await scenario("match types: the host picks Team Deathmatch, everyone sees it, a kill scores for the team", async (g) => {
+  const [a, b] = await g.party(["Ana", "Ben"]);
+  await button(b, "Switch").click().catch(() => b.page.getByRole("button", { name: /Switch/ }).first().click());
+  await a.page.getByRole("radio", { name: /Team Deathmatch/ }).click();
+  await b.page.locator(".party-modes button", { hasText: "Team Deathmatch" }).waitFor({ timeout: 5_000 }); await shot(a, "modes-host"); await shot(b, "modes-guest");
+  await g.match([a, b], "kiln");
+  for (const p of [a, b]) assert.equal(await p.page.evaluate(() => window.__bl.m.mode), "teamdm");
+  await a.page.waitForTimeout(1500); await shot(b, "teamdm");
+  await until(b, () => window.__bl.m.score[0] + window.__bl.m.score[1] > 0, null, 90_000); // the bots see to it
+  await shot(a, "teamdm-score");
+});
+
+await scenario("host ends the match: the party stays, everyone is back in its lobby and can play again", async (g) => {
+  const [a, b] = await g.party(["Ana", "Ben"]);
+  await g.match([a, b], "kiln");
+  await a.page.evaluate(() => document.exitPointerLock());
+  await button(a, "Quit match").click(); await a.page.getByText("End match, keep the party").click();
+  await a.page.locator(".online-member.me").waitFor({ timeout: 20_000 });
+  await b.page.getByText("The match was stopped").waitFor({ timeout: 5_000 }); await shot(b, "match-stopped");
+  await b.page.getByRole("link", { name: /party/i }).first().click();
+  await b.page.locator(".online-member.me").waitFor({ timeout: 20_000 });
+  for (const p of [a, b]) await sees(p, ["Ana", "Ben"], []);
+  await g.match([a, b], "kiln");
 });
 
 await scenario("full match: six friends, three a side, all in one match", async (g) => {

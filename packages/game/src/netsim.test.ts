@@ -1,6 +1,6 @@
 // The online stack end to end, without sockets: the server room (room.ts) and two clients (client.ts) talking JSON
-// through a simulated connection: 75 ms each way (150 ms ping), jitter, and, like TCP, every message in order, with
-// lost packets showing up as a stall (the retransmit) that holds up everything behind it.
+// through a simulated connection: 75 ms each way (150 ms ping), jitter and lost packets. Down (snapshots) everything
+// arrives in order and a loss is a stall (the retransmit) that holds up what is behind it; up (commands) it is gone.
 import { describe, expect, it } from "vitest";
 import { BotController } from "./bot";
 import { ClientCore } from "./client";
@@ -11,19 +11,20 @@ import { RoomCore, type ServerMsg } from "./room";
 /** A deterministic random source (tests repeat exactly). */
 function rng(seed: number) { return () => ((seed = (seed * 16807) % 2147483647) / 2147483647); }
 
-/** One direction of a TCP-like link: delay + jitter, in order; `loss` of packets stall for a retransmit (one RTT). */
+/** One direction of a link. In order (snapshots; `wait`): delay + jitter, in order; `loss` of packets stall for a retransmit (one RTT). */
 class Link {
   private q: { at: number; data: string }[] = [];
   private lastAt = 0;
   bytes = 0; count = 0;
-  constructor(private oneWay: number, private jitter: number, private loss: number, private r: () => number) {}
+  constructor(private oneWay: number, private jitter: number, private loss: number, private r: () => number, private wait = true) {}
   send(now: number, data: string) {
     let at = now + this.oneWay + (this.r() * 2 - 1) * this.jitter;
-    if (this.r() < this.loss) at += this.oneWay * 2; // lost: resent a round trip later
-    at = Math.max(at, this.lastAt); // TCP: nothing overtakes
+    this.bytes += data.length; this.count++;
+    if (this.r() < this.loss) { if (!this.wait) return; at += this.oneWay * 2; } // lost: gone, or resent a round trip later
+    if (this.wait) at = Math.max(at, this.lastAt); // nothing overtakes
     this.lastAt = at;
     this.q.push({ at, data });
-    this.bytes += data.length; this.count++;
+    this.q.sort((a, b) => a.at - b.at);
   }
   take(now: number): string[] {
     const out: string[] = [];
@@ -48,7 +49,7 @@ function simulate(opts: { secs: number; oneWay: number; jitter: number; loss: nu
   for (const p of m.players) { p.primary = "ranger"; p.slot = "primary"; p.ammo.ranger = { mag: 999, reserve: 999 }; }
   const room = new RoomCore(m, new BotController("normal", 1));
   if (opts.lagComp === false) m.lagComp = undefined;
-  const ps: Player[] = opts.players.map((p, i) => ({ id: p.id, up: new Link(opts.oneWay, opts.jitter, opts.loss, r), down: new Link(opts.oneWay, opts.jitter, opts.loss, r), core: null, welcome: null, acc: 0, clockOff: 1000 + i * 37.3, input: p.input }));
+  const ps: Player[] = opts.players.map((p, i) => ({ id: p.id, up: new Link(opts.oneWay, opts.jitter, opts.loss, r, false), down: new Link(opts.oneWay, opts.jitter, opts.loss, r), core: null, welcome: null, acc: 0, clockOff: 1000 + i * 37.3, input: p.input }));
   for (const p of ps) p.down.send(0, JSON.stringify(room.connect(p.id)));
   const dt = 1 / 240;
   let serverAcc = 0;
@@ -129,7 +130,7 @@ describe("netcode over a 150 ms, jittery, lossy connection", () => {
       },
     });
     const max = 5.4 / 60;
-    expect(Math.max(...steps), "largest step drawn in a frame (m)").toBeLessThan(max * 2);
+    expect(Math.max(...steps), "largest step drawn in a frame (m): a leap after a stall is spread out, on any seed").toBeLessThan(0.24);
     // strafing turns every 0.6 s: a few frames at the turn are slow, a freeze (several still frames in a row) never
     let still = 0, worst = 0;
     for (const s of steps) { still = s < max * 0.05 ? still + 1 : 0; worst = Math.max(worst, still); }
@@ -171,8 +172,9 @@ describe("netcode over a 150 ms, jittery, lossy connection", () => {
     const down = ps[0]!.down, perMsg = down.bytes / down.count, perSec = down.bytes / 6;
     expect(perMsg, "bytes per snapshot").toBeLessThan(1200);
     expect(perSec / 1024, "KB per second down").toBeLessThan(36);
-    // up: bundles of NET.bundle commands, ~15 messages a second
+    // up: one message per tick, the last commands repeated in it, 30 a second
     const up = ps[0]!.up;
-    expect(up.count / 6).toBeLessThan(17);
+    expect(up.count / 6).toBeLessThan(32);
+    expect(up.bytes / 6 / 1024, "KB per second up").toBeLessThan(24);
   });
 });

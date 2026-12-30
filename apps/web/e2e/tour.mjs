@@ -272,11 +272,12 @@ const parts = {
     const relay = new Relay(), a = await person("host", PC, { relay }), b = await person("guest", PHONE, { relay, save: { profile: { name: "নাদিয়া", hero: "ammu", difficulty: "easy", mode: "standard", map: "mirpur" } } });
     await a.goto(`${BASE}/online`); await a.getByRole("button", { name: "দল খোলো" }).click(); const code = (await a.locator(".online-code b").textContent({ timeout: 40_000 })).trim(); await snap(a, "alone", "Your party is open: send the link");
     await b.goto(`${BASE}/online?code=${code}&join=1`); await b.waitForTimeout(150); await snap(b, "joining", "A friend joins from a phone", { wait: 0 }); await b.locator(".online-member.me").waitFor({ timeout: 40_000 }); await snap(a, "two", "The friend is in", { wait: 600 });
+    await a.getByRole("radio", { name: /^টিম ডেথম্যাচ/ }).click(); await snap(a, "types", "The host picks the match type"); await a.getByRole("radio", { name: /^চার্জ মিশন/ }).click();
     await b.getByRole("button", { name: "রেডি", exact: true }).tap(); await a.getByRole("button", { name: "রেডি", exact: true }).click(); await snap(a, "ready", "Everyone is ready"); await snap(b, "ready-guest", "What the friend sees", { wait: 100 });
     await a.getByRole("button", { name: "হিরো বাছা শুরু" }).click(); await a.locator(".sel-lock").waitFor({ timeout: 20_000 }); await b.locator(".sel-lock").waitFor({ timeout: 20_000 }); await snap(a, "select", "Choosing heroes together", { wait: 1500 }); await snap(b, "select-guest", "The same on the phone", { wait: 100 });
-    await a.locator(".sel-lock").click(); await b.locator(".sel-lock").tap();
+    await a.locator(".sel-lock").click(); await b.locator(".sel-lock").tap(); await a.locator(".count").waitFor(); await snap(a, "count", "Everyone has locked in: three, two, one", { wait: 300 });
     for (const p of [a, b]) { await p.waitForURL(/online=/, { timeout: 40_000 }); await begin(p); } await snap(a, "match", "The online match", { wait: 900 }); await snap(b, "match-guest", "The same match on the phone", { wait: 100 });
-    await a.goto("about:blank"); await b.getByText("হোস্ট চলে গেছে").first().waitFor({ timeout: 60_000 }); await snap(b, "host-left", "The host left", { wait: 600 });
+    await a.goto("about:blank"); await b.getByText("হোস্ট নেই").first().waitFor({ timeout: 10_000 }); await snap(b, "host-away", "The host's page closed: waiting for them", { wait: 600 });
     part.errors = part.errors.filter((e) => !/WebRTC|RTC|ICE/i.test(e));
   }],
   english: ["In English", async () => {

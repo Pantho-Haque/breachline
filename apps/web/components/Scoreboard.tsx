@@ -1,5 +1,5 @@
 "use client";
-import { MODES, WEAPONS, heroById } from "@tokkor/game";
+import { MODES, isFree, WEAPONS, heroById } from "@tokkor/game";
 import type { HudState, RoundResult } from "@/client/game";
 import { ReasonGlyph, REASON_TEXT } from "./AbilityIcon";
 import { Portrait } from "./Portrait";
@@ -43,11 +43,11 @@ function Who({ p, team, dead, live = true }: { p: Row; team: "ally" | "enemy"; d
 
 export function Scoreboard({ s, inline = false }: { s: HudState; inline?: boolean }) {
   const myTeam = s.board.find((p) => p.me)?.team ?? 0;
-  const free = s.mode === "deathmatch" || s.mode === "practice";
+  const free = isFree(s.mode), teams = !free || s.mode === "teamdm";
   const mode = MODES[s.mode];
   const dead = (p: Row) => !p.alive && !s.over;
   const kda = (p: Row) => <><td className="pn-num k">{p.kills}</td><td className="pn-num">{p.deaths}</td><td className="pn-num">{p.assists}</td><td className="pn-num">{Math.round(p.damage)}</td></>;
-  const table = free ? (
+  const table = !teams ? (
     <table className="pn-table">
       <thead><tr><th>#</th><th>Player</th><th className="pn-num">K</th><th className="pn-num">D</th><th className="pn-num">A</th><th className="pn-num">Dmg</th></tr></thead>
       <tbody>
@@ -70,7 +70,7 @@ export function Scoreboard({ s, inline = false }: { s: HudState; inline?: boolea
         return (
           <tbody key={team}>
             <tr className={`pn-team ${t}`}><td colSpan={inline ? 5 : 8}>
-              <span className="pn-team-h">{mine ? "Your team" : "Enemy team"}{!inline && <span className={`pn-tag${atk ? " atk" : ""}`}>{atk ? "Attack" : "Defense"}</span>}<b>{mine ? s.us : s.them}</b></span>
+              <span className="pn-team-h">{mine ? "Your team" : "Enemy team"}{!inline && !free && <span className={`pn-tag${atk ? " atk" : ""}`}>{atk ? "Attack" : "Defense"}</span>}<b>{mine ? s.us : s.them}</b></span>
             </td></tr>
             {s.board.filter((p) => p.team === team).sort((a, b) => b.kills - a.kills).map((p) => (
               <tr key={p.id} className={`${t}${p.me ? " me" : ""}${dead(p) ? " dead" : ""}`}>

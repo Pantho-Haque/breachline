@@ -5,7 +5,7 @@ import { today, xpFor, type XpGain } from "./progress";
 
 export type Action =
   | "forward" | "back" | "left" | "right" | "jump" | "crouch" | "walk" | "reload" | "use"
-  | "buy" | "scoreboard" | "primary" | "sidearm" | "knife" | "abilityC" | "abilityQ" | "abilityE" | "abilityX" | "ping" | "drop" | "comms" | "reset" | "dropCharge" | "tacmap" | "inspect";
+  | "buy" | "scoreboard" | "primary" | "sidearm" | "knife" | "abilityC" | "abilityQ" | "abilityE" | "abilityX" | "ping" | "drop" | "comms" | "reset" | "dropCharge" | "tacmap" | "inspect" | "aim" | "fire";
 
 /** `trained`: finished the guided training (the menu stops offering it first). `map`: a map id, or "random". `thumbs`: has walked, looked and shot on a touch screen once. */
 export interface Profile { name: string; hero: string; difficulty: Difficulty; mode: Mode; trained: boolean; map: string; thumbs: boolean }
@@ -49,8 +49,8 @@ export interface Stats { matches: number; wins: number; losses: number; draws: n
 export const DEFAULT_KEYS: Record<Action, string> = {
   forward: "KeyW", back: "KeyS", left: "KeyA", right: "KeyD", jump: "Space", crouch: "ControlLeft", walk: "ShiftLeft",
   reload: "KeyR", use: "KeyF", buy: "KeyB", scoreboard: "Tab", primary: "Digit1", sidearm: "Digit2", knife: "Digit3",
-  abilityC: "KeyC", abilityQ: "KeyQ", abilityE: "KeyE", abilityX: "KeyX", ping: "KeyZ", drop: "KeyG", comms: "KeyV", reset: "KeyT",
-  dropCharge: "Digit4", tacmap: "KeyM", inspect: "KeyY",
+  abilityC: "KeyC", abilityQ: "KeyQ", abilityE: "KeyE", abilityX: "KeyX", ping: "KeyZ", drop: "KeyG", comms: "KeyV", reset: "KeyN",
+  dropCharge: "Digit4", tacmap: "KeyM", inspect: "KeyY", aim: "KeyT", fire: "KeyH",
 };
 export const DEFAULTS = {
   profile: { name: "Player", hero: "rider", difficulty: "easy", mode: "standard", trained: false, map: "random", thumbs: false } as Profile,
@@ -93,7 +93,7 @@ export function load<K extends Key>(k: K): (typeof DEFAULTS)[K] {
     const merged = typed(fallback as object, value) as Record<string, unknown>;
     if (k === "profile") {
       merged.difficulty = oneOf(merged.difficulty, ["easy", "normal", "hard"], DEFAULTS.profile.difficulty);
-      merged.mode = oneOf(merged.mode, ["standard", "fast", "practice", "deathmatch"], DEFAULTS.profile.mode);
+      merged.mode = oneOf(merged.mode, ["standard", "fast", "teamdm", "deathmatch", "practice"], DEFAULTS.profile.mode);
       merged.map = oneOf(merged.map, ["random", ...Object.keys(MAPS)], DEFAULTS.profile.map);
     }
     if (k === "settings") {
@@ -103,6 +103,7 @@ export function load<K extends Key>(k: K): (typeof DEFAULTS)[K] {
       s.preset = oneOf(s.preset, ["low", "medium", "high"], DEFAULTS.settings.preset);
       // a key added since the save (4, M) stays unbound if the player already uses its default for something else
       const saved = Object.fromEntries(Object.entries(isObj(v.keys) ? v.keys : {}).filter(([a, c]) => Object.hasOwn(DEFAULT_KEYS, a) && typeof c === "string"));
+      if (!("aim" in saved) && saved.reset === "KeyT") delete saved.reset; // T was the practice range's until scoping needed it (30 December 2026)
       const used = new Set(Object.values(saved));
       s.keys = { ...DEFAULT_KEYS, ...saved };
       for (const [a, code] of Object.entries(DEFAULT_KEYS)) if (!(a in saved) && used.has(code)) s.keys[a as Action] = "";

@@ -1,0 +1,20 @@
+/* Countdown.tsx: one number, a line running out round it, and what happens at zero. */
+.count { position: absolute; inset: 0; z-index: 30; pointer-events: none; display: grid; place-content: center; justify-items: center; gap: 14px; text-align: center; color: #f2f1ee; background: radial-gradient(closest-side, rgba(12, 13, 15, 0.82), rgba(12, 13, 15, 0.45) 60%, transparent); background-size: 900px 620px; background-position: center; background-repeat: no-repeat; }
+main > .count { position: fixed; }
+.count > b { font: 600 1.7rem/1.4 var(--display); }
+.count > span { font: 500 1.1rem/1.4 var(--display); color: #c9cacb; }
+.count > div { position: relative; width: 190px; height: 190px; animation: count-in 0.22s ease-out; }
+.count svg { position: absolute; inset: 0; rotate: -90deg; }
+.count circle { fill: none; stroke: rgba(255, 255, 255, 0.16); stroke-width: 2; }
+.count .run { stroke: #d9ae5f; stroke-width: 3; stroke-dasharray: 1; animation: count-run 1s linear forwards; }
+.count strong { position: absolute; inset: 0; display: grid; place-items: center; font: 600 7rem/1 var(--display); font-variant-numeric: tabular-nums; }
+/* in the match the crosshair and the street stay visible: the count sits above them, smaller */
+.hud .count { inset: 17% 0 auto; background: none; gap: 6px; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8); }
+.hud .count > div { width: 116px; height: 116px; background: rgba(12, 13, 15, 0.62); border-radius: 50%; } .hud .count strong { font-size: 4.2rem; } .hud .count > b { font-size: 1.35rem; }
+@media (max-height: 480px) {
+  .count { gap: 6px; } .count > div { width: 120px; height: 120px; } .count strong { font-size: 4.4rem; } .count > b { font-size: 1.25rem; }
+  .hud .count { inset: 29% 0 auto; } .hud .count > div { width: 74px; height: 74px; } .hud .count strong { font-size: 2.7rem; } .hud .count > b { font-size: 1.05rem; }
+}
+@keyframes count-in { from { opacity: 0; transform: scale(1.25); } }
+@keyframes count-run { to { stroke-dashoffset: 1; } }
+@media (prefers-reduced-motion: reduce) { .count > div { animation: none; } }

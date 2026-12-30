@@ -2,7 +2,7 @@
 import { ECONOMY, MOVE, TIMINGS, WEAPONS, heroById, type AbilityKey, type AbilityKind, type Team } from "./data";
 import { CELL, cellAt, clearLine, findPath, nearestBox, rayBox, siteAt, walkable, type Box, type Vec } from "./map";
 import {
-  CALLS, MODES, aimedAlly, buy, buyFor, castPoint, chestOf, dirFrom, foes, currentWeapon, eyeOf, headOf, idleInput, los, reviveBody,
+  CALLS, MODES, aimedAlly, buy, buyFor, canTakeCharge, castPoint, chestOf, dirFrom, foes, freeMode, currentWeapon, eyeOf, headOf, idleInput, los, reviveBody,
   rivetAnchors, shiftTarget, sideOf, solids, type InputCommand, type Match, type Player,
 } from "./match";
 
@@ -18,7 +18,7 @@ const SKILL: Record<Difficulty, { react: number; err: number; turn: number; head
 };
 
 interface Brain {
-  path: Vec[]; goal: Vec | null; repathAt: number;
+  path: Vec[]; shut?: boolean; wait?: number; stuck: number; goal: Vec | null; repathAt: number;
   lastPos: Vec; stuckCheck: number;
   target: string | null; reactAt: number; aimHead: boolean; errY: number; errP: number;
   lastSeen: { pos: Vec; t: number } | null;
@@ -116,6 +116,7 @@ export class BotController {
   private round = 0;
   private plan: Record<Team, "A" | "B"> = { 0: "A", 1: "B" };
   private hold = 0;
+  private downSince = 0; // when the Charge was last in someone's hands
   private fetcher: string | null = null;
   /** This round's buy per team (read by tests and the HUD). */
   plans: Record<Team, BuyPlan> = { 0: "pistol", 1: "pistol" };
@@ -128,7 +129,7 @@ export class BotController {
   private brain(p: Player): Brain {
     let b = this.brains.get(p.id);
     if (!b) {
-      b = { path: [], goal: null, repathAt: 0, lastPos: { ...p.pos }, stuckCheck: 0, target: null, reactAt: 0, aimHead: false, errY: 0, errP: 0,
+      b = { stuck: 0, path: [], goal: null, repathAt: 0, lastPos: { ...p.pos }, stuckCheck: 0, target: null, reactAt: 0, aimHead: false, errY: 0, errP: 0,
         lastSeen: null, yaw: p.yaw, pitch: 0, tap: false, tapAt: 0, spot: null, spotRound: 0, boughtRound: 0, strafe: 1,
         hold: null, holdRound: 0, escape: null, escapeRound: 0, cast: null, ruleAt: 0, once: {}, hop: null, call: null, hits: {} };
       this.brains.set(p.id, b);
@@ -210,7 +211,8 @@ export class BotController {
     if (!p.alive) return idleInput(p.yaw, p.pitch, p.slot);
     if (b.spotRound !== m.round) this.assignSpot(m, p, b);
     this.shop(m, p);
-    if (m.mode === "deathmatch" && !p.primary) buy(m, p.id, this.rnd() < 0.5 ? "lancer" : "halberd"); // free, any time
+    const hunt = freeMode(m) && m.mode !== "practice"; // deathmatch, alone or in teams
+    if (hunt && !p.primary) buy(m, p.id, this.rnd() < 0.5 ? "lancer" : "halberd"); // free, any time
     // Buy phase: stand still behind the barrier. Perception here locked on through the glass and fired at the drop;
     // pathing here pinned bots on the barrier, hopping every second.
     if (m.phase === "buy") {
@@ -260,11 +262,15 @@ export class BotController {
     let goal: Vec | null = b.spot;
     let use = false, defusing = false;
     if (side === "atk") {
-      if (c.state !== "dropped") this.fetcher = null;
+      if (c.state !== "dropped") { this.fetcher = null; this.downSince = now; }
       if (c.state === "dropped") {
         // One bot fetches until it dies; re-picking the nearest every tick lets two bots swap forever round a wall.
         if (!m.players.some((q) => q.id === this.fetcher && q.alive && q.team === p.team)) this.fetcher = this.nearestOf(m, p.team, c.pos);
-        if (this.fetcher === p.id) goal = c.pos;
+        // a person beside it comes first for 5 s: it may have been put down for them
+        if (this.fetcher === p.id && !(now - this.downSince < 5 && m.players.some((q) => !q.bot && q.alive && q.team === p.team && d2(q.pos, c.pos) < 10))) {
+          goal = c.pos;
+          if (canTakeCharge(m, p)) use = !p.prevUse; // a press, not a hold
+        }
       } else if (c.state === "carried" && c.carrier === p.id) { goal = b.spot; if (siteAt(m.map, p.pos.x, p.pos.z) && !target && m.phase === "combat") use = true; }
       else if (c.state === "planted") goal = this.holdCell(m, p, b);
     } else {
@@ -292,7 +298,7 @@ export class BotController {
     if (body) goal = body.pos;
     if (b.hop && now < b.hop.until) goal = b.hop.to; else b.hop = null;
     // deathmatch: hunt the nearest enemy
-    if (m.mode === "deathmatch" && !target) {
+    if (hunt && !target) {
       let near = Infinity;
       for (const q of m.players) if (q.alive && foes(m, p, q) && d2(p.pos, q.pos) < near) { near = d2(p.pos, q.pos); goal = q.pos; }
     }
@@ -335,16 +341,18 @@ export class BotController {
     if (goal && !use) {
       if (!b.goal || d2(b.goal, goal) > 1.5 || now >= b.repathAt) {
         b.goal = { ...goal }; b.path = findPath(m.map, p.pos, goal, m.effects.flatMap((e) => (e.box ? [e.box] : []))); b.repathAt = now + 2.5;
+        b.shut = b.path[0] === goal; // findPath hands the goal itself back when there is no way
       }
       while (b.path.length && d2(p.pos, b.path[0]!) < 0.7) b.path.shift();
       const next = b.path[0] ?? goal; // findPath gives [] for a goal in the bot's own cell
       if (next && d2(p.pos, goal) > 1.2) {
         const dx = next.x - p.pos.x, dz = next.z - p.pos.z, len = Math.hypot(dx, dz) || 1;
         moveDir = { x: dx / len, y: 0, z: dz / len };
+        if (now < (b.wait ?? 0)) moveDir = null;
         // Bodies block (separateBodies): two bots walking into each other head-on pushed forever. Step right round a
         // teammate (or the human) just ahead and coming this way; it steps to its own right, so they pass. One standing
         // still just gets nudged along, as before (stepping right there can walk into cover beside it).
-        for (const q of m.players) {
+        if (moveDir) for (const q of m.players) {
           if (q === p || !q.alive || foes(m, p, q) || Math.abs(q.pos.y - p.pos.y) > 1.5) continue;
           const ox = q.pos.x - p.pos.x, oz = q.pos.z - p.pos.z, od = Math.hypot(ox, oz);
           if (od > 1.3 || od < 1e-6 || (ox * moveDir.x + oz * moveDir.z) / od < 0.5 || (q.vel.x * ox + q.vel.z * oz) / od > -1) continue;
@@ -352,7 +360,7 @@ export class BotController {
           moveDir = { x: sx / sl, y: 0, z: sz / sl };
           break;
         }
-        if (!target && !(b.lastSeen && now - b.lastSeen.t < 3)) {
+        if (moveDir && !target && !(b.lastSeen && now - b.lastSeen.t < 3)) {
           const a = Math.atan2(-moveDir.x, -moveDir.z);
           b.yaw = turn(b.yaw, a, skill.turn * 0.8 * dt);
           b.pitch = turn(b.pitch, 0, skill.turn * dt);
@@ -379,7 +387,11 @@ export class BotController {
 
     // unstick
     if (now >= b.stuckCheck) {
-      if (moveDir && d2(p.pos, b.lastPos) < 0.3) { inp.jump = true; b.repathAt = 0; }
+      if (moveDir && d2(p.pos, b.lastPos) < 0.3) {
+        inp.jump = true; b.repathAt = 0;
+        // no way round a Forge Wall that closes the street: stand back for a while instead of running into it
+        if (++b.stuck > 1 && b.shut && m.effects.some((e) => e.box && rayBox({ ...p.pos, y: p.pos.y + 0.2 }, moveDir!, e.box) < 1)) b.wait = now + 2.5;
+      } else b.stuck = 0;
       b.lastPos = { ...p.pos }; b.stuckCheck = now + 1;
     }
 

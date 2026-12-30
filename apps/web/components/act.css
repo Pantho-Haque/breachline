@@ -1,0 +1,21 @@
+/* Act.tsx, the carrier's card (Objective.tsx) and the ping (Hud.tsx): what must be seen at a glance. */
+.act, .have { position: absolute; left: 50%; top: 56%; transform: translateX(-50%); display: flex; align-items: center; gap: 18px; padding: 14px 26px 14px 16px; border-radius: 2px; background: rgba(12, 13, 15, 0.86); box-shadow: inset 0 0 0 1px rgba(217, 174, 95, 0.55), inset 0 3px #d9ae5f; color: #f2f1ee; white-space: nowrap; animation: act-in 0.16s ease-out; }
+.act.act kbd:not(#_) { display: grid; place-items: center; box-sizing: border-box; min-width: 62px; height: 62px; padding: 0 12px; border: 0; border-radius: 3px; background: #d9ae5f; color: #15120a; font: 700 2rem/1 var(--display); }
+.act.hold kbd { animation: act-hold 1.3s ease-in-out infinite; }
+.act b, .have b { display: block; font: 600 1.65rem/1.25 var(--display); }
+.act span, .have span { display: block; font: 500 1.15rem/1.35 var(--display); color: #dcdcda; }
+.act small { margin-left: 10px; font: 500 1rem var(--display); color: #a9abad; }
+.act img { width: 132px; height: 54px; object-fit: contain; }
+.have > svg { width: 44px; height: 44px; color: #d9ae5f; }
+.have.have kbd:not(#_) { display: inline-block; min-width: 1.5em; padding: 1px 7px; margin-right: 4px; text-align: center; border: 0; border-radius: 2px; background: #f2f1ee; color: #101113; font: 600 1.05rem/1.4 var(--display); }
+@keyframes act-in { from { opacity: 0; transform: translate(-50%, 8px); } }
+@keyframes act-hold { 0%, 100% { box-shadow: 0 0 0 0 rgba(217, 174, 95, 0.55); } 50% { box-shadow: 0 0 0 9px rgba(217, 174, 95, 0); transform: scale(0.95); } }
+@media (prefers-reduced-motion: reduce) { .act, .have, .act.hold kbd { animation: none; } }
+.stage.touch :is(.act, .have) { top: 54%; padding: 7px 16px 8px; gap: 12px; } .stage.touch .act b, .stage.touch .have b { font-size: 1.2rem; } .stage.touch :is(.act, .have) span { font-size: 0.98rem; } .stage.touch .have > svg { width: 30px; height: 30px; }
+
+/* on a phone it sits between the map and the score */
+.stage.touch .net-ping.net-ping:not(#_#_) { left: 146px; top: 10px; padding: 4px 6px; font-size: 0.86rem; }
+/* the ping: bars and a number, colour only when it is a problem */
+.net-ping { display: flex; align-items: center; gap: 7px; }
+.net-ping i { display: flex; align-items: flex-end; gap: 2px; height: 14px; } .net-ping i u { width: 3px; background: currentColor; opacity: 0.25; } .net-ping i u.on { opacity: 1; }
+.net-ping i u:nth-child(1) { height: 5px; } .net-ping i u:nth-child(2) { height: 9px; } .net-ping i u:nth-child(3) { height: 14px; }

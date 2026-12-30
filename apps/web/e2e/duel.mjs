@@ -639,17 +639,17 @@ const scenarios = {
       const seen = async (l, what) => { let b = await l.boundingBox(); for (let was = null; JSON.stringify(b) !== JSON.stringify(was);) { was = b; await p.waitForTimeout(80); b = await l.boundingBox(); } /* pages rise 14 px as they open */ assert.ok(b && b.x >= 0 && b.y >= 0 && b.x + b.width <= w + 1 && b.y + b.height <= h + 1 && b.height >= 40, `${what} is on screen and big enough at ${w}×${h} (${JSON.stringify(b)})`); };
       await p.goto(BASE);
       await seen(p.getByRole("button", { name: "3v3 against bots" }), "the 3v3 button"); await p.getByRole("button", { name: "3v3 against bots" }).tap();
-      await p.waitForTimeout(500); await p.getByRole("radio", { name: /^Standard/ }).tap(); await p.getByRole("radio", { name: /Mirpur/ }).tap();
+      await p.waitForTimeout(500); await p.getByRole("radio", { name: /^(Plant & Defuse|চার্জ মিশন)/ }).tap(); await p.getByRole("radio", { name: /Mirpur/ }).tap();
       await seen(p.locator(".home-play"), "Play"); await shot("setup"); await p.locator(".home-play").tap();
       await p.evaluate(() => { const r = Math.random; Math.random = () => 0.9 + r() * 0.1; }); // the bot teammates choose late, not the hero this test wants first
       await p.waitForURL(/\/select/); await p.waitForTimeout(800);
       for (const n of ["Delivery Bhai", "Darwan Chacha", "Ammu"]) { const l = p.locator(".sel-tile", { hasText: n }); await seen(l, n); assert.ok((await l.boundingBox()).height < 104, `${n}: a short card`); }
       await p.locator(".sel-tile", { hasText: "Bus Helper" }).tap(); await seen(p.locator(".sel-lock"), "Lock in"); await p.waitForTimeout(500); await shot("hero"); await p.locator(".sel-lock").tap();
       await p.waitForURL(/\/play/); await p.getByText("Tap to play").waitFor({ timeout: LOAD });
-      await p.evaluate(() => { const g = window.__bl; g.bots.think = () => ({}); g.m.phaseT = 90; g.me.funds = 9000; }); // time to look around; the bots stand still
+      await p.evaluate(() => { const g = window.__bl; g.bots.think = () => ({}); g.m.phaseT = 90; g.me.funds = 9000; Object.assign(g.m.charge, { state: "carried", carrier: g.me.id }); }); // time to look around; the bots stand still
       await p.touchscreen.tap(w / 2, 40); await btn("Shop").waitFor();
       const boxes = await p.locator(".tc-key").evaluateAll((els) => els.filter((e) => getComputedStyle(e).visibility === "visible").map((e) => { const r = e.getBoundingClientRect(); return { n: e.ariaLabel, l: r.left, t: r.top, r: r.right, b: r.bottom, round: r.width === r.height }; }));
-      assert.equal(boxes.length, 13, "eight buttons, four abilities and the shop");
+      assert.equal(boxes.length, 14, "eight buttons, four abilities, the shop and Drop the Charge");
       for (const a of boxes) {
         assert.ok(a.l >= 0 && a.t >= 0 && a.r <= w && a.b <= h, `${a.n} is on screen`);
         for (const b of boxes) if (a !== b && a.round && b.round) assert.ok(Math.hypot(a.l + a.r - b.l - b.r, a.t + a.b - b.t - b.b) / 2 >= (a.r - a.l + b.r - b.l) / 2 - 1, `${a.n} and ${b.n} don't overlap at ${w}×${h}`);

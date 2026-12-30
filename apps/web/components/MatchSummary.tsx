@@ -2,7 +2,7 @@
 // The end-of-match screen: result, MVP, the round timeline by half, the scoreboard, your highlights and stats.
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { MODES, heroById } from "@tokkor/game";
+import { MODES, isFree, heroById } from "@tokkor/game";
 import { levelOf, masteryOf } from "@/lib/progress";
 import type { HudState } from "@/client/game";
 import { Portrait } from "./Portrait";
@@ -51,7 +51,7 @@ export function MatchSummary({ s, onAgain }: { s: HudState; onAgain: () => void 
   // hiding the result on short screens
   const actions = useRef<HTMLDivElement>(null);
   useEffect(() => { actions.current?.querySelector<HTMLElement>(".primary")?.focus({ preventScroll: true }); }, []);
-  const free = s.mode === "deathmatch" || s.mode === "practice";
+  const free = isFree(s.mode);
   const history = o.history.length ? o.history : s.history;
   const swap = MODES[s.mode].swapAfter;
   const halves = [history.slice(0, swap), history.slice(swap)].filter((h) => h.length);

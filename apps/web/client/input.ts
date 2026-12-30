@@ -36,7 +36,7 @@ export class Controls {
   private wheelAt = 0;
   private down = new Set<Action>();
   private fireDown = false;
-  private useLatch = false; // and so does a quick tap on Take
+  private tapped = new Set<Action>(); // and so does a key or a button tapped and let go within one step
   private fireLatch = false; // a click shorter than one sim step still fires
   private ability: AbilityKey | null = null;
   private abilityLatch: AbilityKey | null = null;
@@ -99,7 +99,7 @@ export class Controls {
       }
       if (e.button === 0) { this.fireDown = true; this.fireLatch = true; }
       if (e.button === 2) this.aimPress();
-      if (e.button === 1) { e.preventDefault(); this.down.add("ping"); }
+      if (e.button === 1) { e.preventDefault(); this.press("ping"); }
     });
     on("mouseup", (e) => {
       if (touch) return;
@@ -129,9 +129,11 @@ export class Controls {
         // with the mouse free (menus), the scoreboard key (Tab) keeps moving keyboard focus: don't swallow it
         if (this.locked || a === "buy") e.preventDefault();
         if (e.repeat) continue;
-        this.down.add(a);
+        this.press(a);
         if (a === "primary" || a === "sidearm" || a === "knife") this.select(a);
-        if (a === "use") this.useLatch = true;
+        // touchpads: one finger aims, so scoping and shooting have keys too
+        if (a === "aim" && !this.frozen) this.aim();
+        if (a === "fire" && !this.frozen) this.fire(true);
         if (a === "inspect") this.inspect = true;
         if (a === "buy") hooks.onBuy();
         if (a === "scoreboard") hooks.onScoreboard(true);
@@ -145,6 +147,7 @@ export class Controls {
       for (const a of acts) {
         this.down.delete(a);
         if (a === "scoreboard") hooks.onScoreboard(false);
+        if (a === "fire") this.fireDown = false;
         if (a.startsWith("ability")) this.cast(null, false);
       }
     });
@@ -201,7 +204,8 @@ export class Controls {
     if (on) this.fireLatch = true;
     this.fireDown = on;
   }
-  hold(a: "jump" | "reload" | "use", on: boolean) { if (a === "jump") this.crouched = false; if (on) { this.down.add(a); if (a === "use") this.useLatch = true; } else this.down.delete(a); }
+  hold(a: "jump" | "reload" | "use" | "dropCharge", on: boolean) { if (a === "jump") this.crouched = false; if (on) this.press(a); else this.down.delete(a); }
+  private press(a: Action) { this.down.add(a); this.tapped.add(a); }
   crouch() { this.crouched = !this.crouched; }
   get low() { return this.crouched; }
   /** Steps through the zoom levels and back to the hip. */
@@ -228,7 +232,7 @@ export class Controls {
   }
 
   // latches too: a click or tap in the same step as Esc / alt-tab must not fire on resume
-  private release() { this.stick = { x: 0, z: 0 }; this.fingers = 0; this.down.clear(); this.fireDown = this.fireLatch = this.useLatch = this.crouched = this.inspect = false; this.ads = 0; this.ability = this.abilityLatch = this.aiming = null; }
+  private release() { this.stick = { x: 0, z: 0 }; this.fingers = 0; this.down.clear(); this.tapped.clear(); this.fireDown = this.fireLatch = this.crouched = this.inspect = false; this.ads = 0; this.ability = this.abilityLatch = this.aiming = null; }
 
   /** Zoom factor of the current aim (1 = hip); mouse turn scales by 1/zoom so aim feels the same zoomed. */
   get zoom() { return this.ads && this.gun ? zoomsOf(this.gun)[this.ads - 1] ?? 1 : 1; }
@@ -252,13 +256,12 @@ export class Controls {
   }
 
   sample(): InputCommand {
-    const d = (a: Action) => this.down.has(a);
+    const now = new Set([...this.down, ...this.tapped]), d = (a: Action) => now.has(a);
+    this.tapped.clear();
     let fire = !this.frozen && (this.fireDown || this.fireLatch || (this.auto && !this.aiming)); // held through opening the map: stop
     // thumbs hold, whatever the gun: a gun that fires once per click gets a click every 8 steps
     if (this.touch && fire && this.gun && !this.gun.auto) fire = this.fireLatch || this.pulse++ % 8 < 4; else this.pulse = 0;
     this.fireLatch = false;
-    const use = d("use") || this.useLatch;
-    this.useLatch = false;
     const ability = this.abilityLatch ?? this.ability;
     this.abilityLatch = null;
     return {
@@ -266,7 +269,7 @@ export class Controls {
       mz: (d("forward") ? 1 : 0) - (d("back") ? 1 : 0) || this.stick.z,
       yaw: this.yaw, pitch: this.pitch,
       jump: d("jump"), crouch: d("crouch") || this.crouched, walk: d("walk"),
-      fire, reload: d("reload"), use, slot: this.slot, ability, ads: this.ads, ...(ability && this.turn ? { turn: this.turn } : {}),
+      fire, reload: d("reload"), use: d("use"), slot: this.slot, ability, ads: this.ads, ...(ability && this.turn ? { turn: this.turn } : {}),
       ping: d("ping"), drop: d("drop"), reset: d("reset"), dropCharge: d("dropCharge"),
     };
   }

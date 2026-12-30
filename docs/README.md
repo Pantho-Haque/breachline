@@ -16,6 +16,7 @@ Start here. Every decision and system has one home; when something changes, upda
 | What does the interface look like, and what is not built yet? | [ui-plan.md](ui-plan.md); every screen as a picture: `pnpm test:tour` |
 | How do Bangla and English work, and how do I add a line? | [language.md](language.md) |
 | What does the end of a duel show? | [result-page.md](result-page.md) |
+| What still needs a decision? | [open-questions.md](open-questions.md) |
 | What are we improving next? | [improvements.md](improvements.md) |
 | How do I make or replace a game sound? | [sound.md](sound.md) |
 | Does it work on a phone, and what was fixed? | [phone-test.md](phone-test.md) |

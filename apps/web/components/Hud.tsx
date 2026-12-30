@@ -1,7 +1,9 @@
 "use client";
-import { ECONOMY, WEAPONS, heroById } from "@tokkor/game";
+import { ECONOMY, WEAPONS, heroById, isFree } from "@tokkor/game";
 import type { HudState } from "@/client/game";
 import { AbilityIcon, ChargeGlyph, HeadshotGlyph, REASON_TEXT, ReasonGlyph } from "./AbilityIcon";
+import { Act } from "./Act";
+import { Countdown } from "./Countdown";
 import { CombatReport } from "./CombatReport";
 import { Compass } from "./Compass";
 import { Minimap, mapLocBottom } from "./Minimap";
@@ -54,8 +56,9 @@ function DuelChip({ d: { score, rival } }: { d: NonNullable<HudState["duel"]> })
 
 export function Hud({ s }: { s: HudState }) {
   const planted = s.phase === "planted";
-  // practice and deathmatch: no teams, rounds or money (and no abilities in deathmatch)
-  const free = s.mode === "practice" || s.mode === "deathmatch", practice = s.mode === "practice";
+  // practice and both deathmatches: no rounds or money (teams only in team deathmatch, no abilities alone)
+  const free = isFree(s.mode), practice = s.mode === "practice";
+  const teams = !free || s.mode === "teamdm";
   const mine = s.board.find((p) => p.me);
   const myTeam = mine?.team ?? 0;
   const low = (s.phase === "buy" || s.phase === "combat") && s.phaseT <= 10;
@@ -76,7 +79,7 @@ export function Hud({ s }: { s: HudState }) {
       <CallFeed calls={s.calls} />
       {s.practice && <PracticePanel rows={s.practice} reset={s.keys.reset} top={mapLocBottom(s.map) + 8} />}
       <div className="top">
-        {!free && <div className="avs">{s.team.map((t, i) => (
+        {teams && <div className="avs">{s.team.map((t, i) => (
           <span key={i} className="mate">
             <Portrait hero={t.hero} size={30} team="ally" dead={!t.alive} />
             <i className="mhp"><i style={bar(t.alive ? t.hp / 100 : 0)} /></i>
@@ -84,10 +87,10 @@ export function Hud({ s }: { s: HudState }) {
             {t.charge && <i className="mchg" title="Carries the Charge" />}
           </span>
         ))}</div>}
-        {!practice && <span className="score" style={{ color: "var(--ally)" }} title={free ? "your kills" : undefined}>{s.us}</span>}
+        {!practice && <span className="score" style={{ color: "var(--ally)" }} title={s.mode === "teamdm" ? "your team's kills" : free ? "your kills" : undefined}>{s.us}</span>}
         <div style={{ position: "relative" }}>
           <div className={`timer panel ${planted ? "planted" : ""} ${low ? "low" : ""}`}>
-            <span className="tnum">{planted && <ChargeGlyph size={16} />}{s.phase === "over" ? "—" : fmt(s.duel ? s.clock : s.phaseT)}</span>
+            <span className="tnum">{planted && <ChargeGlyph size={16} />}{s.phase === "over" ? "—" : fmt(s.duel || (free && !practice) ? s.clock : s.phaseT)}</span>
             {caption && <small className="cap">{caption}</small>}
           </div>
           <div className="under">
@@ -100,8 +103,8 @@ export function Hud({ s }: { s: HudState }) {
             {s.duel ? <DuelChip d={s.duel} /> : <div className={`clock panel ${s.clock < 60 ? "low" : ""}`}>MATCH {fmt(s.clock)}</div>}
           </div>
         </div>
-        {!practice && <span className="score" style={{ color: "var(--enemy)" }} title={free ? "the leader's kills" : undefined}>{s.them}</span>}
-        {!free && <div className="avs">{s.enemies.map((e, i) => <Portrait key={i} hero={e.hero} size={30} team="enemy" dead={!e.alive} />)}</div>}
+        {!practice && <span className="score" style={{ color: "var(--enemy)" }} title={s.mode === "teamdm" ? "their kills" : free ? "the leader's kills" : undefined}>{s.them}</span>}
+        {teams && <div className="avs">{s.enemies.map((e, i) => <Portrait key={i} hero={e.hero} size={30} team="enemy" dead={!e.alive} />)}</div>}
       </div>
       {s.banner && !s.roundEnd && <div className={`banner ${s.banner.tone}`}>{s.banner.text}</div>}
       {s.roundEnd && <RoundEnd r={s.roundEnd} money={s.mode !== "fast"}
@@ -128,24 +131,21 @@ export function Hud({ s }: { s: HudState }) {
             <circle cx={32} cy={32} r={28} className="fill" strokeDasharray={RING} strokeDashoffset={RING * (1 - Math.min(1, p.value))} />
             {p.tick !== undefined && <line className={`tick ${p.saved ? "on" : ""}`} x1={54} y1={32} x2={64} y2={32} transform={`rotate(${p.tick * 360} 32 32)`} />}
           </svg>
-          <kbd>{s.keys.use}</kbd>
-          <div className="rlabel">{p.label.toUpperCase()} {p.left.toFixed(1)} s{p.saved && <b> · HALF SAVED</b>}</div>
+          <div className="rlabel">{p.label} {p.left.toFixed(1)} s{p.saved && <b> · HALF SAVED</b>}</div>
         </div>
       )}
       {s.pickup && s.take && !p && !s.aiming && !s.objective.prompt && (
-        <div className="grab panel" role="status">
-          <kbd>{s.keys.use}</kbd>
-          <img src={`/ui/guns/${s.pickup.id}.webp`} alt="" />
-          <div><b>{s.pickup.name}</b><small>{s.pickup.swap ? `Swap for your ${s.pickup.swap}` : `Pick up · ${s.pickup.cls}`}</small></div>
-        </div>
+        <Act k={s.keys.use} hold={false} button="Take" text={s.pickup.name} sub={s.pickup.swap ? `Swap for your ${s.pickup.swap}` : `Pick up · ${s.pickup.cls}`}><img src={`/ui/guns/${s.pickup.id}.webp`} alt="" /></Act>
       )}
+      {s.cell && !p && !s.aiming && !s.objective.prompt && <Act k={s.keys.use} hold button="Take" text="Take the Cell" sub="+1 ultimate point" />}
+      {s.phase === "buy" && !s.buyOpen && s.locked && <Countdown n={Math.ceil(s.phaseT)} label="Round starts" />}
       {s.aiming ? <div className="hint panel aim-hint"><b>{s.aiming.name}</b> · Click to place · {s.aiming.turn ? <>Right-click to rotate · {s.aiming.key} or Esc to cancel</> : <>Right-click or {s.aiming.key} to cancel</>}</div>
         : s.hint && <div className="hint panel">{s.hint}</div>}
       {s.spectating && <div className="hint panel">Watching {s.spectating.name} · click for the next teammate</div>}
       {s.chargeCam && <div className="hint panel charge-cam">Watching the Charge · move the mouse to look around · scroll to zoom</div>}
       {/* whose view this is: the vitals and ammo below are theirs while you're dead */}
       {s.spectating && <div className="spec panel"><Portrait hero={s.spectating.hero} size={26} team="ally" /><small>SPECTATING</small><b>{s.spectating.name}</b><span>({heroById(s.spectating.hero).name})</span></div>}
-      {s.net && <div className={`net-ping ${s.net.lost ? "lost" : s.net.ping > 180 ? "bad" : s.net.ping > 100 ? "ok" : "good"}`} title="Round trip to the match server">{s.net.lost ? "Disconnected" : `${s.net.ping} ms`}</div>}
+      {s.net && <div className={`net-ping ${s.net.lost ? "lost" : s.net.ping > 180 ? "bad" : s.net.ping > 110 ? "ok" : "good"}`} title="How long the host's computer takes to answer you"><i>{[260, 140, 80].map((most, i) => <u key={i} className={!s.net!.lost && s.net!.ping <= most ? "on" : ""} />)}</i>{s.net.lost ? "Disconnected" : s.net.host ? "Host" : `${s.net.ping} ms`}</div>}
       {s.status.length > 0 && <div className="status-pills" aria-label="Effects on you">
         {s.status.map((x) => <div key={x.id} className={`spill ${x.good ? "good" : "bad"} ${x.id}`}>{x.label}{x.left !== null && <b>{x.left.toFixed(1)}</b>}</div>)}
       </div>}
@@ -180,7 +180,7 @@ export function Hud({ s }: { s: HudState }) {
         {!s.spectating && !s.chargeCam && <div className="stack">
           {([["primary", s.owned.primary, s.keys.primary], ["sidearm", s.owned.sidearm, s.keys.sidearm], ["knife", "knife", s.keys.knife]] as const).map(([slot, id, key]) =>
             id && <div key={slot} className={`gun panel ${s.me.slot === slot ? "on" : ""}`}><kbd>{key}</kbd><img className="gun-ic" src={`/ui/guns/${id}.webp`} alt="" />{WEAPONS[id]?.name ?? "Knife"}</div>)}
-          {s.objective.carrierMe && <div className="gun panel chg"><kbd>{s.keys.dropCharge}</kbd><ChargeGlyph size={12} />Charge</div>}
+          {s.objective.carrierMe && <div className="gun panel chg"><ChargeGlyph size={26} /><b>Charge</b><kbd>{s.keys.drop}</kbd><small>drop</small></div>}
         </div>}
         {s.me.special ? <div className="big special-ammo">
           <span className="pips">{Array.from({ length: s.me.special.max }, (_, i) => <i key={i} className={i < s.me.special!.left ? "on" : ""} />)}</span>

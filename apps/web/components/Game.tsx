@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { MAPS, MODES, seatPlayers, sideOf, type Difficulty, type Mode, type Side } from "@tokkor/game";
+import { MAPS, MODES, isFree, seatPlayers, sideOf, type Difficulty, type Mode, type Side } from "@tokkor/game";
 import { LocalGame, botNames, type HudState } from "@/client/game";
 import { OnlineLink } from "@/client/online";
 import { HOST_LEFT, Party } from "@/client/p2p";
@@ -241,8 +241,8 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
       {online && ready && room?.lost && !hud?.over && (
         <div className="overlay gpu-lost" role="alert" onClick={(e) => e.stopPropagation()}>
           <div className="panel sheet" style={{ width: 400, textAlign: "center" }}>
-            <b>Connection lost</b>
-            <p className="muted">Getting you back into the match… A bot plays for you until then.</p>
+            <b>{room.hostAway ? "The host is away" : "Connection lost"}</b>
+            <p className="muted">{room.hostAway ? "The host's page closed, so this match has stopped. Waiting for them to come back…" : "Getting you back into the match… A bot plays for you until then."}</p>
           </div>
         </div>
       )}
@@ -250,9 +250,9 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
       {hud?.net?.lost && !hud.over && (
         <div className="overlay gpu-lost" role="alert" onClick={(e) => e.stopPropagation()}>
           <div className="panel sheet" style={{ width: 400, textAlign: "center" }}>
-            <b>{room?.error === HOST_LEFT ? "The host left" : "Connection lost"}</b>
-            <p className="muted">{room?.error === HOST_LEFT ? "The match ran in their browser, so it has ended for everyone." : room?.error} It isn&apos;t saved to your match history.</p>
-            <Link className="btn" href="/online">Play online</Link>
+            <b>{room?.members.length ? "The match was stopped" : room?.error === HOST_LEFT ? "The host left" : "Connection lost"}</b>
+            <p className="muted">{room?.members.length ? "The host ended it or reloaded their page. The party is still open." : room?.error === HOST_LEFT ? "The match ran in their browser, so it has ended for everyone." : room?.error} It isn&apos;t saved to your match history.</p>
+            <Link className="btn" href="/online">{room?.members.length ? "Back to the party" : "Play online"}</Link>
           </div>
         </div>
       )}
@@ -279,9 +279,10 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
             {duel && <p style={{ margin: "4px 0 0" }}>75 seconds, everyone against everyone. {duel.rival ? <>Beat <b>{duel.rival.name}</b>: {duel.rival.score.toLocaleString("en")} points.</> : "Score as high as you can."}</p>}
             {touch ? <p className="muted" style={{ margin: "8px 0 0" }}>Push the left stick to walk: let go and you keep going, tap it to stop. Slide anywhere else to turn. Hold the red button to shoot, and slide it to aim.</p> : <dl>
               <dt><kbd>{[keys.forward, keys.left, keys.back, keys.right].map(keyLabel).join(" ")}</kbd></dt><dd>Move</dd>
-              <dt>Mouse</dt><dd>Aim · left click shoots</dd>
+              <dt>Mouse</dt><dd>Aim · left click shoots, right click scopes</dd>
+              <dt><kbd>{keyLabel(keys.aim)}</kbd><kbd>{keyLabel(keys.fire)}</kbd></dt><dd>Scope · shoot, handy on a touchpad</dd>
               <dt><kbd>{keyLabel(keys.buy)}</kbd></dt><dd>Buy guns and armor</dd>
-              {!duel && <><dt><kbd>{keyLabel(keys.use)}</kbd></dt><dd>Plant or defuse (hold)</dd></>}
+              {!isFree(hud.mode) && <><dt><kbd>{keyLabel(keys.use)}</kbd></dt><dd>Plant, defuse, pick up</dd></>}
               {!duel && <><dt>{(["abilityC", "abilityQ", "abilityE", "abilityX"] as const).map((k) => <kbd key={k}>{keyLabel(keys[k])}</kbd>)}</dt><dd>Abilities</dd></>}
               <dt><kbd>{keyLabel(keys.scoreboard)}</kbd></dt><dd>Scores · <kbd>Esc</kbd> menu</dd>
             </dl>}
@@ -315,7 +316,7 @@ function PauseMenu({ s, ask, onAsked, onResume, onSettings }: { s: HudState; ask
     return () => window.removeEventListener("keydown", on);
   }, [view, onResume]);
   const [value, setValue] = useState(() => load("settings"));
-  const free = s.mode === "deathmatch" || s.mode === "practice";
+  const free = isFree(s.mode);
   const back = <button type="button" className="pn-back" onClick={() => setView("menu")}>‹ Back</button>;
   return (
     <div className="pn-layer" onClick={(e) => e.stopPropagation()}>
@@ -338,10 +339,11 @@ function PauseMenu({ s, ask, onAsked, onResume, onSettings }: { s: HudState; ask
       {view === "leave" && (
         <div className="pn pn-pause pn-confirm pn-fadein" role="alertdialog" aria-label="Quit match">
           <header className="pn-head"><div><div className="pn-eyebrow">Quit match</div><h2 className="pn-title">Leave now?</h2></div></header>
-          <p>{s.net?.host ? "You're the host: the match ends for everyone." : "A bot takes your seat, and the match won't be saved to your match history."}</p>
+          <p>{s.net?.host ? "You're the host, so the match ends for everyone. Keep the party to start another one." : "A bot takes your seat, and the match won't be saved to your match history."}</p>
           <div className="pn-row2">
             <button type="button" className="pn-btn inline" autoFocus onClick={() => setView("menu")}>Stay</button>
-            <Quit online className="pn-btn inline danger solid">Quit match</Quit>
+            {s.net?.host && <Link className="pn-btn inline" href="/online" replace onClick={() => Party.current?.endMatch()}>End match, keep the party</Link>}
+            <Quit online className="pn-btn inline danger solid">{s.net?.host ? "Close the party" : "Quit match"}</Quit>
           </div>
         </div>
       )}

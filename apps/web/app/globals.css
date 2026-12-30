@@ -177,7 +177,6 @@ table.list th { color: var(--muted); font-weight: 600; font-size: 0.72rem; lette
 .ring .fill { stroke: var(--atk); stroke-linecap: round; transition: stroke-dashoffset 0.1s linear; }
 .ring .tick { stroke: #fff; stroke-width: 2.5; stroke-linecap: round; opacity: 0.7; }
 .ring .tick.on { stroke: var(--accent); opacity: 1; }
-.ring kbd { position: relative; font-size: 0.7rem; color: var(--text); background: rgba(8, 11, 16, 0.7); }
 .rlabel { position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.18em; text-shadow: 0 1px 4px #000; font-variant-numeric: tabular-nums; }
 .rlabel b { color: var(--accent); }
 

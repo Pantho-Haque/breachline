@@ -8,6 +8,7 @@ import { botNames } from "@/client/game";
 import { AbilityIcon } from "@/components/AbilityIcon";
 import { AbilityPreview } from "@/components/AbilityPreview";
 import { MapPreview } from "@/components/MapPreview";
+import { Countdown } from "@/components/Countdown";
 import { Portrait } from "@/components/Portrait";
 import { MasteryBadge } from "@/components/Mastery";
 import { callsign, load, pickMap, save, type Profile } from "@/lib/storage";
@@ -102,7 +103,7 @@ export default function Select() {
   useEffect(() => {
     if (!setup) return;
     music.duck(left <= 5 && !locked);
-    if (left <= 5 && left > 0 && !locked) uiSound.uiTick(left === 1);
+    if (left <= 5 && left > 3 && !locked) uiSound.uiTick(left === 1);
   }, [setup, left, locked]);
   useEffect(() => { if (locked) { uiSound.uiLockIn(); void uiSound.say(pick, "pick", 1.5); } }, [locked]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -135,6 +136,7 @@ export default function Select() {
   const name = callsign(setup?.profile.name);
   return (
     <main className="select" style={{ ["--hero" as string]: hero.color }} onPointerOver={uiHandlers.onPointerOver}>
+      {!practice && !locked && <Countdown n={left} label="Heroes lock in" />}
       <div className="sel-bg" aria-hidden="true" />
       <div className="sel-turn" role="status"><b lang="bn">ফোনটা কাত করো</b><span>Turn your phone sideways to pick your hero.</span></div>
       <header className="sel-top">

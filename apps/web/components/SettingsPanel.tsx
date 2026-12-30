@@ -12,8 +12,8 @@ import "./panels.css";
 const LABELS: Record<Action, string> = {
   forward: "Forward", back: "Back", left: "Left", right: "Right", jump: "Jump", crouch: "Crouch", walk: "Walk (silent)",
   reload: "Reload", use: "Plant / defuse / pick up", buy: "Buy menu", scoreboard: "Scoreboard", primary: "Primary", sidearm: "Sidearm",
-  knife: "Knife", abilityC: "Ability C", abilityQ: "Ability Q", abilityE: "Signature (E)", abilityX: "Ultimate (X)", ping: "Ping (or middle mouse)", drop: "Drop gun", comms: "Comm wheel (hold)", reset: "Reset targets (practice)",
-  dropCharge: "Drop the Charge", tacmap: "Tactical map (hold)", inspect: "Look over your gun",
+  knife: "Knife", abilityC: "Ability C", abilityQ: "Ability Q", abilityE: "Signature (E)", abilityX: "Ultimate (X)", ping: "Ping (or middle mouse)", drop: "Drop the Charge / your gun", comms: "Comm wheel (hold)", reset: "Reset targets (practice)",
+  dropCharge: "Drop the Charge", tacmap: "Tactical map (hold)", inspect: "Look over your gun", aim: "Scope in / out (or right click)", fire: "Shoot (or left click)",
 };
 const pretty = (code: string) => !code ? "not set" : code.replace(/^Key/, "").replace(/^Digit/, "").replace("Left", " (left)").replace("Right", " (right)");
 const TABS = [["controls", "Controls"], ["audio", "Audio"], ["video", "Video"], ["crosshair", "Crosshair"], ["keys", "Keys"]] as const;

@@ -18,8 +18,10 @@ import { predictPlayer, type InputCommand, type Match, type Player } from "./mat
 /** Tick and buffer sizes. tick: the server's and the client's prediction step (s). */
 export const NET = {
   tick: 1 / 30,
-  /** commands per message: 2 → 15 messages a second (incoming messages are what the platform bills) */
-  bundle: 2,
+  /** commands per message: one, sent at once (two saved messages when a server billed them, and cost half a tick of delay) */
+  bundle: 1,
+  /** how many commands already sent go along again: the line they use drops what it loses instead of holding up the rest */
+  repeat: 2,
   /** commands a server keeps waiting for a player at most; more and the extras are applied at once (a backlog after a
    *  stall drains in one tick instead of adding its delay to every later input) */
   queueTarget: 2,

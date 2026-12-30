@@ -15,9 +15,9 @@ import "./onboarding.css";
 
 const ACTIONS: [Action, string][] = [
   ["forward", "Move forward"], ["back", "Move back"], ["left", "Strafe left"], ["right", "Strafe right"], ["jump", "Jump"],
-  ["crouch", "Crouch"], ["walk", "Walk (silent)"], ["reload", "Reload"], ["use", "Plant / defuse / pick up"], ["dropCharge", "Drop / pass the Charge"], ["buy", "Buy menu"],
+  ["crouch", "Crouch"], ["walk", "Walk (silent)"], ["reload", "Reload"], ["use", "Plant / defuse / pick up"], ["dropCharge", "Drop the Charge"], ["buy", "Buy menu"],
   ["scoreboard", "Scoreboard"], ["primary", "Primary"], ["sidearm", "Sidearm"], ["knife", "Knife"], ["abilityC", "Ability C"],
-  ["abilityQ", "Ability Q"], ["abilityE", "Signature E"], ["abilityX", "Ultimate X"], ["ping", "Ping a spot"], ["drop", "Drop your gun"], ["inspect", "Look over your gun"],
+  ["abilityQ", "Ability Q"], ["abilityE", "Signature E"], ["abilityX", "Ultimate X"], ["ping", "Ping a spot"], ["drop", "Drop the Charge / your gun"], ["aim", "Scope in / out (touchpad)"], ["fire", "Shoot (touchpad)"], ["inspect", "Look over your gun"],
   ["comms", "Comm wheel (hold)"], ["tacmap", "Tactical map"], ["reset", "Reset targets (practice)"],
 ];
 
@@ -127,8 +127,8 @@ export function HowToPlay() {
       <section className="htp-card">
         <h2>The Charge</h2>
         <ul>
-          <li>One attacker starts with it. If the carrier dies it drops (a gold beacon); an attacker picks it up by walking over it.
-            The carrier can put it down for a teammate with <kbd>{k("dropCharge")}</kbd>.</li>
+          <li>One attacker starts with it. If the carrier dies it drops (a gold beacon); any attacker takes it with <kbd>{k("use")}</kbd>.
+            The carrier puts it down for a teammate with <kbd>{k("drop")}</kbd>.</li>
           <li>Hold <kbd>{k("use")}</kbd> for {TIMINGS.plant} s inside a site's glowing outline to plant. Big A/B letters and floor arrows mark every entrance.</li>
           <li>Once planted it detonates after {TIMINGS.planted} s; its lights beep faster as the fuse runs down.</li>
           <li>Defenders hold <kbd>{k("use")}</kbd> on it for {TIMINGS.defuse} s to defuse, one defender at a time. Once someone

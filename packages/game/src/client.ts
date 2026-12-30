@@ -21,6 +21,8 @@ export class ClientCore {
   readonly interp = new Interpolator();
   private mirror: Obj = {};
   private outbox: Cmd[] = [];
+  /** the last commands sent, sent again with the next: a lost message costs nothing (the host skips the ones it has) */
+  private repeat: Cmd[] = [];
   private sentAt = new Map<number, number>();
   /** updates received: sent back with every command, so the host knows how far behind this line is */
   got = 0;
@@ -67,8 +69,8 @@ export class ClientCore {
     }
     // the world
     m.clock = s.clock as number; m.round = s.round as number; m.score = s.score as [number, number];
-    if (m.phase !== s.phase) m.phaseTotal = s.phaseT as number;
-    m.phase = s.phase as Match["phase"]; m.phaseT = s.phaseT as number;
+    if (m.phase !== s.phase) m.phaseTotal = (s.phaseT as number | null) ?? Infinity;
+    m.phase = s.phase as Match["phase"]; m.phaseT = (s.phaseT as number | null) ?? Infinity; // no rounds: JSON has no Infinity
     m.result = (s.result as Match["result"]) ?? null; m.over = m.phase === "over";
     const c = s.charge as Obj;
     Object.assign(m.charge, { state: c.state, carrier: c.carrier, site: c.site, saved: c.saved, defuser: c.defuser });
@@ -109,7 +111,8 @@ export class ClientCore {
   /** The commands to send now (a bundle every NET.bundle ticks), or null. */
   bundle(force = false): Cmd[] | null {
     if (!this.outbox.length || (!force && this.outbox.length < NET.bundle)) return null;
-    const out = this.outbox;
+    const out = [...this.repeat, ...this.outbox];
+    this.repeat = out.slice(-NET.repeat);
     this.outbox = [];
     return out;
   }
@@ -125,7 +128,9 @@ export class ClientCore {
       if (p.id === this.self || !this.interp.sample(p.id, t, b)) continue;
       let s = this.drawn.get(p.id);
       if (!s) this.drawn.set(p.id, (s = { x: b.x, y: b.y, z: b.z, ex: 0, ey: 0, ez: 0 }));
-      const jx = b.x - s.x - b.vx * dt, jz = b.z - s.z - b.vz * dt, jy = b.y - s.y, slack = 3 * dt; // what velocity doesn't explain
+      // nobody runs at 8 m/s: faster is the host catching up on commands that came late together (a dash or a pull is real)
+      const v = Math.hypot(b.vx, b.vz), g = v > 8 && !p.buffs.dash && !p.buffs.pulled ? 8 / v : 1;
+      const jx = b.x - s.x - b.vx * g * dt, jz = b.z - s.z - b.vz * g * dt, jy = b.y - s.y, slack = 3 * dt; // what velocity doesn't explain
       const j = Math.hypot(jx, jz);
       if (j > NET.snap) { s.ex = s.ey = s.ez = 0; } // a teleport: snap
       else if (j > slack) { const f = (j - slack) / j; s.ex -= jx * f; s.ez -= jz * f; }

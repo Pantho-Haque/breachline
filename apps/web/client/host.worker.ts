@@ -1,14 +1,14 @@
 // The match server, in the host's tab: a Web Worker so the host's own rendering (and a background tab's slowed
 // timers) can't stall everyone's match. Runs RoomCore: 30 ticks a second
 // against the wall clock, one snapshot diff per player per tick. The page (p2p.ts) relays peers' messages in and out.
-import { BotController, MAPS, NET, RoomCore, TIMINGS, createMatch, seatPlayers, type MapId, type Seat } from "@tokkor/game";
+import { BotController, MAPS, MODES, NET, RoomCore, TIMINGS, createMatch, freeMode, seatPlayers, type MapId, type Mode, type Seat } from "@tokkor/game";
 
 export type HostIn =
-  | { t: "init"; mid: string; seats: Seat[]; seed: number; map: MapId }
+  | { t: "init"; mid: string; seats: Seat[]; seed: number; map: MapId; mode: Mode }
   | { t: "connect" | "disconnect"; pid: string }
   | { t: "in"; pid: string; data: string }
   | { t: "go" } // everyone has loaded (or had their time): the first round's clock may run
-  | { t: "test"; phaseT?: number; score?: [number, number]; still?: boolean; place?: Record<string, { x: number; z: number; yaw: number }> };
+  | { t: "test"; phaseT?: number; score?: [number, number]; still?: boolean; charge?: string; place?: Record<string, { x: number; z: number; yaw: number }> };
 /** out: this tick's messages, [player, JSON] each; over: the match ended */
 export type HostOut = { t: "out"; msgs: [string, string][] } | { t: "over" };
 
@@ -26,7 +26,10 @@ function tick() {
   const msgs: [string, string][] = [];
   while (done < due) {
     done++;
-    if (held) m.phaseT = m.phaseTotal; // they can walk and buy meanwhile
+    if (held) { // they can walk and buy meanwhile
+      m.phaseT = m.phaseTotal;
+      if (freeMode(m)) { m.clock = MODES[m.mode].clock; for (const p of m.players) p.safeUntil = m.time + 1; } // no buy phase to wait in: nobody can be hurt yet
+    }
     for (const [pid, msg] of room.tick()) msgs.push([pid, JSON.stringify(msg)]);
     if (m.over || m.time > TIMINGS.matchClock + 5) {
       if (msgs.length) post({ t: "out", msgs });
@@ -42,7 +45,7 @@ function tick() {
 self.onmessage = (e: MessageEvent<HostIn>) => {
   const msg = e.data;
   if (msg.t === "init") {
-    const m = createMatch({ map: Object.hasOwn(MAPS, msg.map) ? msg.map : "kiln", players: seatPlayers(msg.seats), seed: msg.seed, mode: "standard" });
+    const m = createMatch({ map: Object.hasOwn(MAPS, msg.map) ? msg.map : "kiln", players: seatPlayers(msg.seats), seed: msg.seed, mode: Object.hasOwn(MODES, msg.mode) ? msg.mode : "standard" });
     room = new RoomCore(m, bots = new BotController("normal", msg.seed), msg.mid, (what, err) => console.error(what, err));
     return;
   }
@@ -59,6 +62,7 @@ self.onmessage = (e: MessageEvent<HostIn>) => {
     if (msg.still) bots!.think = () => ({});
     if (msg.score) m.score = msg.score;
     if (msg.phaseT !== undefined) m.phaseT = msg.phaseT;
+    if (msg.charge) { m.charge.state = "carried"; m.charge.carrier = msg.charge; }
     for (const [pid, at] of Object.entries(msg.place ?? {})) { const p = m.players.find((x) => x.id === pid); if (p) { p.pos.x = at.x; p.pos.z = at.z; p.yaw = at.yaw; } }
   }
 };

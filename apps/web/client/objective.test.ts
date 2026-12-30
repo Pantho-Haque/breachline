@@ -76,7 +76,7 @@ describe("objectiveOf", () => {
     me(m).pos = cell(m, "a");
     o = ofMe(m);
     expect(o.waypoints.map((w) => w.id)).toEqual(["A", "B"]);
-    expect(o.prompt).toEqual({ key: "F", text: "Hold to plant the Charge" });
+    expect(o.prompt).toEqual({ key: "F", text: "Plant the Charge", hold: true, button: "Plant" });
     expect(o.siteDist!.A).toBeLessThan(o.siteDist!.B);
     me(m).onGround = false;
     o = ofMe(m);
@@ -97,7 +97,7 @@ describe("objectiveOf", () => {
     let o = ofMe(m);
     expect(o.state).toBe("planted");
     expect(o.waypoints.map((w) => [w.id, w.label])).toEqual([["planted", "Defuse A"]]);
-    expect(o.prompt).toEqual({ key: "F", text: "Hold to defuse" });
+    expect(o.prompt).toEqual({ key: "F", text: "Defuse the Charge", hold: true, button: "Defuse" });
     m.phaseT = TIMINGS.defuse - 0.5; // not enough time left for a full defuse
     o = ofMe(m);
     expect(o.prompt).toBeNull();
@@ -105,7 +105,7 @@ describe("objectiveOf", () => {
     m.charge.saved = TIMINGS.defuseHalf; // with the half-way save it fits again
     m.phaseT = TIMINGS.defuse - TIMINGS.defuseHalf + 0.5;
     o = ofMe(m);
-    expect(o.prompt?.text).toBe("Hold to defuse");
+    expect(o.prompt?.text).toBe("Defuse the Charge");
   });
 
   it("planted: another defuser blocks the prompt and is named", () => {
@@ -194,7 +194,7 @@ describe("prompts match what the rules do", () => {
     expect(m.charge.defuser).toBeNull();
     const n = planted(30);
     n.players.find((q) => q.id === "me")!.pos.y = n.charge.pos.y + 1.2; // a step up: still the same floor for the rules
-    expect(ofMe(n).prompt?.text).toBe("Hold to defuse");
+    expect(ofMe(n).prompt?.text).toBe("Defuse the Charge");
     step(n, DT, { me: hold(n) });
     expect(n.charge.defuser).toBe("me");
   });
@@ -208,7 +208,7 @@ describe("prompts match what the rules do", () => {
     step(m, DT, { me: hold(m) });
     expect(m.charge.defuser).toBeNull();
     me(m).buffs.detained = 0;
-    expect(ofMe(m).prompt?.text).toBe("Hold to defuse");
+    expect(ofMe(m).prompt?.text).toBe("Defuse the Charge");
   });
 
   it("the carrier: the plant prompt shows exactly when holding the key starts a plant", () => {

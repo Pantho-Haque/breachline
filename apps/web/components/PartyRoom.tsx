@@ -3,8 +3,8 @@
 // map, Ready and Start. On the party page (app/online).
 // When the host starts, whoever holds it goes to hero select (app/online, components/Game.tsx).
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { heroById } from "@tokkor/game";
-import { Party } from "@/client/p2p";
+import { MODES, PARTY_MODES, heroById } from "@tokkor/game";
+import { Party, type Hosted } from "@/client/p2p";
 import { uiSound } from "@/client/music";
 import { useAwake } from "@/lib/awake";
 import { load, save } from "@/lib/storage";
@@ -37,22 +37,25 @@ export function PartyRoom({ map, open, invited, from }: {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"open" | "join" | null>(null);
   const [said, setSaid] = useState("");
+  const [own, setOwn] = useState<Hosted | null>(null); // the link is to a party this browser hosts, open in another tab
   const stop = useRef<AbortController | null>(null);
   const members = party?.members ?? [], inside = members.length > 0;
   useAwake(inside); // a phone that locks drops out of the party
 
-  const run = async (what: "open" | "join", f: (name: string, stop: AbortSignal) => Promise<Party>, as = name) => {
+  const run = async (what: "open" | "join", f: (name: string, stop: AbortSignal) => Promise<Party>, as = name, again = false) => {
     const n = as.trim();
     if (!n || busy) return;
     save("profile", { ...load("profile"), name: n });
     setBusy(what); setError(null);
     stop.current = new AbortController();
-    try { const p = await f(n, stop.current.signal); if (p.host) p.setMap(map ?? load("profile").map); }
+    try { const p = await f(n, stop.current.signal); if (p.host && !again) { p.setMap(map ?? load("profile").map); p.setMode(load("profile").mode); } }
     catch (e) { if ((e as Error).name !== "AbortError") setError(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(null); }
   };
   const create = (as?: string) => run("open", (n) => Party.create(n), as);
   const join = (as?: string) => { if (code.length === 6) void run("join", (n, s) => Party.join(code, n, s), as); };
+  /** Our own party: its host again, with everyone still in it. */
+  const resume = (h: Hosted) => run("open", () => Party.resume(h), h.name, true);
   const began = useRef(false); // once: two joins at the same time would trip over each other
   useEffect(() => {
     const n = load("profile").name;
@@ -60,7 +63,9 @@ export function PartyRoom({ map, open, invited, from }: {
     setName(n === NOBODY && invited ? "" : n); // a friend's first visit: ask who they are
     if (Party.current || began.current) return;
     began.current = true;
-    if (open) void create(n);
+    const h = invited && !Party.seated(invited.code) ? Party.hosted(invited.code) : null;
+    if (h) void Party.isOpen(h.code).then((elsewhere) => { if (elsewhere) setOwn(h); else void resume(h); });
+    else if (open) void create(n);
     else if (invited && n !== NOBODY && (invited.go || Party.seated(invited.code))) join(n); // a link, or a reload of this page
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once
 
@@ -88,6 +93,18 @@ export function PartyRoom({ map, open, invited, from }: {
           <b>{busy === "open" ? "Opening your party…" : party?.met ? "Found them. Connecting…" : "Looking for the party…"}</b>
           {busy === "join" && <><small>Code {code}. This takes a few seconds.</small><button type="button" className="online-link" onClick={() => stop.current?.abort()}>Cancel</button></>}
         </div>
+      </div>
+    );
+    if (own) return (
+      <div className="party">
+        <section className="online-card party-own">
+          <h2>This is your own party</h2>
+          <p>{own.phase === "match" ? "You are hosting its match in another tab. Go back to that tab to keep playing." : "You are hosting it in another tab of this browser."}</p>
+          <div>
+            <button type="button" className="online-btn" onClick={() => { setOwn(null); void resume(own); }}>{own.phase === "match" ? "End the match and host here" : "Host it here"}</button>
+            <button type="button" className="online-btn alt" onClick={() => { setOwn(null); join(own.name); }}>Join as another player</button>
+          </div>
+        </section>
       </div>
     );
     const codeBox = (
@@ -134,7 +151,7 @@ export function PartyRoom({ map, open, invited, from }: {
   return (
     <div className="party">
       {(error ?? party.error) && <p className="online-error" role="alert">{error ?? party.error}</p>}
-      {party.lost && <p className="online-error" role="status">Connection lost. Getting you back into the party…</p>}
+      {party.lost && <p className="online-error" role="status">{party.hostAway ? "The host's page closed. Waiting for them to come back…" : "Connection lost. Getting you back into the party…"}</p>}
       <section className="online-invite">
         <button type="button" className="online-code" title="Copy the code" onClick={() => copy(party.code, "Code copied")}><small>Party code</small><b>{party.code}</b></button>
         <button type="button" className={`online-btn${alone ? "" : " alt"}`} onClick={send}>{touch ? "Send invite" : "Copy invite link"}</button>
@@ -145,12 +162,12 @@ export function PartyRoom({ map, open, invited, from }: {
           const seated = members.filter((m) => m.team === team);
           return (
             <section key={team} className={`online-team t${team}`}>
-              <h2>{team === 0 ? "Team A" : "Team B"} <small>{team === 0 ? "attacks first" : "defends first"} · {seated.length}/3</small></h2>
+              <h2>{team === 0 ? "Team A" : "Team B"} <small>{party.mode === "standard" ? (team === 0 ? "attacks first · " : "defends first · ") : ""}{seated.length}/3</small></h2>
               {seated.map((m) => (
                 <div key={m.pid} className={`online-member${m.pid === party.me ? " me" : ""}`}>
                   <Portrait hero={m.hero} size={38} />
                   <span>{m.name}<small>{[m.host && "Host", m.pid === party.me && "You"].filter(Boolean).join(" · ") || heroById(m.hero).name}</small></span>
-                  <i className={m.ready ? "ready" : ""} aria-label={m.ready ? "Ready" : "Not ready"}>{m.ready ? "✓ Ready" : "…"}</i>
+                  <i className={m.ready ? "ready" : ""} aria-label={m.ready ? "Ready" : "Not ready"}>{m.away ? "Coming back…" : m.ready ? "✓ Ready" : "…"}</i>
                 </div>
               ))}
               {Array.from({ length: 3 - seated.length }, (_, i) => (
@@ -163,6 +180,14 @@ export function PartyRoom({ map, open, invited, from }: {
           );
         })}
       </div>
+      <section className="online-card">
+        <h2>Match type <small>{party.host ? "you choose" : "the host chooses"}</small></h2>
+        <div className="party-modes" role="radiogroup" aria-label="Match type">
+          {PARTY_MODES.filter((id) => party.host || id === party.mode).map((id) => (
+            <button key={id} type="button" role="radio" aria-checked={party.mode === id} disabled={!party.host} onClick={() => party.setMode(id)}><b>{MODES[id].name}</b><span>{MODES[id].blurb}</span></button>
+          ))}
+        </div>
+      </section>
       <section className="online-card">
         <h2>Map <small>{party.host ? "you choose" : "the host chooses"}</small></h2>
         {party.host ? <MapTiles value={party.pick} onPick={(id) => party.setMap(id)} />

@@ -948,11 +948,11 @@ async function main() {
     const fall = await bl(page, () => window.__fall), low = Math.min(...fall.map((f) => f[1])), end = fall.at(-1);
     note(`falls from ${fall[0][1].toFixed(2)} m to ${low.toFixed(2)} m, then floats at ${end[1].toFixed(2)} m`);
     assert.ok(fall[0][1] > 0.7 && low < 0.1 && end[1] > 0.8 && end[2], "falls, lies, floats with its name");
-    assert.equal(await page.locator(".grab").count(), 0, "no prompt from 2.6 m");
+    assert.equal(await page.locator(".act").count(), 0, "no prompt from 2.6 m");
     await bl(page, () => { const g = window.__bl; g.me.pos.z -= 1.3; });
-    await page.locator(".grab").waitFor();
-    const text = await page.locator(".grab").innerText();
-    assert.match(text, /F\s+Lancer\s+Swap for your Hornet/);
+    await page.locator(".act").waitFor();
+    const text = await page.locator(".act").innerText();
+    assert.match(text, /Press F\s+Lancer\s*Swap for your Hornet/);
     // F: mine goes to the floor where the other lay, the other comes to my hand
     await bl(page, () => { window.__seen = []; const g = window.__bl, f = () => { const r = g.renderer; window.__seen.push([r.grabT, r.vmId, r.vmGun?.visible, r.grabE]); requestAnimationFrame(f); }; f(); });
     await page.keyboard.down("KeyF"); await until(page, () => window.__bl.me.primary === "lancer"); await page.keyboard.up("KeyF");

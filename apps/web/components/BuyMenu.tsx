@@ -3,7 +3,7 @@
 // from the models by tools/portraits.mjs; flat silhouettes stay for the small loadout slots) in columns by class, armor and the detail pane on the right, this hero's
 // buyable abilities and the team along the bottom. Styles in buy.css.
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import { ARMOR, ECONOMY, KNIFE, PENETRATION, WEAPONS, heroById, type Weapon } from "@tokkor/game";
+import { isFree, ARMOR, ECONOMY, KNIFE, PENETRATION, WEAPONS, heroById, type Weapon } from "@tokkor/game";
 import type { HudState } from "@/client/game";
 import { uiSound } from "@/client/music";
 import { isTouch } from "../lib/touch";
@@ -43,8 +43,8 @@ const Cr = () => <svg className="bx-cr" viewBox="0 0 12 12" aria-hidden><path d=
 /** Click to buy, right-click (or Delete) to sell back anything bought this phase. A primary you can't afford (with none in hand) is requested from the team. Arrows move between cards, Esc closes. */
 export function BuyMenu({ s, onBuy, onSell, onRequest, onClose }: { s: HudState; onBuy: (item: string) => void; onSell: (item: string) => void; onRequest?: (item: string) => void; onClose: () => void }) {
   const hero = heroById(s.hero);
-  const free = s.mode === "practice" || s.mode === "deathmatch"; // everything costs nothing, no team economy
-  const abilities = s.mode !== "deathmatch";
+  const free = isFree(s.mode); // everything costs nothing, no team economy
+  const abilities = s.mode !== "deathmatch" && s.mode !== "teamdm"; // team deathmatch: full again with every life
   const owned = (id: string) => s.owned.primary === id || s.owned.sidearm === id;
   // What a buy really costs, as match.ts buy() charges it: heavy over this phase's light costs the difference, and a
   // gun bought this phase is refunded when another gun replaces it in the same slot.

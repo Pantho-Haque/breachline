@@ -1,7 +1,7 @@
 // What the local player should be doing about the Charge, for the HUD (pushHud, 10 Hz). Waypoint sources are live
 // objects (a player, the match's Charge), so the HUD's own frame loop can track them without a new snapshot.
 import type * as THREE from "three";
-import { MODES, TIMINGS, clearLine, freeMode, siteAt, sideOf, type GameMap, type Match, type Vec } from "@tokkor/game";
+import { MODES, TIMINGS, canTakeCharge, clearLine, freeMode, siteAt, sideOf, type GameMap, type Match, type Vec } from "@tokkor/game";
 
 export interface Waypoint { id: string; label: string; tone: "site" | "charge" | "ally" | "danger"; src: { pos: Vec }; lift: number; onlyOff?: boolean }
 export interface ObjectiveState {
@@ -11,7 +11,8 @@ export interface ObjectiveState {
   defusing: number; // 0..1, the furthest defuse in progress
   winRounds: number; swapAfter: number;
   waypoints: Waypoint[];
-  prompt: { key: string; text: string } | null;
+  /** What the use key does here; hold: held down, not pressed once. */
+  prompt: { key: string; text: string; hold: boolean; button: "Plant" | "Defuse" | "Take" } | null;
   /** A keyless line in the prompt spot (too late to defuse, get clear, a teammate is defusing); prompt wins. */
   notice: string | null;
   /** What to say while the use key is held without a prompt or progress (the carrier can't plant here). */
@@ -85,13 +86,14 @@ export function objectiveOf(m: Match, localId: string, camera: THREE.Camera, use
     if (m.phase === "buy") out.holdHint = "Plant after the barriers drop";
     else if (!me.onGround) out.holdHint = "Land to plant";
     else if (m.phase === "combat" && onSite && disarmed) out.holdHint = "Disarmed · plant when it wears off";
-    else if (m.phase === "combat" && onSite) out.prompt = { key, text: "Hold to plant the Charge" };
+    else if (m.phase === "combat" && onSite) out.prompt = { key, text: "Plant the Charge", hold: true, button: "Plant" };
     else if (m.phase === "combat") out.holdHint = `Not a plant zone · A ${out.siteDist!.A} m · B ${out.siteDist!.B} m`;
-  } else if (c.state === "planted" && m.phase === "planted") {
+  } else if (canTakeCharge(m, me)) out.prompt = { key, text: "Take the Charge", hold: false, button: "Take" };
+  else if (c.state === "planted" && m.phase === "planted") {
     const near = Math.hypot(me.pos.x - c.pos.x, me.pos.z - c.pos.z), reach = near < 1.6 && Math.abs(me.pos.y - c.pos.y) < 1.5; // the rules' reach: same floor
     const other = c.defuser && c.defuser !== localId ? m.players.find((p) => p.id === c.defuser) : undefined; // one defuser at a time
     const tooLate = !atk && TIMINGS.defuse - Math.max(c.saved, me.defuse) > m.phaseT;
-    if (!atk && !tooLate && !other && reach && !disarmed) out.prompt = { key, text: "Hold to defuse" };
+    if (!atk && !tooLate && !other && reach && !disarmed) out.prompt = { key, text: "Defuse the Charge", hold: true, button: "Defuse" };
     else if (m.phaseT < 5 && near < 9) out.notice = "Get clear of the blast"; // the blast reaches 8 m (match.ts)
     else if (tooLate) out.notice = "Too late to defuse · get clear";
     else if (!atk && other) out.notice = `${other.name} is defusing`;

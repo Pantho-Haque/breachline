@@ -215,3 +215,44 @@ describe("a player whose line has fallen behind", () => {
     expect(take(r.tick()), "the result reaches them however far behind they are").toBeDefined();
   });
 });
+
+describe("a slow connection doesn't cancel what you hold", () => {
+  const planting = () => {
+    const { m, r } = room();
+    r.connect("g1"); r.botInputs = {};
+    for (const p of m.players) if (p.id !== "g1") { p.alive = p.team === 1; p.pos = { ...m.map.spawns.def[0]! }; p.bot = false; }
+    m.phase = "combat"; m.phaseT = m.phaseTotal = 90;
+    const me = m.players.find((p) => p.id === "g1")!, s = m.map.sites.A;
+    me.pos = { x: (s.x0 + s.x1) / 2, y: 0, z: (s.z0 + s.z1) / 2 };
+    m.charge = { ...m.charge, state: "carried", carrier: "g1" };
+    return { m, r, me };
+  };
+  it("commands that arrive in clumps (120 ms gaps) still plant in one go", () => {
+    const { m, r, me } = planting();
+    let seq = 0, worst = 0, last = 0;
+    for (let t = 0; m.phase === "combat" && t < 200; t++) {
+      if (t % 4 === 0) send(r, "g1", { t: "cmds", cmds: [0, 1, 2, 3].map(() => cmd(++seq, { mz: 0, use: true })) }, t * 33); // four at once, then nothing for three ticks
+      r.tick();
+      worst = Math.max(worst, last - me.plant); last = me.plant;
+      if (m.phase !== "combat") worst = 0;
+    }
+    expect(worst).toBe(0);
+    expect(m.phase).toBe("planted");
+  });
+  it("letting go cancels at once, and so does half a second of silence", () => {
+    const { r, me } = planting();
+    let seq = 0;
+    const go = (n: number, use: boolean | null) => { for (let i = 0; i < n; i++) { if (use !== null) send(r, "g1", { t: "cmds", cmds: [cmd(++seq, { mz: 0, use })] }, seq * 33); r.tick(); } };
+    go(20, true); expect(me.plant).toBeGreaterThan(0.5);
+    go(1, false); expect(me.plant).toBe(0);
+    go(20, true);
+    go(10, null); expect(me.plant).toBeGreaterThan(0.9); // a third of a second late: still holding
+    go(10, null); expect(me.plant).toBe(0);
+  });
+  it("a tap inside a backlog that is drained at once still counts", () => {
+    const { m, r } = planting();
+    send(r, "g1", { t: "cmds", cmds: [1, 2, 3, 4, 5].map((n) => cmd(n, { mz: 0, drop: n === 2 })) });
+    r.tick();
+    expect(m.charge.state).toBe("dropped");
+  });
+});

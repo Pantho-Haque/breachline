@@ -90,7 +90,7 @@ table.pn-table tr.pn-team td { background: none; box-shadow: none; padding: var(
 .pn-wide { width: min(760px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: var(--sp-5); display: grid; grid-template-rows: auto 1fr; }
 .pn-wide > .pn-body { overflow: auto; min-height: 0; padding-right: 4px; }
 .pn-confirm p { margin: 0 0 var(--sp-4); color: var(--muted); font-size: var(--fs-md); }
-.pn-confirm .pn-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
+.pn-confirm .pn-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); } .pn-confirm .pn-row2 > a:nth-child(2):not(:last-child) { grid-column: 1 / -1; order: -1; } /* the host: keeping the party comes first */
 
 /* ---------- settings ---------- */
 .pn-set { display: grid; gap: var(--sp-3); align-content: start; min-height: 320px; } /* tabs don't make the card jump */

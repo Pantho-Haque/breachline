@@ -44,14 +44,3 @@
 @media (orientation: landscape) { .quit-x.paused { display: none; } } /* the pause menu has its own */
 .esc-tip { position: absolute; top: 8px; right: 12px; font: 700 0.8rem var(--display); color: rgba(255, 255, 255, 0.8); text-shadow: 0 1px 3px #000; pointer-events: none; }
 .stage:not(.touch) .hud .feed { top: 34px; } /* under it */
-
-/* a gun in reach on the floor: its picture, its name, and the key that takes it */
-.grab { position: absolute; left: 50%; top: 61%; translate: -50% 0; display: flex; align-items: center; gap: 14px; padding: 9px 18px 9px 12px; border-radius: 10px; border-left: 3px solid #ffd98a; animation: grab-in 0.16s ease-out; }
-.grab kbd { display: grid; place-items: center; min-width: 38px; height: 38px; box-sizing: border-box; }
-.grab.panel:not(#_) kbd { padding: 0 8px; font: 800 1.15rem/1 var(--display); color: var(--accent-ink, #14110a); background: #ffd98a; border: 0; border-bottom: 3px solid #b98f3e; } /* :not(#_): over look.css, whose plain key is too dark to notice here */
-.grab img { width: 92px; height: 38px; object-fit: contain; }
-.grab b { display: block; font: 800 1.15rem/1.1 var(--display); letter-spacing: 0.03em; white-space: nowrap; }
-.grab small { display: block; margin-top: 2px; font-size: 0.82rem; color: var(--muted); white-space: nowrap; }
-.stage.touch .grab { top: 55.5%; padding: 4px 14px; } /* the Take button is its key; no picture: it would lie over the gun itself */
-.stage.touch .grab :is(img, kbd) { display: none; }
-@keyframes grab-in { from { opacity: 0; translate: -50% 8px; } }

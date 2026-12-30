@@ -12,6 +12,7 @@ import { Portrait } from "./Portrait";
 import { MasteryBadge } from "./Mastery";
 import { load } from "@/lib/storage";
 import { SELECT_MS, type Party } from "@/client/p2p";
+import { Countdown } from "./Countdown";
 import { uiHandlers, uiSound } from "@/client/music";
 import "./onboarding.css";
 import "./select-fixes.css";
@@ -33,7 +34,7 @@ export function PartySelect({ party }: { party: Party }) {
     return () => clearInterval(id);
   }, [party]);
   const locked = !!me?.locked;
-  useEffect(() => { if (left <= 5 && left > 0 && !locked) uiSound.uiTick(left === 1); }, [left, locked]);
+  useEffect(() => { if (left <= 5 && left > 3 && !locked) uiSound.uiTick(left === 1); }, [left, locked]);
   useEffect(() => { if (locked) uiSound.uiLockIn(); }, [locked]);
   if (!me) return null;
 
@@ -53,6 +54,8 @@ export function PartySelect({ party }: { party: Party }) {
     <main className="select" style={{ ["--hero" as string]: hero.color }} onPointerOver={uiHandlers.onPointerOver}>
       <div className="sel-bg" aria-hidden="true" />
       <div className="sel-turn" role="status"><b lang="bn">ফোনটা কাত করো</b><span>Turn your phone sideways to pick your hero.</span></div>
+      {party.lost && <p className="online-error sel-lost" role="alert">{party.hostAway ? "The host's page closed. Waiting for them to come back…" : "Connection lost. Getting you back into the party…"}</p>}
+      <Countdown n={party.lost ? 0 : left} label={allIn ? "Match starts in" : "Heroes lock in"} sub={allIn ? "Everyone is ready" : undefined} />
       <header className="sel-top">
         <div><div className="eyebrow">Party {party.code} · choose your hero</div></div>
         <div className={`sel-timer${left <= 5 && !allIn ? " low" : ""}`} aria-live="polite">

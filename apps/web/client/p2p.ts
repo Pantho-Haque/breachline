@@ -2,9 +2,10 @@
 // the match (host.worker.ts). Guests connect to the host over WebRTC data channels. Trystero finds the peers through
 // public Nostr relays: they only pass the connection offers (encrypted); game data goes browser to browser.
 // The session outlives page changes (lobby → match) as a module singleton. A guest whose connection breaks, or who
-// reloads the page, gets their seat back: the host gave them a key for it. The host's own reload ends the party.
+// reloads the page, gets their seat back: the host gave them a key for it. The host's browser keeps the party's state, so
+// a host who reloads, or opens the party's own link, is the host again; only the running match is lost (it ran in their tab).
 // Players are known by `pid`, the id they first came with; the peer that is them can change (`peers`).
-import { MAPS, PROTOCOL, PartyCore, type MapId, type PartyView } from "@tokkor/game";
+import { MAPS, PARTY_MODES, PROTOCOL, PartyCore, type MapId, type Member, type PartyView } from "@tokkor/game";
 import type { HostIn, HostOut } from "./host.worker";
 
 /** A message pipe to the match: what OnlineLink reads and writes (JSON strings). */
@@ -13,14 +14,15 @@ export interface Pipe { send(s: string): void; onmessage: ((s: string) => void) 
 /**
  * Lobby traffic. Guest → host: hello (with the key of a seat they had), team, ready (lobby); hero, lock (hero select);
  * connect (send me the match), loaded (I stand in it).
- * Host → guest: lobby (members, the phase, the ms left in hero select, whether the match waits for someone to load),
- * seat (who you are here, and its key), start, error, over, bye (the host leaves on purpose).
+ * Host → guest: host (this peer runs the party: say hello), lobby (members, the phase, the ms left in hero select, whether the match waits for someone to load),
+ * seat (who you are here, and its key), start, error, over, away (the host's page closed: they may be back), bye (the host leaves on purpose).
  */
 type Ctl =
-  | { t: "hello"; name: string; key?: string } | { t: "hero"; hero: string } | { t: "lock" } | { t: "team"; team: 0 | 1 } | { t: "ready"; ready: boolean } | { t: "connect" } | { t: "loaded" }
-  | { t: "lobby"; members: PartyView; phase: Phase; ms: number; pick?: MapPick; waiting?: boolean } | { t: "seat"; pid: string; key: string } | { t: "start"; mid: string; map: MapId } | { t: "error"; reason: string } | { t: "over" } | { t: "bye" };
+  | { t: "hello"; name: string; key?: string; copy?: boolean } | { t: "hero"; hero: string } | { t: "lock" } | { t: "team"; team: 0 | 1 } | { t: "ready"; ready: boolean } | { t: "connect" } | { t: "loaded" }
+  | { t: "lobby"; members: PartyView; phase: Phase; ms: number; pick?: MapPick; mode?: PartyMode; waiting?: boolean } | { t: "seat"; pid: string; key: string } | { t: "start"; mid: string; map: MapId } | { t: "error"; reason: string } | { t: "over" } | { t: "host"; fast?: boolean } | { t: "away" } | { t: "bye" };
 /** lobby: teams and ready · select: hero select on the clock · match: playing */
 export type MapPick = MapId | "random";
+export type PartyMode = (typeof PARTY_MODES)[number];
 export type Phase = "lobby" | "select" | "match";
 
 type JoinRoom = (typeof import("trystero"))["joinRoom"];
@@ -38,9 +40,11 @@ const MEET_MS = 10_000; // once the host has answered, this much longer to get a
  * or find others: https://nostr.watch
  */
 const RELAYS = ["relay-dev.gulugulu.moe", "nostr.red5d.dev", "relay.grigic.org", "relay.hackshed.dev", "relay.flashapp.me", "relay.degmods.com", "nostr.rblb.it", "nos.lol"].map((h) => `wss://${h}`);
+const HOME_MS = 30_000; // after the host is back, a guest who hasn't returned by then loses the seat
 const LOAD_MS = 60_000; // the match waits this long for everyone to load
 const MEND_MS = 60_000; // a broken connection is tried again for this long
 export const HOST_LEFT = "The host left, so this party is closed.";
+export const MOVED = "This party is open in another of your tabs now.";
 export const LOST = "We couldn't reach the host again. Your connection or theirs is down, or they closed the game.";
 export const NO_NET = "Couldn't get online. Check your internet connection and try again.";
 export const NO_PARTY = "No open party with that code. Check the code, and ask your friend to keep the party open.";
@@ -52,16 +56,25 @@ const turn = async (): Promise<{ urls: string | string[]; username?: string; cre
 };
 type Turn = Awaited<ReturnType<typeof turn>>;
 
-/** A guest's seat, kept for this tab so a reload can take it back. */
-interface Saved { code: string; host: string; key: string; name: string }
+/** A guest's seat: this tab's, so a reload takes it back; and this browser's last one, for a tab that was closed. */
+interface Saved { code: string; host: string; key: string; name: string; /** from a tab that may still be open: only good if the host says that player is gone */ copy?: boolean }
 const SEAT = "tokkor:seat";
-const saved = (): Saved | null => { try { return JSON.parse(sessionStorage.getItem(SEAT) ?? "null") as Saved | null; } catch { return null; } };
-const keep = (s: Saved | null) => { try { if (s) sessionStorage.setItem(SEAT, JSON.stringify(s)); else sessionStorage.removeItem(SEAT); } catch { /* private window: a reload leaves the party */ } };
+const read = <T,>(from: "sessionStorage" | "localStorage", key: string): T | null => { try { return JSON.parse(globalThis[from].getItem(key) ?? "null") as T | null; } catch { return null; } };
+const write = (to: "sessionStorage" | "localStorage", key: string, v: unknown) => { try { if (v) globalThis[to].setItem(key, JSON.stringify(v)); else globalThis[to].removeItem(key); } catch { /* private window: a reload leaves the party */ } };
+const saved = (): Saved | null => read<Saved>("sessionStorage", SEAT);
+const keep = (s: Saved | null) => { write("sessionStorage", SEAT, s); write("localStorage", SEAT, s && { ...s, copy: true }); };
+
+/** A party this browser hosts: enough to be its host again after a reload, a closed tab, or from the invite link. */
+export interface Hosted { code: string; me: string; name: string; at: number; phase: Phase; pick: MapPick; mode: PartyMode; members: Member[]; keys: [string, string][]; peers: [string, string][] }
+const HOSTED = "tokkor:host", HOSTED_MS = 3 * 3600_000;
+const locks = () => (globalThis.navigator as Navigator | undefined)?.locks;
+const lockName = (code: string) => `tokkor:host:${code}`;
 
 /** Hero select: 40 s on the clock (ends early when everyone has locked), then a moment to see the team before loading. */
 export const SELECT_MS = 40_000;
-const REVEAL_MS = 2_000;
+const REVEAL_MS = 3_000;
 
+const asMode = (id: unknown): PartyMode => PARTY_MODES.find((m) => m === id) ?? "standard";
 const asPick = (id: unknown): MapPick => (typeof id === "string" && Object.hasOwn(MAPS, id) ? id as MapId : "random");
 
 export class Party {
@@ -79,6 +92,8 @@ export class Party {
   phase: Phase = "lobby";
   /** the map the host chose for the next match */
   pick: MapPick = "random";
+  /** ...and its type */
+  mode: PartyMode = "standard";
   /** hero select's end on this page's clock (performance.now() ms) */
   selectEnds = 0;
   private selectTimer: ReturnType<typeof setInterval> | 0 = 0;
@@ -87,6 +102,13 @@ export class Party {
   private hostId: string | null = null;
   /** guest: the connection to the host broke, and we're trying to get back */
   lost = false;
+  /** guest: ...because the host's page closed (they may be reloading it) */
+  hostAway = false;
+  /** guest: the last peer that said it runs the party */
+  private claim: string | null = null;
+  private peer = ""; // this page's id on the network
+  private letGo: (() => void) | undefined;
+  private homeTimer: ReturnType<typeof setTimeout> | undefined;
   /** guest: how often we got back; the match view starts afresh each time */
   session = 0;
   /** the match is up but someone is still loading (`members` says who): its clock stands still */
@@ -94,7 +116,7 @@ export class Party {
   private waitTimer: ReturnType<typeof setTimeout> | undefined;
   private gone = false;
   /** guest: the seat to ask for when we meet the host */
-  private seat: { host: string; key: string } | null = null;
+  private seat: { host: string; key: string; copy?: boolean } | null = null;
   /** host: which peer is each player now, and the key each was given */
   private peers = new Map<string, string>();
   private keys = new Map<string, string>();
@@ -103,6 +125,8 @@ export class Party {
   private room!: Room;
   private ctl!: Action;
   private net!: Action;
+  private fast = new Map<string, RTCDataChannel>();
+  private fastHost: string | null = null; // guest: the host that listens on the fast line
   private core: PartyCore | null = null;
   private worker: Worker | null = null;
   private pipe: Pipe | null = null;
@@ -118,9 +142,38 @@ export class Party {
     const p = await Party.open(code, true, name);
     p.core = new PartyCore();
     p.core.join(p.me, name, Date.now());
+    p.hold();
     p.sim = (new URLSearchParams(location.search).get("netsim") ?? "").split(",").map(Number).filter((n) => n >= 0);
     p.broadcast();
     return p;
+  }
+
+  /** The party with this code (or any), if this browser hosts it. */
+  static hosted(code?: string): Hosted | null {
+    const h = read<Hosted>("localStorage", HOSTED);
+    return h && Array.isArray(h.members) && Date.now() - h.at < HOSTED_MS && (!code || h.code === code) ? h : null;
+  }
+  /** Is that party open in another tab of this browser right now? */
+  static async isOpen(code: string) { return !!(await locks()?.query().catch(() => null))?.held?.some((l) => l.name === lockName(code)); }
+
+  /** The host is back (a reload, a new tab, their own invite link): the same party, code and seats. A tab that still runs it lets go. */
+  static async resume(h: Hosted) {
+    const p = await Party.open(h.code, true, h.name, null, h.me);
+    const core = p.core = new PartyCore();
+    core.members = h.members.map((m) => ({ ...m, ready: false, locked: false, loaded: false, away: m.pid !== h.me }));
+    p.keys = new Map(h.keys); p.peers = new Map(h.peers);
+    p.peers.set(h.me, p.peer); // the old tab going away is not the host leaving
+    p.pick = asPick(h.pick); p.mode = asMode(h.mode);
+    p.hold(true);
+    p.homeTimer = setTimeout(() => { for (const m of [...core.members]) if (m.away && p.phase === "lobby") p.remove(m.pid); p.broadcast(); }, HOME_MS);
+    p.broadcast();
+    return p;
+  }
+
+  /** Host: this tab is the one that runs the party (held until it closes; another tab can take it over). */
+  private hold(steal = false) {
+    void locks()?.request(lockName(this.code), steal ? { steal } : {}, () => new Promise<void>((r) => { this.letGo = r; }))
+      .catch(() => { if (this.gone) return; void this.away(); this.gone = true; this.members = []; this.phase = "lobby"; this.match = null; this.error = MOVED; this.pipe?.onclose?.("Moved"); this.core = null; this.emit(); setTimeout(() => void this.drop(), 200); });
   }
 
   /**
@@ -130,9 +183,9 @@ export class Party {
    */
   static async join(code: string, name: string, stop?: AbortSignal) {
     if ([...code].some((c) => !CODE.includes(c))) throw new Error(NO_PARTY); // no code has a 0, O, 1 or I
-    const s = saved(), seat = s?.code === code ? s : null;
+    const seat = [saved(), read<Saved>("localStorage", SEAT)].find((s) => s?.code === code) ?? null;
     for (let i = 0; i < 3; i++) {
-      if (i && seat && !saved()) break; // they left while we were trying
+      if (i && seat && !seat.copy && !saved()) break; // they left while we were trying
       const p = await Party.knock(code, name, stop, seat);
       if (p.members.length) return p;
       if (p.met) throw new Error(BLOCKED); // they answered: calling again won't open their network
@@ -145,8 +198,8 @@ export class Party {
   private static returning: Promise<Party> | null = null;
   /** After a reload in the match: back to the seat this tab had. Rejects when there is none, or the party is over. */
   static back() {
-    const s = saved();
-    return Party.returning ??= (s ? Party.join(s.code, s.name) : Promise.reject(new Error(NO_PARTY))).finally(() => { Party.returning = null; });
+    const s = saved(), h = s ? null : Party.hosted();
+    return Party.returning ??= (s ? Party.join(s.code, s.name) : h ? Party.isOpen(h.code).then((on) => { if (on) throw new Error(MOVED); return Party.resume(h); }) : Promise.reject(new Error(NO_PARTY))).finally(() => { Party.returning = null; });
   }
 
   /** One try at joining: the party, without members if we didn't get in in time. Rejects when the host says no, or on `stop`. */
@@ -174,13 +227,13 @@ export class Party {
     });
   }
 
-  private static async open(code: string, host: boolean, name: string, seat: Saved | null = null) {
+  private static async open(code: string, host: boolean, name: string, seat: Saved | null = null, me?: string) {
     await Party.current?.leave();
     const [{ joinRoom, selfId, getRelaySockets }, turnConfig] = await Promise.all([import("trystero"), turn()]); // client only, and only when someone plays online
-    const p = new Party(code, host, selfId, name, joinRoom, turnConfig);
-    p.seat = seat;
+    const p = new Party(code, host, me ?? selfId, name, joinRoom, turnConfig);
+    p.seat = seat; p.peer = selfId;
     p.online = () => Object.values(getRelaySockets()).some((s) => (s as WebSocket).readyState === 1);
-    if (host) globalThis.addEventListener?.("beforeunload", p.bye); // before the library's own, which closes the connections
+    if (host) globalThis.addEventListener?.("beforeunload", p.away); // before the library's own, which closes the connections
     p.enter();
     Party.current = p;
     Party.changed();
@@ -190,10 +243,22 @@ export class Party {
   /** Can we call out (is any relay connected)? */
   private online = () => true;
   private bye = () => this.ctl.send({ t: "bye" } satisfies Ctl).catch(() => {});
+  private away = () => this.ctl.send({ t: "away" } satisfies Ctl).catch(() => {});
+  /** Guest: at the host's door. The key is for the host's eyes only: the one who gave it, or whoever runs the party now that they're gone. */
+  private hello(peer: string) {
+    const s = this.seat, key = s && (s.host === peer || this.claim === peer) ? { key: s.key, ...(s.copy ? { copy: true } : {}) } : {};
+    void this.ctl.send({ t: "hello", name: this.name, ...key } satisfies Ctl, { target: peer });
+  }
+  private setLost(away = false) {
+    if (this.lost || this.gone) return;
+    this.lost = true; this.hostAway = away; this.emit();
+    if (this.claim && this.claim !== this.hostId) this.hello(this.claim); // they're back already, as another peer
+    void this.mend();
+  }
 
   /** Into the room where the party meets: once, and again each time a broken connection is tried anew. */
   private enter() {
-    const p = this, { code, host, name } = this;
+    const p = this, { code, host } = this;
     const Rtc = globalThis.RTCPeerConnection && class extends RTCPeerConnection {
       // an answer or an offer from the other side: they are there, whether or not a direct connection comes of it
       setRemoteDescription(d?: RTCSessionDescriptionInit) { if (!p.met) { p.met = true; p.emit(); } return super.setRemoteDescription(d!); }
@@ -205,8 +270,26 @@ export class Party {
     p.net = room.makeAction("net") as unknown as Action;
     p.ctl.onMessage = (data, { peerId }) => p.onCtl(data as Ctl, peerId);
     p.net.onMessage = (data, { peerId }) => p.onNet(data, peerId);
-    room.onPeerJoin = (peer) => { if (!host) void p.ctl.send({ t: "hello", name, ...(p.seat?.host === peer ? { key: p.seat.key } : {}) } satisfies Ctl, { target: peer }); }; // the key is for the host's eyes only
-    room.onPeerLeave = (peer) => p.onLeave(peer);
+    room.onPeerJoin = (peer) => {
+      const fast = p.openFast(room, peer);
+      if (host) void p.ctl.send({ t: "host", ...(fast ? { fast } : {}) } satisfies Ctl, { target: peer });
+      else if (p.seat?.host === peer) p.hello(peer); // the host we know: they may not have noticed that we were gone
+    };
+    room.onPeerLeave = (peer) => { p.fast.delete(peer); p.onLeave(peer); };
+  }
+
+  /**
+   * A second line to the same peer for a guest's commands, which never waits: a lost message is dropped, where the
+   * library's channel holds everything behind it until it's sent again. Both sides open it by number, so nothing is
+   * negotiated; a guest uses it once the host says it has its end.
+   */
+  private openFast(room: Room, peer: string): boolean {
+    try {
+      const ch = (room.getPeers()[peer] as RTCPeerConnection).createDataChannel("fast", { negotiated: true, id: 1000, ordered: false, maxRetransmits: 0 });
+      ch.onmessage = (e) => { if (this.host) this.onNet(e.data, peer); };
+      this.fast.set(peer, ch);
+      return true;
+    } catch { return false; } // no such thing here: the ordinary channel carries it
   }
 
   /**
@@ -255,6 +338,16 @@ export class Party {
     this.broadcast();
   }
 
+  /** Host: the next match's type. */
+  setMode(id: string) {
+    if (!this.core || this.phase !== "lobby") return;
+    this.mode = asMode(id);
+    this.broadcast();
+  }
+
+  /** Host: stops the match for everyone and brings the party back to its lobby. */
+  endMatch() { if (this.core && this.phase === "match") this.fromHost({ t: "over" }); }
+
   /** Host: everyone's ready, so hero select begins (the match starts when it ends). Returns why not, or null. */
   start(): string | null {
     const core = this.core;
@@ -267,7 +360,7 @@ export class Party {
     let revealAt = 0;
     this.selectTimer = setInterval(() => { // time up, or everyone locked: a moment to see the team, then the match
       const now = performance.now();
-      if (!revealAt && (now >= this.selectEnds || core.allLocked)) { core.lockAll(); revealAt = now + REVEAL_MS; this.selectEnds = Math.min(this.selectEnds, now); this.broadcast(); }
+      if (!revealAt && (now >= this.selectEnds || core.allLocked)) { core.lockAll(); this.selectEnds = revealAt = now + REVEAL_MS; this.broadcast(); } // everyone sees it count down
       if (revealAt && now >= revealAt) { clearInterval(this.selectTimer); this.selectTimer = 0; this.launch(); }
     }, 200);
     this.broadcast();
@@ -283,7 +376,7 @@ export class Party {
     const w = new Worker(new URL("./host.worker.ts", import.meta.url), { type: "module" });
     w.onmessage = (e: MessageEvent<HostOut>) => this.fromHost(e.data);
     w.onerror = (e) => console.error("match worker", e.message);
-    w.postMessage({ t: "init", mid, seats, seed, map } satisfies HostIn);
+    w.postMessage({ t: "init", mid, seats, seed, map, mode: this.mode } satisfies HostIn);
     this.worker = w;
     this.match = mid; this.map = map;
     this.phase = "match";
@@ -320,7 +413,10 @@ export class Party {
     const pipe: Pipe = {
       send: (s) => {
         if (this.worker) this.worker.postMessage({ t: "in", pid: this.me, data: s } satisfies HostIn);
-        else if (this.hostId && !this.lost) void this.net.send(s, { target: this.hostId });
+        else if (this.hostId && !this.lost) {
+          const ch = this.fastHost === this.hostId && s.startsWith('{"t":"cmds"') ? this.fast.get(this.hostId) : undefined;
+          if (ch?.readyState === "open") ch.send(s); else void this.net.send(s, { target: this.hostId });
+        }
       },
       onmessage: null, onclose: null, host: this.host,
     };
@@ -332,7 +428,7 @@ export class Party {
 
   /** Leaves; await it before joining the same code again (the library hands back a room it is still closing). */
   async leave() {
-    keep(null);
+    if (this.host) { if (Party.hosted(this.code)) write("localStorage", HOSTED, null); } else keep(null);
     const said = this.host && Promise.race([this.bye(), new Promise((r) => setTimeout(r, 200))]);
     if (Party.current === this) { Party.current = null; Party.changed(); } // for this page it's over now
     this.worker?.terminate();
@@ -343,8 +439,9 @@ export class Party {
   /** Closes the connection; the seat this tab may still have in the party is kept. */
   private async drop() {
     this.gone = true;
-    clearTimeout(this.waitTimer);
-    globalThis.removeEventListener?.("beforeunload", this.bye);
+    this.letGo?.();
+    clearTimeout(this.waitTimer); clearTimeout(this.homeTimer);
+    globalThis.removeEventListener?.("beforeunload", this.away);
     if (this.selectTimer) clearInterval(this.selectTimer);
     this.worker?.terminate();
     this.worker = null;
@@ -365,8 +462,10 @@ export class Party {
   }
 
   /** Someone is at the door: back to a seat kept for them, or in as a new member while the lobby is open. */
-  private onHello(o: { name?: unknown; key?: unknown }, peer: string) {
-    const core = this.core!, had = typeof o.key === "string" ? this.keys.get(o.key) : undefined;
+  private onHello(o: { name?: unknown; key?: unknown; copy?: unknown }, peer: string) {
+    const core = this.core!;
+    let had = typeof o.key === "string" ? this.keys.get(o.key) : undefined;
+    if (o.copy && !core.members.some((m) => m.pid === had && m.away)) had = undefined; // that player's own tab is still here: this is someone else
     const old = core.members.find((m) => m.pid === (had ?? this.pidOf(peer)));
     let pid = old?.pid ?? peer;
     if (old) { this.peers.set(pid, peer); old.away = false; old.loaded = false; }
@@ -386,8 +485,9 @@ export class Party {
   private broadcast() {
     if (!this.core) return;
     this.members = this.core.view();
+    write("localStorage", HOSTED, { code: this.code, me: this.me, name: this.name, at: Date.now(), phase: this.phase, pick: this.pick, mode: this.mode, members: this.core.members, keys: [...this.keys], peers: [...this.peers] } satisfies Hosted);
     const ms = this.phase === "select" ? Math.max(0, Math.round(this.selectEnds - performance.now())) : 0;
-    void this.ctl.send({ t: "lobby", members: this.members, phase: this.phase, ms, pick: this.pick, waiting: this.waiting } satisfies Ctl);
+    void this.ctl.send({ t: "lobby", members: this.members, phase: this.phase, ms, pick: this.pick, mode: this.mode, waiting: this.waiting } satisfies Ctl);
     this.emit();
   }
 
@@ -422,22 +522,28 @@ export class Party {
       else { core.apply(pid, o, this.phase === "select"); this.broadcast(); }
       return;
     }
-    // guest: only the host speaks (the first peer to send a lobby is it; the code is the host's)
-    if (o.t === "lobby" && Array.isArray(o.members) && (!this.hostId || this.hostId === from) && o.members[0]?.pid === from) {
-      this.hostId = from; this.members = o.members; this.error = null; this.pick = asPick(o.pick); this.waiting = o.waiting === true;
+    // guest: only the host speaks (the first peer to say so is it; after they're gone, the next one to say so)
+    if (o.t === "host") { this.claim = from; if (o.fast) this.fastHost = from; if (!this.hostId || this.lost) this.hello(from); return; }
+    if (o.t === "lobby" && Array.isArray(o.members) && (this.hostId === from || ((!this.hostId || this.lost) && this.claim === from))) {
+      this.hostId = from; this.hostAway = false; this.members = o.members; this.error = null; this.pick = asPick(o.pick); this.mode = asMode(o.mode); this.waiting = o.waiting === true;
       this.phase = o.phase === "select" || o.phase === "match" ? o.phase : "lobby";
       if (this.phase === "select") this.selectEnds = performance.now() + (Number(o.ms) || 0); // their clock, our time base
+      if (this.phase === "lobby") this.ended(); // it ended while we were away, or the host reloaded
     } else if (from !== this.hostId && o.t !== "error") return;
     else if (o.t === "start" && typeof o.mid === "string") { this.match = o.mid; this.map = Object.hasOwn(MAPS, o.map) ? o.map : "kiln"; this.phase = "match"; }
     else if (o.t === "seat" && typeof o.pid === "string" && typeof o.key === "string") {
       this.me = o.pid; this.seat = { host: from, key: o.key };
       keep({ code: this.code, host: from, key: o.key, name: this.name });
-      if (this.lost) { this.lost = false; this.session++; }
-    } else if (o.t === "bye") return this.close(HOST_LEFT, "The host left");
+      if (this.lost) { this.lost = false; this.hostAway = false; this.session++; }
+    } else if (o.t === "away") return this.setLost(true);
+    else if (o.t === "bye") return this.close(HOST_LEFT, "The host left");
     else if (o.t === "error" && typeof o.reason === "string") { if (this.lost) return this.close(o.reason, "Connection lost"); this.error = o.reason; }
-    else if (o.t === "over") { this.match = null; this.phase = "lobby"; this.pipe?.onclose?.("Match over"); }
+    else if (o.t === "over") this.ended();
     this.emit();
   }
+
+  /** Guest: the match we were in is over. */
+  private ended() { this.phase = "lobby"; if (this.match) { this.match = null; this.pipe?.onclose?.("Match over"); } }
 
   private onNet(data: unknown, from: string) {
     if (typeof data !== "string") return;
@@ -452,7 +558,7 @@ export class Party {
       if (this.phase === "lobby") this.remove(pid);
       else { m.away = true; m.loaded = false; this.worker?.postMessage({ t: "disconnect", pid } satisfies HostIn); this.check(); } // a bot plays until they're back
       this.broadcast();
-    } else if (peer === this.hostId && !this.lost && !this.gone) { this.lost = true; this.emit(); void this.mend(); }
+    } else if (peer === this.hostId) this.setLost();
   }
 
   /** Testing only (see `sim`): delays a lane's messages, in order, like a slow connection. */

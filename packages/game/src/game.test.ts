@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CALLS, groundBelow, DM_RESPAWN, DUMMY_DISTANCES, DUMMY_RESPAWN, FAST_FUNDS, ORB_TIME, PENETRATION, TAG_SLOW, addUlt, buyFor, practiceHero, requestGun, snapshot, traceBullet } from "./index";
+import { CALLS, MODES, foes, groundBelow, DM_RESPAWN, DUMMY_DISTANCES, DUMMY_RESPAWN, FAST_FUNDS, ORB_TIME, PENETRATION, TAG_SLOW, addUlt, buyFor, practiceHero, requestGun, snapshot, traceBullet } from "./index";
 import { clearLine, findPath, walkable } from "./index";
 import { ADS, BotController, ECONOMY, MAPS, MOVE, TIMINGS, WEAPONS, buy, createMatch, damage, idleInput, inRect, moveAndCollide, recoilOf, sell, sideOf, siteAt, step, teamOf, type Box, type MapId, type Match, type PlayerSetup } from "./index";
 
@@ -814,28 +814,49 @@ describe("defuse checkpoint, dropping the Charge, buy-phase abilities, burst, pi
     expect(d2.defuse).toBeCloseTo(1 / 30, 5);
   });
 
-  it("key 4 drops the Charge at the carrier's feet: they can't re-take it for 1.5 s, a teammate can", () => {
+  it("the Charge: G (or 4) puts it down, nobody takes it by walking over it, any attacker takes it with F", () => {
     const m = createMatch({ players: six() });
     const carrier = m.players.find((p) => p.id === m.charge.carrier)!;
-    const mate = m.players.find((p) => p !== carrier && p.team === carrier.team)!;
-    step(m, 1 / 30, { [carrier.id]: { ...idleInput(), dropCharge: true } });
-    expect(m.charge.state).toBe("dropped");
-    expect(m.charge.carrier).toBe(null);
+    const mate = m.players.find((p) => p !== carrier && p.team === carrier.team)!, enemy = m.players.find((p) => p.team !== carrier.team)!;
+    carrier.primary = "ranger"; carrier.slot = "primary";
+    const press = (id: string, o: object) => { step(m, 1 / 30, { [id]: { ...idleInput(), ...o } }); };
+    press(carrier.id, { drop: true });
+    expect(m.charge).toMatchObject({ state: "dropped", carrier: null });
+    expect(carrier.primary).toBe("ranger"); // the Charge went first; the gun goes on the next press
     expect(m.charge.pos.x).toBeCloseTo(carrier.pos.x, 5);
-    expect(m.charge.pos.y).toBe(0);
     expect(m.events.some((e) => e.t === "chargeDrop" && e.id === carrier.id)).toBe(true);
-    tick(m, 1, { [carrier.id]: { ...idleInput(), dropCharge: true } }); // still standing on it, still holding 4
+    mate.pos = { ...m.charge.pos }; enemy.pos = { ...m.charge.pos };
+    tick(m, 1);
+    expect(m.charge.state).toBe("dropped"); // standing on it is not taking it
+    press(enemy.id, { use: true });
     expect(m.charge.state).toBe("dropped");
-    mate.pos = { ...m.charge.pos };
+    press(mate.id, { use: true });
+    expect(m.charge).toMatchObject({ state: "carried", carrier: mate.id });
     step(m, 1 / 30, {});
-    expect(m.charge.carrier).toBe(mate.id);
-    // after 1.5 s the one who dropped it can take it back
-    carrier.pos = { ...carrier.pos, x: carrier.pos.x + 3 };
-    step(m, 1 / 30, { [mate.id]: { ...idleInput(), dropCharge: true } });
-    tick(m, 1.4);
+    press(mate.id, { dropCharge: true });
     expect(m.charge.state).toBe("dropped");
-    tick(m, 0.2);
-    expect(m.charge.carrier).toBe(mate.id);
+    carrier.pos = { ...m.charge.pos };
+    press(carrier.id, { use: true }); // the one who dropped it may take it back at once
+    expect(m.charge.carrier).toBe(carrier.id);
+  });
+
+  it("team deathmatch: kills are the team's score, the dead come back with full abilities, first to the target wins", () => {
+    const m = createMatch({ players: six(), mode: "teamdm" });
+    const [a, b] = [m.players.find((p) => p.team === 0)!, m.players.find((p) => p.team === 1)!];
+    expect(m.phase).toBe("combat");
+    expect(a.charges.C).toBeGreaterThan(0);
+    b.safeUntil = 0; b.charges.C = 0;
+    damage(m, b, 999, a, "ranger", false);
+    expect(m.score).toEqual([1, 0]);
+    tick(m, 2.2);
+    expect(b.alive).toBe(true);
+    expect(b.charges.C).toBeGreaterThan(0);
+    const mate = m.players.find((p) => p.team === 0 && p !== a)!, hp = mate.hp;
+    expect(foes(m, a, mate)).toBe(false); expect(hp).toBe(100);
+    m.score = [MODES.teamdm.winKills - 1, 3]; b.safeUntil = 0;
+    damage(m, b, 999, a, "ranger", false);
+    step(m, 1 / 30, {});
+    expect(m.result).toMatchObject({ winner: 0, reason: "kills" });
   });
 
   it("buy phase: ultimates and scouting abilities are refused for free; placed abilities stay in your spawn", () => {

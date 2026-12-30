@@ -7,7 +7,8 @@ import * as THREE from "three";
 import { TIMINGS } from "@tokkor/game";
 import type { HudState } from "@/client/game";
 import { keyLabel, placeWaypoint, type ObjectiveState } from "@/client/objective";
-import { SideGlyph } from "./AbilityIcon";
+import { ChargeGlyph, SideGlyph } from "./AbilityIcon";
+import { Act } from "./Act";
 import { isTouch } from "../lib/touch"; // relative: hud-views.test.ts has no @ alias for it
 import { load, savedItem, type Settings } from "@/lib/storage";
 import "./objective.css";
@@ -30,7 +31,7 @@ function tracker(s: HudState, dropKey: string | null): { text: string; time?: st
     return { text: (s.phase === "buy" ? "You carry the Charge · buy, then take it to A or B" : "You carry the Charge — plant it at A or B") + drop, tone: "atk" };
   }
   if (o.carrier) return { text: `Charge carried by ${o.carrier}`, tone: "atk" };
-  if (o.state === "dropped") return { text: "Charge dropped — walk over it to pick it up", tone: "warn" };
+  if (o.state === "dropped") return { text: "Charge dropped — go and take it", tone: "warn" };
   return null;
 }
 
@@ -135,9 +136,8 @@ const TIPS: Tip[] = [
   // any buy completes it: on the pistol round (800) no primary is affordable, a Needle is
   { id: "atk-buy", when: (s) => s.side === "atk" && firstOnSide(s) && s.phase === "buy", done: (s) => s.me.hasPrimary || Object.keys(s.bought).length > 0, text: (_, k) => `Press ${keyLabel(k.buy)} and buy a gun` },
   { id: "atk-barriers", when: (s) => s.side === "atk" && firstOnSide(s) && s.phase === "buy", done: (s) => s.phase !== "buy", text: () => "The barriers open when the timer hits 0" },
-  { id: "atk-go", when: (s) => s.side === "atk" && firstOnSide(s) && s.phase === "combat", done: (s) => !!s.objective.prompt,
-    text: (s) => s.objective.carrierMe ? "You have the Charge · take it to A or B" : `Follow the gold markers to A or B${s.objective.carrier ? ` · stay with ${s.objective.carrier}` : ""}` },
-  { id: "atk-plant", when: (s) => s.objective.carrierMe && !!s.objective.prompt, done: (s) => s.objective.state === "planted", text: (_, k) => `Hold ${keyLabel(k.use)} to plant` },
+  { id: "atk-go", when: (s) => s.side === "atk" && firstOnSide(s) && s.phase === "combat" && !s.objective.carrierMe, done: (s) => !!s.objective.prompt,
+    text: (s) => `Follow the gold markers to A or B${s.objective.carrier ? ` · stay with ${s.objective.carrier}` : ""}` }, // the carrier has a card of their own, and the big prompt on the site
   { id: "def-side", when: (s) => s.side === "def" && s.round === 1, text: () => "You are DEFENDING · hold a site", max: 5 },
   { id: "def-planted", when: (s) => s.side === "def" && firstOnSide(s) && s.objective.state === "planted" && s.phaseT > TIMINGS.defuse, done: (s) => s.objective.defusing > 0,
     text: (s, k) => `They planted at ${s.objective.site} · go there and hold ${keyLabel(k.use)} on the Charge` },
@@ -215,13 +215,17 @@ export function Objective({ s }: { s: HudState }) {
   const [keys] = useState(() => load("settings").keys);
   const held = useHeld(keys.use);
   // 'Plant cancelled': the plant bar fell back to nothing without a plant; shown for 0.6 s (the HUD redraws at 10 Hz)
+  // it's yours now (dealt to you, or picked up): said big for a few seconds of play
+  const had = useRef(false), haveUntil = useRef(0), mineNow = o.carrierMe && s.me.alive;
+  if (mineNow && !had.current) haveUntil.current = performance.now() + 5000;
+  had.current = mineNow;
   const wasPlanting = useRef(false), cancelUntil = useRef(0);
   const planting = s.progress?.label === "Planting";
   if (wasPlanting.current && !planting && o.state !== "planted") cancelUntil.current = performance.now() + 600;
   wasPlanting.current = planting;
   if (o.free) return null;
   const touch = isTouch(); // buttons (TouchControls.tsx), not keys
-  const line = tracker(s, keys.dropCharge && !touch ? keyLabel(keys.dropCharge) : null);
+  const line = tracker(s, keys.drop && !touch ? keyLabel(keys.drop) : null);
   const goal = goalLine(s, touch ? (s.side === "atk" ? "PLANT" : "DEFUSE") : keyLabel(keys.use));
   const cancelled = !s.progress && performance.now() < cancelUntil.current; // wins over the prompt it falls back to
   const say = s.progress ? null : cancelled ? "Plant cancelled" : o.notice ?? (held.current ? o.holdHint : null);
@@ -234,8 +238,11 @@ export function Objective({ s }: { s: HudState }) {
           : line && <div className={`obj-line ${line.tone}`}>{line.text}{line.time && <b>{line.time}</b>}</div>}
       </div>
       <Waypoints o={o} />
-      {o.prompt && !s.progress && !cancelled ? <div className="obj-prompt"><kbd>{o.prompt.key}</kbd>{o.prompt.text}</div>
-        : say && <div className="obj-prompt obj-say">{say}</div>}
+      {o.prompt && !s.progress && !cancelled ? <Act k={o.prompt.key} hold={o.prompt.hold} text={o.prompt.text} button={o.prompt.button} />
+        : say ? <div className="obj-prompt obj-say">{say}</div>
+        : mineNow && !s.progress && !s.paused && !s.buyOpen && performance.now() < haveUntil.current && (
+          <div className="have" role="status"><ChargeGlyph size={44} /><div><b>You have the Charge</b><span>Take it to A or B{!touch && keys.drop && <>. <kbd>{keyLabel(keys.drop)}</kbd>drops it</>}</span></div></div>
+        )}
       {banner && (
         <div key={banner.id} className={`obj-banner ${banner.side}`}>
           <small>{banner.kicker}</small>

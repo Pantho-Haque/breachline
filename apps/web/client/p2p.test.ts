@@ -111,7 +111,7 @@ describe("p2p party session", () => {
     host.change({ t: "lock" });
     await tick(300); // the host's 200 ms check: everyone's in, a 2 s reveal
     expect(host.match).toBeNull();
-    await tick(2_100);
+    await tick(3_100);
     expect(host.phase).toBe("match");
     expect(g!.phase).toBe("match");
     expect(g!.match).toBe(host.match);
@@ -131,7 +131,7 @@ describe("p2p party session", () => {
     for (const g of guests) g.change({ t: "hero", hero: "guard" }); // both hover the same hero
     await tick();
     await tick(40_500);
-    await tick(2_500);
+    await tick(3_500);
     const seats = FakeWorker.last!.got[0]!.seats as { team: number; hero: string }[];
     const a = seats.filter((s) => s.team === 0).map((s) => s.hero);
     expect(new Set(a).size).toBe(a.length);
@@ -164,7 +164,7 @@ describe("p2p party session", () => {
     host.change({ t: "ready", ready: true }); g!.change({ t: "ready", ready: true });
     await tick(); host.start(); await tick();
     host.change({ t: "lock" }); g!.change({ t: "lock" });
-    await tick(2_500);
+    await tick(3_500);
     expect([host.map, g!.map, FakeWorker.last!.got[0]!.map]).toEqual(["mirpur", "mirpur", "mirpur"]);
   });
 
@@ -173,7 +173,7 @@ describe("p2p party session", () => {
     g!.change({ t: "ready", ready: true }); host.change({ t: "ready", ready: true });
     await tick(); host.start(); await tick();
     host.change({ t: "lock" }); g!.change({ t: "lock" });
-    await tick(2_500);
+    await tick(3_500);
     const w = FakeWorker.last!;
     const hp = host.matchPipe(), gp = g!.matchPipe();
     await tick();
@@ -203,7 +203,7 @@ describe("p2p party session", () => {
     await tick(); host.start(); await tick();
     expect(host.phase).toBe("select");
     host.change({ t: "lock" }); g!.change({ t: "lock" }); rogue("host", { t: "lock" });
-    await tick(2_500);
+    await tick(3_500);
     expect(g!.phase).toBe("match");
     rogue("g0", { t: "over" });
     expect([g!.phase, g!.match]).toEqual(["match", host.match]);
@@ -230,7 +230,7 @@ describe("p2p party session", () => {
     g0!.change({ t: "ready", ready: true }); host.change({ t: "ready", ready: true });
     await tick(); host.start(); await tick();
     host.change({ t: "lock" }); g0!.change({ t: "lock" });
-    await tick(2_500);
+    await tick(3_500);
     const w = FakeWorker.last!;
     g0!.leave();
     await tick();
@@ -259,7 +259,7 @@ describe("p2p party session", () => {
     g!.change({ t: "ready", ready: true }); host.change({ t: "ready", ready: true });
     await tick(); host.start(); await tick();
     host.change({ t: "lock" }); g!.change({ t: "lock" });
-    await tick(2_500);
+    await tick(3_500);
     const pipe = g!.matchPipe(), closed: string[] = [];
     pipe.onclose = (why: string) => closed.push(why);
     FakeWorker.last!.reply({ t: "over" });
@@ -276,7 +276,7 @@ describe("p2p party session", () => {
     g!.change({ t: "ready", ready: true }); host.change({ t: "ready", ready: true });
     await tick(); host.start(); await tick();
     host.change({ t: "lock" }); g!.change({ t: "lock" });
-    await tick(2_500);
+    await tick(3_500);
     return { host, g: g!, w: FakeWorker.last! };
   }
   /** The connection between everyone in the room and `id` breaks, with no goodbye. */
@@ -355,5 +355,68 @@ describe("p2p party session", () => {
     await tick(12_500);
     expect(await off).toMatch(/internet/);
     expect(await A.Party.join("ABCDE0", "Ana").catch((e: Error) => e.message)).toMatch(/No open party/);
+  });
+
+  /** This browser's shared storage (every tab of one person). */
+  const browser = () => { const kv = new Map<string, string>(); return { getItem: (k: string) => kv.get(k) ?? null, setItem: (k: string, v: string) => void kv.set(k, v), removeItem: (k: string) => void kv.delete(k) }; };
+  const store = (s: unknown) => { (globalThis as { localStorage?: unknown }).localStorage = s; };
+
+  it("the host reloads and opens their own link: the host again, same code and seats, and the guests never leave", async () => {
+    const mine = browser(); store(mine);
+    const { host, guests: [g] } = await party(1);
+    host.setMode("teamdm"); host.setMap("mirpur");
+    store(browser()); g!.change({ t: "team", team: 1 }); await tick(); store(mine); host.setMap("mirpur");
+    for (const r of NET.rooms) if (r.id === "host") { r.gone = true; for (const o of NET.rooms) if (!o.gone) later(() => o.onPeerLeave?.("host")); } // the page is gone
+    await tick();
+    expect(g!.lost).toBe(true);
+    const H2 = await tab("host-again"), kept = H2.Party.hosted(host.code)!;
+    expect(H2.Party.hosted("ZZZZZZ")).toBeNull();
+    const back = H2.Party.resume(kept);
+    await tick(20);
+    const h2 = await back;
+    await tick(20);
+    expect([h2.host, h2.code, h2.me, h2.mode, h2.pick]).toEqual([true, host.code, "host", "teamdm", "mirpur"]);
+    expect(h2.members.map((m) => [m.pid, m.host, m.team, m.away])).toEqual([["host", true, 0, false], ["g0", false, 1, false]]);
+    expect([g!.lost, g!.members.length, g!.me, g!.mode]).toEqual([false, 2, "g0", "teamdm"]);
+    // and it works: ready, start, play
+    h2.change({ t: "ready", ready: true }); g!.change({ t: "ready", ready: true }); await tick();
+    expect(h2.start()).toBeNull();
+    await h2.leave();
+    expect(H2.Party.hosted()).toBeNull(); // left on purpose: nothing to come back to
+    store(undefined);
+  });
+
+  it("the host's page goes away in a match: the match is over, the party is in its lobby when they're back; who doesn't return loses the seat", async () => {
+    const mine = browser(); store(mine);
+    const { host, guests: [g, gone] } = await party(2);
+    for (const p of [host, g!, gone!]) p.change({ t: "ready", ready: true });
+    await tick(); host.start(); await tick();
+    for (const p of [host, g!, gone!]) p.change({ t: "lock" });
+    await tick(3_500);
+    const pipe = g!.matchPipe(); let why = ""; pipe.onclose = (w) => { why = w; };
+    await gone!.leave(); await tick(); // only one of the two will be there
+    for (const r of NET.rooms) if (r.id === "host") { r.gone = true; for (const o of NET.rooms) if (!o.gone) later(() => o.onPeerLeave?.(r.id)); }
+    await tick();
+    const H2 = await tab("host-again"), back = H2.Party.resume(H2.Party.hosted()!);
+    await tick(20);
+    const h2 = await back;
+    await tick(20);
+    expect([why, g!.phase, g!.match, g!.lost]).toEqual(["Match over", "lobby", null, false]);
+    expect(h2.members.map((m) => [m.pid, m.away])).toEqual([["host", false], ["g0", false], ["g1", true]]);
+    await tick(31_000);
+    expect(h2.members.map((m) => m.pid)).toEqual(["host", "g0"]);
+    await h2.leave(); store(undefined);
+  });
+
+  it("the host ends the match: everyone is back in the lobby, still a party", async () => {
+    const { host, guests: [g] } = await party(1);
+    for (const p of [host, g!]) p.change({ t: "ready", ready: true });
+    await tick(); host.setMode("nonsense"); expect(host.mode).toBe("standard"); host.setMode("deathmatch"); host.start(); await tick();
+    for (const p of [host, g!]) p.change({ t: "lock" });
+    await tick(3_500);
+    expect(FakeWorker.last!.got[0]).toMatchObject({ t: "init", mode: "deathmatch" });
+    g!.endMatch(); expect(host.phase).toBe("match"); // a guest can't
+    host.endMatch(); await tick();
+    expect([host.phase, g!.phase, host.members.length, FakeWorker.last!.terminated]).toEqual(["lobby", "lobby", 2, true]);
   });
 });

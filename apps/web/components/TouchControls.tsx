@@ -6,7 +6,7 @@ import { useEffect, useRef, type CSSProperties, type PointerEvent as P, type Rea
 import type { HudState } from "@/client/game";
 import type { Controls } from "@/client/input";
 import type { TouchSettings } from "@/lib/storage";
-import { AbilityIcon } from "./AbilityIcon";
+import { AbilityIcon, ChargeGlyph } from "./AbilityIcon";
 import "./touch.css";
 
 const REACH = 54; // px from the stick's middle to full speed
@@ -34,8 +34,8 @@ function Key({ name, label, down, up, held, off, style, children }: { name: stri
 
 export function TouchControls({ c, s, t, onPause, onBuy }: { c: Controls; s: HudState; t: TouchSettings; onPause: () => void; onBuy: () => void }) {
   // 3v3: abilities, the shop, and one button for whatever is in reach (plant, defuse, pick up)
-  const teams = s.mode === "standard" || s.mode === "fast", me = s.board.find((p) => p.me);
-  const use = s.objective.prompt || s.progress ? (s.progress && !/^(Plant|Defus)/.test(s.progress.label) ? "Take" : s.side === "atk" ? "Plant" : "Defuse") : s.take ? "Take" : null;
+  const teams = s.mode === "standard" || s.mode === "fast" || s.mode === "teamdm", me = s.board.find((p) => p.me);
+  const use = s.objective.prompt?.button ? s.objective.prompt.button : s.progress ? (s.progress && !/^(Plant|Defus)/.test(s.progress.label) ? "Take" : s.side === "atk" ? "Plant" : "Defuse") : s.take ? "Take" : null;
   const stick = useRef<HTMLDivElement>(null);
   const tap = useRef({ x: 0, y: 0, at: 0, stops: false }); // how the stick finger landed: a short touch on a held stick lets go of it
   const thumb = useRef<number | null>(null); // the finger on the stick
@@ -111,6 +111,7 @@ export function TouchControls({ c, s, t, onPause, onBuy }: { c: Controls; s: Hud
       })}
       {/* always there, only hidden: a button that goes while a thumb holds it would never hear the thumb lift */}
       {teams && <Key name="use" label={use ?? "Use"} style={{ ...place("use", t), visibility: use ? "visible" : "hidden" }} down={() => { if (thumb.current === null) halt(); c.hold("use", true); }} up={() => c.hold("use", false)}><b>{use}</b></Key>}
+      {s.objective.carrierMe && s.me.alive && <Key name="chg" label="Drop the Charge" style={place("chg", t)} down={() => c.hold("dropCharge", true)} up={() => c.hold("dropCharge", false)}><ChargeGlyph size={22} /><b>Charge</b><span>drop</span></Key>}
       {teams && s.phase === "buy" && s.me.alive && <Key name="buy" label="Shop" style={place("buy", t)} down={() => {}} up={onBuy}><b>◆ {s.me.funds.toLocaleString("en-US")} Shop</b></Key>}
       <Key name="pause" label="Pause" down={onPause}><I d="M9 5v14M15 5v14" /></Key>
     </div>

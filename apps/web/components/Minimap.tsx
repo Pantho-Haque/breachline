@@ -200,7 +200,7 @@ export function Minimap({ s }: { s: HudState }) {
   const [team] = useState(() => teamColors(load("settings")));
   const map = MAPS[s.map as keyof typeof MAPS] ?? MAPS.kiln;
   const k = W / map.w, H = Math.round(map.h * k), side = s.side;
-  const free = s.mode === "deathmatch"; // no sites and no sides: the map shows streets and people only
+  const free = s.mode === "deathmatch" || s.mode === "teamdm"; // no sites and no sides: the map shows streets and people only
   const labels = useMemo(() => (free ? [] : labelsOf(map, side, team)), [map, side, team, free]);
   const brief = useMemo(() => (free ? [] : labelsOf(map, side, team, true)), [map, side, team, free]);
   const layer = useMemo(() => (typeof document === "undefined" ? null : bake(map, k, Math.min(2, window.devicePixelRatio || 1), rotate ? null : brief, 1, !free)), [map, k, rotate, brief, free]);

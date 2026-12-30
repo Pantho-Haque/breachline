@@ -44,10 +44,12 @@ export interface HudState {
   /** left: seconds to go. tick: a mark on the ring (defuse: the half-way save). saved: past it. */
   progress: { label: string; value: number; left: number; tick?: number; saved?: boolean } | null;
   /** Key labels from the player's bindings (keyLabel). */
-  keys: { use: string; reload: string; primary: string; sidearm: string; knife: string; dropCharge: string; reset: string; ult: string };
+  keys: { use: string; reload: string; primary: string; sidearm: string; knife: string; drop: string; reset: string; ult: string };
   hint: string | null;
   /** Something at your feet that the use key takes (a gun, a Cell). */
   take: boolean;
+  /** ...and it is a Cell: hold. */
+  cell?: boolean;
   /** The gun in reach: which, and which of yours it takes the place of. */
   pickup: { id: string; name: string; cls: string; swap: string | null } | null;
   /** Aiming a placement (Controls.aiming): its name and the key that cancels it; shown instead of `hint`. */
@@ -222,7 +224,7 @@ export class LocalGame {
     this.renderer = new Renderer(canvas, this.m.map, assets, this.local, opts.settings);
     this.renderer.gunLanded = (at) => this.sound.gunFalls(this.ear, this.controls.yaw, at);
     if (!opts.online) this.m.seen = this.renderer.seen; // online the host decides, and it has no screen
-    if (opts.mode === "deathmatch") this.renderer.sites.hide();
+    if (freeMode(this.m) && this.m.mode !== "practice") this.renderer.sites.hide();
     if (opts.duel) this.film = new Film(canvas);
     this.controls = new Controls(canvas, opts.settings, {
       onBuy: () => this.toggleBuy(),
@@ -835,7 +837,7 @@ export class LocalGame {
       banner: this.banner && performance.now() < this.banner.until ? { text: this.banner.text, tone: this.banner.tone } : null,
       progress, hint, take: false, pickup: null,
       aiming: this.controls.aiming ? { name: hero.abilities[this.controls.aiming].name, key: keyLabel(keys[`ability${this.controls.aiming}`]), turn: hero.abilities[this.controls.aiming].kind === "wall" } : null,
-      keys: { use: keyLabel(keys.use), reload: keyLabel(keys.reload), primary: keyLabel(keys.primary), sidearm: keyLabel(keys.sidearm), knife: keyLabel(keys.knife), dropCharge: keyLabel(keys.dropCharge ?? "Digit4"), reset: keyLabel(keys.reset), ult: keyLabel(keys.abilityX) },
+      keys: { use: keyLabel(keys.use), reload: keyLabel(keys.reload), primary: keyLabel(keys.primary), sidearm: keyLabel(keys.sidearm), knife: keyLabel(keys.knife), drop: keyLabel(keys.drop), reset: keyLabel(keys.reset), ult: keyLabel(keys.abilityX) },
       buyOpen: this.buyOpen, boardOpen: this.boardOpen || m.over, paused: this.paused, locked: this.controls.locked, flair: this.flairOf(m, me), status: statusOf(v, now),
       tutorial: this.tutorial?.view((a) => keyLabel(keys[a])) ?? null,
       net: this.opts.online ? { ping: this.ping, lost: this.lost, host: this.opts.online.host } : undefined,
@@ -873,7 +875,7 @@ export class LocalGame {
 
   /** Combat report, minimap pings and Cells, plus pick-up hints and progress. */
   private extras(): Pick<HudState, "report" | "pings" | "orbs" | "ghosts" | "hurt" | "mates" | "request" | "mode" | "mapName" | "wheel" | "calls" | "practice">
-    & Partial<Pick<HudState, "duel" | "hint" | "take" | "pickup" | "progress" | "dots" | "us" | "them">> {
+    & Partial<Pick<HudState, "duel" | "hint" | "take" | "cell" | "pickup" | "progress" | "dots" | "us" | "them">> {
     const m = this.m, me = this.me, nowMs = performance.now(), key = (a: keyof Settings["keys"]) => keyLabel(this.opts.settings.keys[a]);
     const out: ReturnType<LocalGame["extras"]> = { report: null, pings: [], orbs: [], ghosts: [], hurt: [], mates: [], request: null, mode: m.mode, mapName: m.map.name, wheel: { open: !!this.wheel?.open, sel: this.wheel?.sel ?? -1 }, calls: [], practice: null };
     this.calls = this.calls.filter((c) => c.until > nowMs);
@@ -904,6 +906,7 @@ export class LocalGame {
       if (this.opts.duel) out.duel = { score: duelScore(me), rival: this.opts.duel.rival };
       if (me.alive) out.hint = this.opts.duel ? `${key("buy")}: swap your gun, free` : `${key("buy")}: any gun, free · first to ${MODES.deathmatch.winKills} kills`;
     }
+    if (m.mode === "teamdm" && me.alive) out.hint = `${key("buy")}: any gun, free · first team to ${MODES.teamdm.winKills} kills`;
     const show = !freeMode(m) && (m.phase === "end" || m.phase === "over" || (!me.alive && m.phase !== "buy")); // free modes: no rounds to report
     if (show) {
       const by = me.killedBy && m.players.find((p) => p.id === me.killedBy!.id);
@@ -940,8 +943,9 @@ export class LocalGame {
     const drop = m.phase === "over" ? null : nearestDrop(m, me, TAKE_REACH);
     if (drop) { const w = WEAPONS[drop.weapon]!, old = w.slot === "primary" ? me.primary : me.sidearm; out.pickup = { id: drop.weapon, name: w.name, cls: w.cls, swap: old && (WEAPONS[old]?.name ?? old) }; }
     if (me.orbT > 0) out.progress = { label: "Taking Cell", value: me.orbT / ORB_TIME, left: ORB_TIME - me.orbT };
-    else if (!carrying && out.orbs.some((o) => close(o, 1.3)) && m.phase !== "buy") { out.take = true; out.hint = `Hold ${key("use")} to take the Cell · +1 ultimate point`; }
+    else if (!carrying && out.orbs.some((o) => close(o, 1.3)) && m.phase !== "buy") { out.take = out.cell = true; out.hint = null; }
     else if (drop) { out.take = true; out.hint = null; }
+    else if (m.phase === "buy" && carrying) out.hint = `${key("buy")} to buy · ${key("drop")} drops the Charge for a teammate · test-fire freely`;
     else if (m.phase === "buy" && me.primary && me.slot === "primary") out.hint = `${key("buy")} to buy · ${key("drop")} drops your gun for a teammate · test-fire freely`;
     return out;
   }

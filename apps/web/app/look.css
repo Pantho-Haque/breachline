@@ -163,15 +163,16 @@
   .kf, .kf.died { gap: 9px; padding: 3px 8px; border: 0; background: var(--glass); font: 500 0.95rem/1.2 var(--display); }
   .kf.mine { box-shadow: inset 0 0 0 1px rgba(242, 241, 238, 0.55); }
   .kf b { font-weight: 600; } .kf .w { color: #c9cacb; }
-  .esc-tip { font: 500 0.8rem var(--display); color: rgba(242, 241, 238, 0.7); } .stage:not(.touch) .hud .feed { top: 32px; right: 10px; }
+  .esc-tip { font: 500 0.95rem var(--display); color: rgba(242, 241, 238, 0.7); } .stage:not(.touch) .hud .feed { top: 32px; right: 10px; }
 
   .obj-row { top: 84px; }
-  .obj-line { padding: 5px 12px; border: 0; border-radius: 2px; background: var(--glass); font: 500 1rem/1.3 var(--display); text-shadow: none; }
+  .obj-line { padding: 5px 12px; border: 0; border-radius: 2px; background: var(--glass); font: 500 1.14rem/1.3 var(--display); text-shadow: none; }
   .obj-line b { color: var(--accent); font-weight: 600; } .obj-line.warn { box-shadow: inset 2px 0 var(--bad); color: var(--text); }
   .obj-wp { --c: var(--text); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
   .obj-wp i { width: 9px; height: 9px; border-width: 1.5px; background: rgba(12, 13, 15, 0.4); }
   .obj-wp b, .obj-wp.site b { font: 600 1.05rem/1.1 var(--display); letter-spacing: 0; } .obj-wp span { font: 500 0.82rem var(--display); }
   .obj-wp.charge { --c: var(--accent); } .obj-wp.ally { --c: var(--ally); } .obj-wp.danger { --c: var(--bad); }
+  .obj-prompt.obj-say { font-size: 1.25rem; padding: 10px 20px; }
   .obj-prompt { border-radius: 2px; background: var(--glass); font: 500 1rem var(--display); letter-spacing: 0; } .obj-prompt.obj-say { color: var(--text); }
   .obj-prompt kbd { background: var(--text); color: #101113; font-weight: 600; }
   .obj-banner { background: linear-gradient(90deg, transparent, rgba(12, 13, 15, 0.7) 28%, rgba(12, 13, 15, 0.7) 72%, transparent); }
@@ -207,18 +208,25 @@
   .stack { gap: 0; margin: 8px 0 12px; }
   .stack .gun, .stack .gun.on, .stack .gun.chg { height: 26px; padding: 0 0 0 8px; border: 0; background: none; box-shadow: none; font-size: 0; opacity: 0.5; }
   .stack .gun.on, .stack .gun.chg { opacity: 1; } .stack .gun.on kbd { color: #101113; background: var(--text); border-color: var(--text); }
+  /* the Charge in your hands: the one row that shouts, in the objective's colour */
+  .stack .gun.chg { order: -1; align-self: flex-end; display: flex; align-items: center; gap: 9px; height: 44px; margin-bottom: 8px; padding: 0 10px; background: var(--accent); color: var(--accent-ink); font-size: 1rem; border-radius: 2px; }
+  .stack .gun.chg { text-transform: none; text-shadow: none; letter-spacing: 0; }
+  .stack .gun.chg b { font: 600 1.25rem/1 var(--display); } .stack .gun.chg small { font: 500 1rem/1 var(--display); }
+  .stack .gun.chg kbd { margin: 0 0 0 6px; background: #15120a; color: var(--text); border: 0; font: 600 1rem/1.5 var(--display); padding: 0 7px; }
   .stack .gun .gun-ic { width: 62px; height: 20px; margin: 0; object-position: right; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.7)); }
   .special-ammo, .special-ammo .pips i.on { color: var(--accent); } .special-ammo .pips i { clip-path: none; width: 3px; } .special-ammo .pips i.on { background: var(--accent); box-shadow: none; }
 
   .crosshair i { background: #f7f6f3; }
   .crosshair.hs.hit::after, .crosshair.hs.hit2::after { border-color: var(--accent); }
   .ring .fill { stroke: var(--text); } .ring circle { stroke-width: 3; }
-  .rlabel { font: 600 1rem var(--display); letter-spacing: 0.02em; }
-  .hint, .coach, .tut, .net-wait { border-radius: 2px; border: 0; background: var(--glass); font: 500 0.98rem/1.3 var(--display); color: #dcdcda; }
+  .ring { width: 116px; height: 116px; margin: -58px 0 0 -58px; }
+  .ring svg { width: 100%; height: 100%; }
+  .rlabel { font: 600 1.6rem/1 var(--display); letter-spacing: 0.02em; color: var(--text); text-shadow: none; background: rgba(12, 13, 15, 0.86); padding: 9px 16px; border-radius: 2px; box-shadow: inset 0 3px var(--accent); }
+  .hint, .coach, .tut, .net-wait { border-radius: 2px; border: 0; background: var(--glass); font: 500 1.1rem/1.3 var(--display); color: #eeedea; }
   .coach > b, .tut-top span { font: 600 0.9rem var(--display); letter-spacing: 0; text-transform: none; }
   .tut { background: rgba(16, 18, 20, 0.9); box-shadow: inset 2px 0 var(--accent); padding: 12px 16px 14px; } .tut > b { font-weight: 600; font-size: 1.15rem; letter-spacing: 0; } .tut-bar { height: 2px; }
   .spec { border: 0; border-radius: 2px; } .spec small { font: 500 0.85rem var(--display); letter-spacing: 0; }
-  .net-ping { font: 500 0.82rem/1 var(--display); letter-spacing: 0; background: none; } .net-ping.good { color: #c9cacb; } .net-ping.ok { color: var(--accent); }
+  .net-ping { top: 14px; left: calc(50% + 210px); padding: 6px 10px; font: 500 1.05rem/1 var(--display); letter-spacing: 0; background: var(--glass); border-radius: 2px; } .net-ping.good { color: #c9cacb; } .net-ping.ok { color: var(--accent); }
 
   .kb { --c: var(--text); --glow: transparent; } .kb.multi { --c: var(--text); } .kb.head, .kb.ace { --c: var(--accent); }
   .kb-mark { width: 26px; height: 26px; filter: none; } .kb-ring { stroke-width: 2; }
@@ -306,7 +314,7 @@
   .tc-fire, .tc-fire2 { background: rgba(182, 61, 47, 0.5); border: 1.5px solid rgba(242, 241, 238, 0.85); } /* the one red control: the first duel's coaching says "the red button" */ .tc-fire svg { width: 34px; height: 34px; } :is(.tc-fire, .tc-fire2).on { background: rgba(214, 82, 66, 0.85); }
   .tc-key.spent { color: rgba(255, 255, 255, 0.35); border-color: rgba(255, 255, 255, 0.14); } .tc-abX { border-color: rgba(255, 255, 255, 0.36); } .tc-abX:not(.spent) { color: var(--accent); border-color: var(--accent); }
   .tc-key small { background: #101214; font-weight: 600; } .tc-key b { font-weight: 600; }
-  .tc-use, .tc-buy { border: 0; border-radius: 2px; } .tc-use { background: var(--accent); color: var(--accent-ink); } .tc-buy { background: var(--text); color: #101113; }
+  .tc-use, .tc-buy, .tc-chg { border: 0; border-radius: 2px; } .tc-use, .tc-chg { background: var(--accent); color: var(--accent-ink); } .tc-buy { background: var(--text); color: #101113; }
   .tc-step { border: 0; border-radius: 2px; background: rgba(16, 18, 20, 0.88); box-shadow: inset 2px 0 var(--accent); } .tc-step b { font: 600 1.15rem var(--display); color: var(--text); }
   .htp-head h1 { font-weight: 600; letter-spacing: 0; text-transform: none; }
   .tc-edit { background: radial-gradient(circle at 50% 40%, #25282c, #0c0d0f); }

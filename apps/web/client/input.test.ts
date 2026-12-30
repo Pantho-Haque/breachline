@@ -70,14 +70,14 @@ describe("keys", () => {
   });
 
   it("rebinds follow the settings, and a key repeat neither re-triggers nor leaks to the page", () => {
-    const keys = { ...DEFAULTS.settings.keys, jump: "KeyJ", buy: "KeyN" };
+    const keys = { ...DEFAULTS.settings.keys, jump: "KeyJ", buy: "KeyU" };
     const { c, hooks } = make({ keys });
     lock();
     fire("keydown", { code: "Space" });
     expect(c.sample().jump).toBe(false);
     fire("keydown", { code: "KeyJ" });
     expect(c.sample().jump).toBe(true);
-    fire("keydown", { code: "KeyN" }); fire("keydown", { code: "KeyN", repeat: true });
+    fire("keydown", { code: "KeyU" }); fire("keydown", { code: "KeyU", repeat: true });
     expect(hooks.buy).toBe(1);
     expect(prevented).toBe(3); // the repeat is still swallowed (no page scroll / browser shortcut)
   });
@@ -445,12 +445,14 @@ describe("tactical map pings", () => {
   });
 });
 
-describe("a quick tap on use", () => {
+describe("a quick tap on a key", () => {
   it("shorter than a step still counts, once", () => {
     const { c } = make();
     lock();
     fire("keydown", { code: DEFAULT_KEYS.use }); fire("keyup", { code: DEFAULT_KEYS.use });
     expect([c.sample().use, c.sample().use]).toEqual([true, false]);
+    fire("keydown", { code: DEFAULT_KEYS.drop }); fire("keyup", { code: DEFAULT_KEYS.drop });
+    expect([c.sample().drop, c.sample().drop]).toEqual([true, false]);
     c.dispose();
   });
 });
@@ -459,7 +461,7 @@ describe("every action, rebound", () => {
   /** What one action does when its key goes down, as Controls reports it (comms and tacmap: their own listeners). */
   const effect = (c: Controls, hooks: { buy: number; board: boolean[] }) => {
     const s = c.sample();
-    return JSON.stringify({ mx: s.mx, mz: s.mz, jump: s.jump, crouch: s.crouch, walk: s.walk, reload: s.reload, use: s.use, inspect: c.inspect, ping: s.ping, drop: s.drop, reset: s.reset, dropCharge: s.dropCharge, ability: s.ability, slot: c.slot, buy: hooks.buy, board: hooks.board.join() });
+    return JSON.stringify({ ads: c.ads, fire: s.fire, mx: s.mx, mz: s.mz, jump: s.jump, crouch: s.crouch, walk: s.walk, reload: s.reload, use: s.use, inspect: c.inspect, ping: s.ping, drop: s.drop, reset: s.reset, dropCharge: s.dropCharge, ability: s.ability, slot: c.slot, buy: hooks.buy, board: hooks.board.join() });
   };
   const own = (a: Action) => a === "comms" || a === "tacmap";
 
@@ -467,7 +469,7 @@ describe("every action, rebound", () => {
     for (const a of Object.keys(DEFAULT_KEYS) as Action[]) {
       if (own(a)) continue;
       const base = make();
-      const from = a === "knife" ? "sidearm" : "knife"; // a primary to switch to, a slot the number key changes
+      const from = a === "aim" ? "primary" : a === "knife" ? "sidearm" : "knife"; // a primary to switch to, a slot the number key changes
       base.c.sync(player("lancer", from));
       lock();
       const idle = effect(base.c, base.hooks);

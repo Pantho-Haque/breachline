@@ -21,6 +21,10 @@ const SLOTS = new Set(["primary", "sidearm", "knife"]);
 const KEYS = new Set(["C", "Q", "E", "X"]);
 const BOT_NAMES = ["Rakib", "Shuvo", "Tanvir", "Nila", "Mitu", "Jamal"];
 
+/** Commands that act on the press, and so must survive a drained backlog. */
+const TAPS = ["use", "ping", "drop", "dropCharge", "call", "mark"] as const;
+const LET_GO = 15; // ticks (0.5 s) of silence before a held use key counts as released
+
 /** Never trust a client message: clamp numbers, whitelist enums. */
 export function parseInput(x: unknown): InputCommand | null {
   if (!x || typeof x !== "object") return null;
@@ -74,6 +78,8 @@ export class RoomCore {
   private flow = new Map<string, { sent: number; got: number; events: GameEvent[] }>();
   private pending: GameEvent[] = [];
   private ticks = 0;
+  /** ticks in a row without a command, for each player */
+  private silent = new Map<string, number>();
   /** what the bots last decided (they think every other tick) */
   botInputs: Record<string, InputCommand> = {};
 
@@ -98,6 +104,7 @@ export class RoomCore {
     const p = this.m.players.find((x) => x.id === pid);
     if (p) p.bot = true;
     this.queues.delete(pid);
+    this.silent.delete(pid);
     this.sent.delete(pid);
     this.flow.delete(pid);
   }
@@ -109,7 +116,7 @@ export class RoomCore {
    * A raw message from a player's connection (never trusted): at most 4 KB and `hz` × 2 a second, then commands or a
    * shop action. Anything else is dropped. `now` in ms.
    */
-  message(pid: string, data: unknown, now: number, hz = 20) {
+  message(pid: string, data: unknown, now: number, hz = 30) {
     if (typeof data !== "string" || data.length > 4096) return;
     const r = this.rate.get(pid) ?? { at: now, n: 0 };
     if (now - r.at > 1000) { r.at = now; r.n = 0; }
@@ -138,9 +145,16 @@ export class RoomCore {
       for (const [pid, q] of this.queues) {
         const p = m.players.find((x) => x.id === pid);
         if (!p) continue;
-        while (q.length > NET.queueTarget) stepPlayer(m, p, q.next()!, NET.tick); // a backlog: drain it now
-        const c = q.next();
-        if (c) inputs[pid] = c; else skip.add(pid); // nothing yet: hold (never guess: the client predicted exactly its own)
+        const tap: Partial<InputCommand> = {}; // presses in the drained commands: a one-tick tap of F or G still counts
+        while (q.length > NET.queueTarget) { // a backlog: drain it now
+          const c = q.next()!;
+          for (const k of TAPS) if (c[k] !== undefined && c[k] !== false) (tap as Record<string, unknown>)[k] = c[k];
+          stepPlayer(m, p, c, NET.tick);
+        }
+        const c = q.next(), quiet = c ? 0 : (this.silent.get(pid) ?? 0) + 1;
+        this.silent.set(pid, quiet);
+        if (c) inputs[pid] = { ...c, ...tap };
+        else { skip.add(pid); if (quiet > LET_GO) p.prevUse = false; } // nothing yet: hold (never guess: the client predicted exactly its own)
       }
       step(m, NET.tick, inputs, skip);
     } catch (err) { this.log("step", err); m.events = []; }

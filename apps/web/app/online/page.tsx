@@ -21,7 +21,7 @@ function Online() {
     if (inside) void import("@/components/Game").then(() => import("@/components/HeroStage")).then((m) => m.sharedAssets().assets).catch(() => {}); // the match screen shows a failure, with a retry
   }, [inside, router]);
   // the host started: everyone to the match
-  useEffect(() => { if (party?.match) router.push(`/play?${new URLSearchParams({ online: party.match, map: party.map })}`); }, [party, party?.match, router]);
+  useEffect(() => { if (party?.match) router.push(`/play?${new URLSearchParams({ online: party.match, map: party.map, mode: party.mode })}`); }, [party, party?.match, router]);
 
   if (inside && party!.phase === "select") return <PartySelect party={party!} />;
   if (inside && party!.phase === "match") return <main className="online"><div className="party-wait" role="status"><i className="party-spin" aria-hidden="true" /><b>Opening the match…</b></div></main>;
