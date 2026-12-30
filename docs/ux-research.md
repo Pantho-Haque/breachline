@@ -1,6 +1,6 @@
 # Who plays, and what the interface owes them
 
-Research of 28 December 2026 for the new interface ([ui-plan.md](ui-plan.md)). **Try the result:** `pnpm dev`, then `http://localhost:3200/dev/ui`. A friend's challenge: `http://localhost:3200/dev/ui/duel?m=mirpur&s=9&d=easy&n=Rafi&h=mama&p=1225`.
+Research of 28 December 2026 for the new interface ([ui-plan.md](ui-plan.md)). **Built on 29 December.** `pnpm dev`, then `http://localhost:3200`. A friend's challenge: `http://localhost:3200/duel?m=mirpur&s=9&d=easy&n=Rafi&h=mama&p=1225`.
 
 **This is desk research and measurements of our own game. No player was interviewed.** What only players can answer is at the end, with a test for it.
 
@@ -25,7 +25,7 @@ How sure: **A** read at the source, or measured by us. **B** seen only in a sear
 
 Measured on the shipping game, 28 December 2026.
 
-| What | Today | In the prototype |
+| What | Before | Now |
 |---|---|---|
 | Friend's link at 360×640 (a small phone inside a chat app's browser): the button | bottom edge at 656 px of 640, **cut off** | 391 to 451 px, always whole |
 | Words on that page | 36 English, 6 Bangla | one language, your choice |
@@ -49,7 +49,7 @@ One mistake of our own: the first version of the new look made the fire button w
 5. **Dhaka first in 3v3 too.** It used to pick any map, often one with no link to Dhaka.
 6. **Two choices for thumbs** instead of a page of sliders; the sliders stay below for those who want them.
 
-Left out of the prototype on purpose: naming an enemy after a friend. It is a good joke, but it was a form field before the first game. It could come back later.
+Left out on purpose: naming an enemy after a friend. It is a good joke, but it was a form field before the first game. It could come back later.
 
 ## What this cannot tell us
 

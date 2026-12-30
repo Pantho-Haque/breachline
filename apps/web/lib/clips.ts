@@ -1,5 +1,5 @@
-// Dev-only: every finished video is kept on this device by itself, the last six, so leaving the result page loses nothing.
-// The Record page shows them. Browser storage: clearing the site's data clears them, the download button is for good.
+// Every finished duel video is kept on this device by itself, the last six, so leaving the result page loses nothing.
+// Career on the menu shows them. Browser storage: clearing the site's data clears them, the download button is for good.
 const STORE = "tokkor-my-videos", KEEP = 6;
 export interface Kept { key: string; player: string; score: number; at: number; blob: Blob }
 

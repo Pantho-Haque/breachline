@@ -52,8 +52,8 @@ export function PracticePanel({ s, keys, act }: { s: HudState; keys: Settings["k
           ))}
         </ul>
         <footer>
-          <span className={o.refill ? "on" : ""}>Refill {o.refill ? "instant" : "normal"}</span>
-          <span className={o.ult ? "on" : ""}>Ult {o.ult ? "always ready" : "earned by play"}</span>
+          <span className={o.refill ? "on" : ""}>{`Refill ${o.refill ? "instant" : "normal"}`}</span>
+          <span className={o.ult ? "on" : ""}>{`Ult ${o.ult ? "always ready" : "earned by play"}`}</span>
           <span><kbd>{keyLabel(keys.reset)}</kbd> reset</span>
         </footer>
         {hit.length > 0 && (

@@ -167,7 +167,7 @@ try {
   page.on("pageerror", (e) => console.error("pageerror:", e.message.slice(0, 300)));
   await page.goto(`${BASE}/how-to-play`);
   await page.evaluate((preset) => {
-    localStorage.clear();
+    localStorage.clear(); localStorage.setItem("tokkor:v1:lang", "en");
     const s = JSON.parse(localStorage.getItem("tokkor:v1:settings") ?? "{}");
     localStorage.setItem("tokkor:v1:settings", JSON.stringify({ ...s, preset }));
     localStorage.setItem("tokkor:v1:profile", JSON.stringify({ name: "Tester", hero: "rider", difficulty: "hard", mode: "standard" }));

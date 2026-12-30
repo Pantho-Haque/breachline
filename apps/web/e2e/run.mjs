@@ -536,10 +536,9 @@ async function main() {
   await scenario("HUD: minimap, compass, objective, weapon stack, vitals, timer", async (page) => {
     await match(page);
     await clickToPlay(page);
-    for (const sel of [".minimap", ".compass", ".obj-side", ".stack", ".vitals", ".top .timer", ".abar", ".ammo"]) {
+    for (const sel of [".minimap", ".obj-line", ".stack", ".vitals", ".top .timer", ".abar", ".ammo"]) {
       assert.ok(await page.locator(sel).first().isVisible(), `${sel} visible`);
     }
-    assert.ok(await page.locator(".compass .mark").count() > 0, "compass shows site marks");
     assert.ok((await page.locator(".map-loc").textContent()).trim().length > 0, "minimap names where you are");
   });
 
@@ -669,7 +668,6 @@ async function main() {
       note(`${mode}: you at (${before.x.toFixed(1)}, ${before.z.toFixed(1)}), ping at (${ping.x.toFixed(1)}, ${ping.z.toFixed(1)})`);
       assert.ok(ping.x > before.x + 1 && Math.abs(ping.z - before.z) < 1, `${mode}: the ping is right of you, where the cursor went`);
       assert.equal(await bl(page, () => window.__bl.me.shots), before.shots, `${mode}: the click didn't shoot`);
-      await page.locator(".compass .mark.ping").first().waitFor({ timeout: 10_000 });
       await until(page, () => window.__bl.renderer.pingObjs.size > 0, null, 10_000);
       await page.keyboard.up("KeyM");
       await page.locator(".tacmap").waitFor({ state: "hidden", timeout: 10_000 });
@@ -715,7 +713,7 @@ async function main() {
     await page.waitForTimeout(400);
     const r = await bl(page, () => {
       const a = document.querySelector(".minimap").getBoundingClientRect();
-      return [...document.querySelectorAll(".obj-row > *")].map((e) => e.getBoundingClientRect()).filter((b) => b.left < a.right && b.top < a.bottom).length;
+      return [...document.querySelectorAll(".obj-row > *")].map((e) => e.getBoundingClientRect()).filter((b) => b.width && b.left < a.right && b.top < a.bottom).length;
     });
     assert.equal(r, 0, "objective row overlaps the minimap");
   });
@@ -1200,7 +1198,7 @@ async function main() {
     // the friend
     await fresh(page, { profile: { name: "Nadia", hero: "ammu", difficulty: "hard" } });
     await page.goto(link);
-    await expectText(page.locator(".nx-dare"), /Rafi scored in \w+\s*625/);
+    await expectText(page.locator(".nx-dare"), /Rafi scored in [\w ]+\s*625/);
     assert.match(await page.locator('meta[property="og:title"]').getAttribute("content"), /Rafi.*625/, "the link's preview says whose score it is");
     const second = await play("Play");
     assert.deepEqual(second, first, "same map, same spots, same dice, another hero");

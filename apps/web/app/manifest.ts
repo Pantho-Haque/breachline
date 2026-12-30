@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "টক্কর · Tokkor", short_name: "টক্কর", description: "Dhaka's hero shooter: 75-second duels with friends.",
     id: "/", start_url: "/", scope: "/", display: "fullscreen", display_override: ["fullscreen", "standalone"], orientation: "landscape",
-    background_color: "#080b10", theme_color: "#080b10", categories: ["games"],
+    background_color: "#0c0d0f", theme_color: "#0c0d0f", categories: ["games"],
     icons: [
       { src: "/ui/app-192.png", sizes: "192x192", type: "image/png" },
       { src: "/ui/app-512.png", sizes: "512x512", type: "image/png" },

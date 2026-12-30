@@ -1,10 +1,10 @@
 # The end of a duel
 
-Written 28 December 2026. Status: **prototype, waiting for the owner's approval.** Players still see the old page.
+Written 28 December 2026. Approved and **in the game since 29 December 2026.**
 
-**See it:** `pnpm dev`, open `http://localhost:3200/dev/ui`, press খেলা and play one duel (75 seconds). To see it against a friend's score, start from `http://localhost:3200/dev/ui/duel?m=mirpur&s=9&d=easy&n=Rafi&h=mama&p=1225`. Get at least one kill: no kill, no video.
+**See it:** `pnpm dev`, open `http://localhost:3200`, press খেলো and play one duel (75 seconds). To see it against a friend's score, start from `http://localhost:3200/duel?m=mirpur&s=9&d=easy&n=Rafi&h=mama&p=1225`. Get at least one kill: no kill, no video.
 
-This is step 1 of the whole plan in [ui-plan.md](ui-plan.md).
+Every state as a picture, and the video playing: `pnpm test:tour`, then open `tour/index.html`. The rest of the interface: [ui-plan.md](ui-plan.md).
 
 | Won, video being made | Won, saved and copied |
 |---|---|
@@ -57,41 +57,27 @@ Read as search summaries, not whole articles, so treat them as pointers. We foun
 | Players get annoyed when the next match is hard to reach | [Game Developer](https://gamedeveloper.com/design/how-post-game-screens-keep-us-playing-or-don-t-) | "Again" is always one tap |
 | An export that holds the screen makes people complain | [Adobe forum](https://community.adobe.com/feature-requests-681/p-make-it-possible-to-close-screen-or-exit-app-during-export-661924) | Nothing is blocked while it films |
 
-## How the prototype works
+## Where it is in the code
 
-It is a layer, so the shipping code did not change. All in [`apps/web/app/dev/ui`](../apps/web/app/dev/ui), development only.
+| File | What |
+|---|---|
+| `components/DuelResult.tsx` | The page: the rows, the buttons, filming, the pictures, sending |
+| `lib/clips.ts` | Keeps the videos (browser Cache storage, `tokkor-my-videos`, last six), names the files, saves and shares them |
+| `app/page.tsx` | তোমার ভিডিও in রেকর্ড |
+| `app/look.css` | The `.rs-*` rules. Their `@keyframes` stay outside the big `:root` block: inside it they broke the colours once |
 
-- `result.tsx` waits for the old page (`.duel-over`), hides it and draws the new one. The old page keeps running underneath: it still films and draws the posters. The new one reads its scores, reads its progress and presses its buttons.
-- `clips.ts` keeps the videos (browser Cache storage, `tokkor-my-videos`, last six) and names the files.
-- `page.dev.tsx` shows the kept videos in রেকর্ড.
-- The look is the last section of `ui-next.css`, classes `.rs-*`. Don't move its `@keyframes` inside the big `:root` block: that broke the colours once.
-
-## Building it for real
-
-Only after approval. One change, one pull request.
-
-1. **`lib/clips.ts`**: move `clips.ts` there, with a test: file names (Bangla, empty, `../`, very long), the seventh video drops the oldest, a full or closed storage does not break the page.
-2. **`components/DuelResult.tsx`**: replace its page with the one in `result.tsx`. Keep its filming, posters and link code. Delete the bridge: `propsOf`, `look`, `watchResult`, the hidden page, and the 150 ms timer. Progress and the finished file become ordinary state.
-3. **Remember finished videos** per character in that component, and release them (`URL.revokeObjectURL`) when the page closes.
-4. **`share()`**: no silent switch to "link copied". No share sheet means save and copy, both with a tick.
-5. **`components/duel.css`**: bring in the `.rs-*` rules, delete the `.duel-*` rules nothing uses any more. The party's duel page uses some of them: look before deleting.
-6. **The party** (`components/PartyRoom.tsx`) is shown inside today's page. If it becomes a button (see Open), its small version (`compact`) goes; if it stays, it needs a place here.
-7. **`app/page.tsx`**: তোমার ভিডিও in Career.
-8. **`e2e/duel.mjs`** reads the old page's words and classes (`Challenge a friend`, `Copy link`, `.duel-head h2`, `.duel-score b`, `.duel-chip`). Move those checks, and add: the file is called `tokkor-with-Nadia`, the wait screen moves on by itself, the video is in Career after a reload, going back to a character does not film again.
-9. Delete `app/dev/ui/result.tsx` and `clips.ts`, then update this page, [ui-plan.md](ui-plan.md), [characters.md](characters.md) (it describes the video) and [decisions.md](decisions.md).
-
-**Done when** `pnpm test`, `pnpm test:duel` and `pnpm test:online` pass, nothing is cut off from 640×360 to 1920×1080 or upright at 360×640, and one person has saved and sent a video from a real Android phone.
+A finished video is remembered per character while the page is open, so going back to one does not film again. Without a share sheet, sending saves the file and copies the link, and both show a tick.
 
 ## Tested
 
-In Chrome, 28 December, with real duels and simulated touch: won (800×360, 640×360), lost (1440×810, 360×640, and 800×360 in English), alone (1440×810), no kill (844×390). Checked each time that applied: nothing needs scrolling, the wait and leaving screens, the saved file's name, the copied link, going back to a finished video, the video in Career. The video took 10 to 16 seconds.
+`pnpm test:duel` plays real duels and checks: who won and by how much, the file's name (`tokkor-with-…`), the copied link, the wait screen that moves on by itself, leaving without the video, the video in রেকর্ড after a reload, going back to a character, a slow line and no line, and that nothing is cut off from 640×360 to 1920×1080 or upright at 360×640. `lib/clips.test.ts` covers odd names, the seventh video and a storage that is full or closed.
 
 **Not tested:** a real phone, an iPhone, the browser inside Messenger or Facebook, the real share sheet with a video, a level score, a full disk.
 
 ## Open
 
 - Someone who has not typed a name is called "Player", and that is **printed in the video**. Ask for the name before the first video, or leave the name out of it?
-- **The party.** Today's page has the whole party beside the score. Here it is one button (একসাথে, with the number of people when a party is open) that leads to the party page. Fewer things on the page, one tap more for friends who are playing together. Is that right?
+- **The party** is one button here (একসাথে) that leads to the party page; it used to sit beside the score. One tap more for friends who play together. Watch whether they find it.
 - Browsers may delete kept videos when the phone is full, and private windows forget them. Download is the only safe copy.
 - A native speaker must read the Bangla.
 - The text that goes along with the link is Bangla even when the game is in English.

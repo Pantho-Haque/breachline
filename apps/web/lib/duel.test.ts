@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DUEL_MAPS, duelQuery, duelScore, filmTitle, newDuel, parseDuel, type Duel } from "./duel";
+import { DUEL_MAPS, duelQuery, duelScore, newDuel, parseDuel, type Duel } from "./duel";
 
 const read = (s: string) => parseDuel(new URLSearchParams(s));
 
@@ -24,15 +24,6 @@ describe("duel links", () => {
 it("scores kills, headshots and deaths, never below zero", () => {
   expect(duelScore({ kills: 6, headshots: 3, deaths: 2 })).toBe(625);
   expect(duelScore({ kills: 0, headshots: 0, deaths: 5 })).toBe(0);
-});
-
-it("names the film after how it went", () => {
-  const s = { kills: 5, deaths: 2, headshots: 1, accuracy: 30, score: 475 };
-  expect(filmTitle("mirpur", s)).toBe("মিরপুরের রংবাজ");
-  expect(filmTitle("uttara", { ...s, kills: 9 })).toBe("উত্তরার বাঘ");
-  expect(filmTitle("mirpur", { ...s, kills: 0 })).toBe("শান্তির দূত");
-  expect(filmTitle("mirpur", s, { name: "R", hero: "mama", score: 400 })).toBe("মধুর প্রতিশোধ");
-  expect(filmTitle("mirpur", { ...s, deaths: 8 }, { name: "R", hero: "mama", score: 900 })).toBe("মরেও মরি না");
 });
 
 it("plays where the player asked, or anywhere", () => {

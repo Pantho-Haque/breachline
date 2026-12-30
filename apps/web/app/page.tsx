@@ -1,196 +1,169 @@
 "use client";
-import { pub } from "@/lib/pub";
-import { canInstall, install, onInstall } from "@/lib/install";
+// The menu. Play starts a duel at once; the hero, the place and the language are one tap each (docs/ux-research.md says why).
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { HEROES, MAPS, MODES, heroById, type Difficulty, type Mode } from "@tokkor/game";
+import { Logo } from "@/components/Logo";
+import { MapTiles } from "@/components/MapTiles";
+import { MasteryList } from "@/components/Mastery";
 import { Portrait } from "@/components/Portrait";
 import { SettingsPanel } from "@/components/SettingsPanel";
-import { MapTiles, mapLabel } from "@/components/MapTiles";
-import { Logo } from "@/components/Logo";
+import type { LoadState } from "@/components/HeroStage";
+import { DUEL_MAPS, PLACE, duelQuery, newDuel, type DuelMap } from "@/lib/duel";
+import { goFull } from "@/lib/fullscreen";
+import { canInstall, install, onInstall } from "@/lib/install";
+import { clipFile, keptClips, saveFile, type Kept } from "@/lib/clips";
+import { placeName, setLang, useLang } from "@/lib/lang";
+import { levelOf, today } from "@/lib/progress";
+import { pub } from "@/lib/pub";
 import { DEFAULTS, load, pickMap, save, type MatchRecord, type Profile, type Settings, type Stats } from "@/lib/storage";
+import { isTouch } from "@/lib/touch";
 import { music, uiHandlers, uiSound } from "@/client/music";
 import { setMuted } from "@/client/audio";
-import { levelOf, today } from "@/lib/progress";
-import { STEPS } from "@/client/tutorial";
-import { MasteryList } from "@/components/Mastery";
 import "./home.css";
-import { goFull } from "@/lib/fullscreen";
 
-// Three.js stays out of the first paint; the hero fades in once the models are loaded (and cached for the match).
 const HeroStage = dynamic(() => import("@/components/HeroStage").then((m) => m.HeroStage), { ssr: false });
-
 type Tab = "play" | "career" | "settings";
-const TABS: [Tab, string][] = [["play", "Play"], ["career", "Career"], ["settings", "Settings"]];
 const mapName = (id: string) => (MAPS as Record<string, { name: string }>)[id]?.name ?? id;
-
-/** The heroes standing at the edge of a card. */
-const Art = ({ heroes }: { heroes: string[] }) => <span className="home-art" aria-hidden="true">{heroes.map((h) => <img key={h} src={pub(`/portraits/${h}-card.webp`)} alt="" />)}</span>;
+const BIG = ["fire", "aim", "jump", "crouch", "reload", "swap"]; // the thumb buttons "large" grows, as far as they go without touching
 
 export default function Menu() {
   const router = useRouter();
+  const { lang, t } = useLang();
   const [tab, setTab] = useState<Tab>("play");
+  const [setup, setSetup] = useState(false);
+  const [touch, setTouch] = useState(false);
   const [profile, setProfile] = useState<Profile>(DEFAULTS.profile);
   const [settings, setSettings] = useState<Settings>(DEFAULTS.settings);
-  const [history, setHistory] = useState<MatchRecord[]>([]);
   const [stats, setStats] = useState<Stats>(DEFAULTS.stats);
   const [mastery, setMastery] = useState<Record<string, number>>({});
-  const [touch, setTouch] = useState(false);
+  const [best, setBest] = useState(0);
+  const [history, setHistory] = useState<MatchRecord[]>([]);
+  const [clips, setClips] = useState<(Kept & { url: string })[]>([]);
+  useEffect(() => {
+    if (tab !== "career") return;
+    let urls: string[] = [], gone = false;
+    void keptClips().then((k) => { if (gone) return; const list = k.map((c) => ({ ...c, url: URL.createObjectURL(c.blob) })); urls = list.map((c) => c.url); setClips(list); });
+    return () => { gone = true; setClips([]); for (const u of urls) URL.revokeObjectURL(u); };
+  }, [tab]);
   const [app, setApp] = useState<ReturnType<typeof canInstall>>(null);
   useEffect(() => { const on = () => setApp(canInstall()); on(); return onInstall(on); }, []);
-  const [showcase, setShowcase] = useState(0);
-  const [setup, setSetup] = useState(false); // choosing the mode, the bots and the map
-  const [code, setCode] = useState(""); // a friend's party code, joined straight from here
+  const [files, setFiles] = useState<LoadState | null>(null);
   useEffect(() => {
     const p = load("profile");
-    setProfile(p); setSettings(load("settings")); setHistory(load("history")); setStats(load("stats")); setMastery(load("mastery"));
-    setShowcase(Math.max(0, HEROES.findIndex((h) => h.id === p.hero)));
-    setTouch(matchMedia("(pointer: coarse)").matches && !matchMedia("(pointer: fine)").matches);
-    router.prefetch("/select");
+    setProfile(p); setSettings(load("settings")); setStats(load("stats")); setHistory(load("history")); setMastery(load("mastery")); setTouch(isTouch());
+    setBest(Math.max(0, ...Object.values(load("best"))));
+    router.prefetch("/play"); router.prefetch("/select");
+    if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return; // asked the browser to spare data
+    let off = () => {}, gone = false;
+    void import("@/components/HeroStage").then((m) => { if (gone) return; const j = m.sharedAssets(setFiles); off = j.off; j.assets.catch(() => {}); }, () => {});
+    return () => { gone = true; off(); };
   }, [router]);
-  // The backdrop hero changes every few seconds.
-  useEffect(() => {
-    const id = setInterval(() => setShowcase((i) => (i + 1) % HEROES.length), 7000);
-    return () => clearInterval(id);
-  }, []);
-  const updateProfile = (p: Profile) => { setProfile(p); save("profile", p); };
-  const updateSettings = (s: Settings) => { setSettings(s); save("settings", s); };
-  // Music and UI blips follow the settings; music starts on the first click or key (the browser's autoplay rule).
-  useEffect(() => {
-    music.want(settings.musicVolume, settings.menuSound);
-    uiSound.volume = settings.menuSound ? settings.volume : 0;
-    setMuted(!settings.menuSound); // the master mute: matches too
-  }, [settings.musicVolume, settings.menuSound, settings.volume]);
-  const hero = HEROES[showcase]!;
-  const lvl = levelOf(stats.xp);
+  useEffect(() => { music.want(settings.musicVolume, settings.menuSound); uiSound.volume = settings.menuSound ? settings.volume : 0; setMuted(!settings.menuSound); }, [settings.musicVolume, settings.menuSound, settings.volume]);
 
-  const mode = MODES[profile.mode] ?? MODES.standard;
-  const scene = !touch && Object.hasOwn(MAPS, profile.map) ? profile.map : "mirpur"; // Random and the duel: Dhaka
-  const kd = stats.deaths ? (stats.kills / stats.deaths).toFixed(2) : stats.kills;
-  const play = () => {
-    const pick = profile.mode !== "deathmatch"; // the others go through hero select; deathmatch goes straight in with the last hero
-    if (!pick) { music.fadeOut(); goFull(); }
-    router.push(pick ? "/select" : `/play?${new URLSearchParams({ mode: profile.mode, hero: profile.hero, difficulty: profile.difficulty, map: pickMap(profile) })}`);
+  const me = (p: Partial<Profile>) => { const next = { ...profile, ...p }; setProfile(next); save("profile", next); };
+  const set = (s: Settings) => { setSettings(s); save("settings", s); };
+  const hero = heroById(profile.hero), place = DUEL_MAPS.find((m) => m === profile.map) ?? "mirpur", lvl = levelOf(stats.xp);
+  const duel = () => { music.fadeOut(); goFull(); router.push(`/play?duel=1&hero=${hero.id}&${duelQuery(newDuel(profile.difficulty, Math.random, place))}`); };
+  const bots = () => {
+    if (profile.mode !== "deathmatch") return router.push("/select");
+    music.fadeOut(); goFull(); router.push(`/play?${new URLSearchParams({ mode: profile.mode, hero: profile.hero, difficulty: profile.difficulty, map: pickMap(profile) })}`);
   };
-  const join = () => router.push(`/online?code=${code}&join=1`);
+  const thumbs = settings.touch, large = BIG.every((k) => thumbs.layout[k]?.s === 1.15);
+  const grow = (big: boolean) => set({ ...settings, touch: { ...thumbs, layout: { ...thumbs.layout, ...Object.fromEntries(BIG.map((k) => [k, { ...(thumbs.layout[k] ?? { x: 0, y: 0 }), s: big ? 1.15 : 1 }])) } } });
+  const loaded = files?.phase === "done", mb = files?.total ? (files.total / 1048576).toFixed(0) : null;
 
   return (
-    <main className="home" data-tab={tab} style={{ ["--hero" as string]: hero.color }} {...uiHandlers}>
-      <div className="home-scene" key={scene} style={{ backgroundImage: `url(${pub(`/ui/scenes/${scene}.webp`)})` }} aria-hidden="true" />
+    <main className="home nx" data-tab={tab} data-setup={setup || undefined} style={{ ["--hero" as string]: hero.color }} {...uiHandlers}>
+      <div className="home-scene" key={place} style={{ backgroundImage: `url(${pub(`/ui/scenes/${place}.webp`)})` }} aria-hidden="true" />
       <HeroStage hero={hero.id} className="home-hero" />
-      <div className="home-tag" key={hero.id} aria-hidden="true"><b>{hero.name}</b><span>{hero.role}</span></div>
-
       <header className="home-top">
         <h1 className="home-logo" aria-label="টক্কর, Tokkor"><Logo /></h1>
-        <nav className="home-nav" aria-label="Menu">
-          {TABS.map(([id, label]) => (
-            <button key={id} type="button" className="home-tab" aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>
+        <nav className="home-nav" aria-label={t("মেনু", "Menu")}>
+          {([["play", t("খেলা", "Play")], ["career", t("রেকর্ড", "Career")], ["settings", t("সেটিংস", "Settings")]] as [Tab, string][]).map(([id, label]) => (
+            <button key={id} type="button" className="home-tab" aria-pressed={tab === id} onClick={() => { setTab(id); setSetup(false); }}>{label}</button>
           ))}
-          <button type="button" className="home-tab" onClick={() => router.push("/how-to-play")}>How to Play</button>
+          <Link className="home-tab nx-rules" href="/how-to-play">{t("কীভাবে খেলে", "How to Play")}</Link>
         </nav>
-        <button type="button" className="home-sound" role="switch" aria-checked={settings.menuSound} title="All game sound: menu music, blips and matches (volumes in Settings)"
-          onClick={() => updateSettings({ ...settings, menuSound: !settings.menuSound })}>{settings.menuSound ? "Sound on" : "Sound off"}</button>
-        {/* who you are: callsign, account level and today's first-win bonus */}
-        <aside className="home-card-me" aria-label="You">
-          <b className="home-ring" style={{ ["--xp" as string]: lvl.into / lvl.need }} role="img" aria-label={`Level ${lvl.level}`} title={`Level ${lvl.level}: ${lvl.into.toLocaleString("en")} / ${lvl.need.toLocaleString("en")} XP to level ${lvl.level + 1}`}>{lvl.level}</b>
-          <input aria-label="Callsign" title="Your name in matches: click to change it" value={profile.name} maxLength={16} onChange={(e) => updateProfile({ ...profile, name: e.target.value })} />
-          <div className="home-record">
-            {stats.matches > 0 && <><span><b>{stats.matches}</b> matches</span><span><b>{stats.wins}</b> wins</span><span><b>{kd}</b> K/D</span></>}
-            {stats.winDay !== today() && <em title="Your first win today gives double XP">{stats.matches ? "2× XP" : "First win today: double XP"}</em>}
-          </div>
-        </aside>
+        <button type="button" className="nx-sound" role="switch" aria-checked={settings.menuSound} aria-label={t("শব্দ", "Sound")} title={settings.menuSound ? t("শব্দ চালু", "Sound on") : t("শব্দ বন্ধ", "Sound off")}
+          onClick={() => set({ ...settings, menuSound: !settings.menuSound })}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={settings.menuSound ? "M4 9h4l5-4v14l-5-4H4zM17 8.500a5 5 0 0 1 0 7" : "M4 9h4l5-4v14l-5-4H4zM17 9l5 6M22 9l-5 6"} /></svg></button>
+        <div className="nx-lang" role="radiogroup" aria-label="Language, ভাষা">
+          <button type="button" role="radio" aria-checked={lang === "bn"} lang="bn" onClick={() => setLang("bn")}>বাংলা</button>
+          <button type="button" role="radio" aria-checked={lang === "en"} lang="en" onClick={() => setLang("en")}>English</button>
+        </div>
+        <label className="nx-me">
+          <input aria-label={t("তোমার নাম", "Your name")} value={profile.name} maxLength={16} onChange={(e) => me({ name: e.target.value })} />
+          <small>{t(`লেভেল ${lvl.level}`, `Level ${lvl.level}`)}</small>
+        </label>
       </header>
 
-      <section className="home-main" key={tab}>
-        {tab === "play" && (
-          <>
-            {touch && !setup ? (
-              // a phone starts with the duel: it is quick, and one thumb does it all
-              <section className="home-next home-in" aria-label="Duel">
-                <p className="home-kicker">75-second duel in Dhaka</p>
-                <h2 className="home-title" lang="bn">পাড়ার লড়াই</h2>
-                <p className="home-blurb">Get a funny video of your best kill and dare a friend to beat you.</p>
-                <Link className="home-play" href="/duel"><span>Play</span></Link>
-                <button type="button" className="home-btn home-3v3" onClick={() => { if (profile.mode === "practice") updateProfile({ ...profile, mode: "standard" }); setSetup(true); }}>3v3 against bots</button>
-                <Link className="home-btn home-3v3" href="/online">Play with friends</Link>
-                {app === "ask" && <button type="button" className="home-btn home-app" onClick={install}>Put it on your home screen</button>}
-                {app === "safari" && <p className="home-note">For full screen: press Share, then <b>Add to Home Screen</b>.</p>}
-              </section>
-            ) : (
-              <section className="home-next home-in" aria-label="Play against bots">
-                {setup ? (
-                  <div className="home-setup">
-                    <div className="home-sec"><h2>Your match</h2><div className="seg" role="radiogroup" aria-label="Bot difficulty">
-                      {(["easy", "normal", "hard"] as Difficulty[]).map((d) => (
-                        <button key={d} type="button" role="radio" aria-checked={profile.difficulty === d} onClick={() => updateProfile({ ...profile, difficulty: d })}>{d}</button>
-                      ))}
-                    </div></div>
-                    <div className="home-tiles" role="radiogroup" aria-label="Mode">
-                      {(Object.keys(MODES) as Mode[]).filter((m) => !touch || m !== "practice").map((m) => (
-                        <button key={m} type="button" role="radio" className="home-tile" aria-checked={profile.mode === m} onClick={() => updateProfile({ ...profile, mode: m })}>
-                          <b>{MODES[m].name}</b><small>{MODES[m].blurb}</small>
-                        </button>
-                      ))}
-                    </div>
-                    <MapTiles value={profile.map} onPick={(id) => updateProfile({ ...profile, map: id })} />
-                  </div>
-                ) : (
-                  <>
-                    <p className="home-kicker">{mode.name}{profile.mode !== "practice" && ` · ${profile.difficulty} bots`}</p>
-                    <h2 className="home-title">{mapLabel(profile.map)}</h2>
-                    <p className="home-blurb">{mode.blurb}</p>
-                  </>
-                )}
-                <div className="home-go">
-                  <button type="button" className="home-play" onClick={play}><span>Play</span></button>
-                  <button type="button" className="home-change" aria-expanded={setup} onClick={() => setSetup(!setup)}>{touch ? "Back" : setup ? "Done" : "Change match"}</button>
-                </div>
-              </section>
-            )}
-
-            {/* the other ways to play, one card each; the training comes first until it's finished */}
-            {!touch && !setup && (
-              <div className="home-cards">
-                <Link className="home-pick home-duel home-in" href="/duel">
-                  <Art heroes={["mama"]} />
-                  <b>Beat me <span lang="bn">পাড়ার লড়াই</span></b>
-                  <small>75 seconds in Dhaka, a funny video of your best kill, and a link that dares a friend</small>
-                </Link>
-                {/* online: a party with friends, peer to peer (one of you hosts) */}
-                <section className="home-pick home-in" aria-label="Play online with friends">
-                  <Art heroes={["news", "guard"]} />
-                  <b>With friends</b>
-                  <small>Three a side online, bots fill in</small>
-                  <div className="home-online-row">
-                    <button type="button" className="home-btn" onClick={() => router.push("/online?create=1")}>Create a party</button>
-                    <input aria-label="Party code" placeholder="CODE" value={code} maxLength={6} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} onKeyDown={(e) => e.key === "Enter" && code.length === 6 && join()} />
-                    <button type="button" className="home-btn alt" disabled={code.length !== 6} onClick={join}>Join</button>
-                  </div>
-                </section>
-                <button type="button" className={`home-pick home-train home-in${profile.trained ? " done" : ""}`}
-                  onClick={() => { music.fadeOut(); goFull(); router.push(`/play?${new URLSearchParams({ mode: "practice", tutorial: "1", hero: profile.hero, map: "kiln" })}`); }}>
-                  <Art heroes={["ammu"]} />
-                  <b>{profile.trained ? "Training" : "New here? Start the training"}</b>
-                  <small>{profile.trained ? "Replay the basics on the range" : `${STEPS.length} short steps: move, shoot, aim, abilities. About 3 minutes`}</small>
-                </button>
-              </div>
-            )}
-          </>
+      <section className="home-main">
+        {tab === "play" && !setup && (
+          <div className="nx-play">
+            <h2>{t(`${PLACE[place][2]} লড়াই`, `Fight in ${placeName(place, "en")}`)}</h2>
+            <p>{t("75 সেকেন্ড। তারপর বন্ধুকে বলো, পারলে হারাও।", "75 seconds. Then dare a friend to beat you.")}{best > 0 && <b> {t(`তোমার সেরা ${best.toLocaleString("en")}`, `Your best: ${best.toLocaleString("en")}`)}</b>}</p>
+            <div className="nx-places" role="radiogroup" aria-label={t("কোথায়", "Where")}>
+              {DUEL_MAPS.map((m: DuelMap) => <button key={m} type="button" role="radio" aria-checked={place === m} onClick={() => me({ map: m })}>{t(PLACE[m][0], placeName(m, "en"))}</button>)}
+            </div>
+            <button type="button" className="home-play" onClick={duel}><span>{t("খেলো", "Play")}</span></button>
+            <p className="nx-data" role="status">{files?.phase === "failed" ? t("গেম নামেনি। নেট দেখে আবার চেষ্টা করো।", "The game did not download. Check your connection and reload.")
+              : loaded ? t("গেম রেডি", "Ready to play")
+              : mb ? t(`গেম নামছে, ${mb} MB (শুধু প্রথমবার): ${Math.min(99, Math.floor(100 * files!.loaded / files!.total))}%`, `Getting the game, ${mb} MB (first time only): ${Math.min(99, Math.floor(100 * files!.loaded / files!.total))}%`) : " "}</p>
+            <div className="nx-more">
+              <Link className="home-btn" href="/online">{t("বন্ধুদের সাথে", "With friends")}</Link>
+              <button type="button" className="home-btn" onClick={() => { me({ mode: profile.mode === "practice" ? "standard" : profile.mode, map: profile.map === "random" ? place : profile.map }); setSetup(true); }}>{t("3v3, বটের সাথে", "3v3 against bots")}</button>
+              {!touch && <button type="button" className={`home-btn nx-train${profile.trained ? "" : " new"}`} onClick={() => { music.fadeOut(); goFull(); router.push(`/play?${new URLSearchParams({ mode: "practice", tutorial: "1", hero: profile.hero, map: "kiln" })}`); }}>{t("শেখো", "Training")}</button>}
+            </div>
+            {app === "ask" && <button type="button" className="nx-app" onClick={install}>{t("ফোনের হোম স্ক্রিনে রাখো", "Put it on your home screen")}</button>}
+            {app === "safari" && <p className="nx-app">{t("ফুল স্ক্রিনে খেলতে: Share, তারপর Add to Home Screen", "For full screen: press Share, then Add to Home Screen")}</p>}
+          </div>
         )}
-
+        {tab === "play" && setup && (
+          <div className="home-next">
+            <div className="home-setup">
+              <div className="home-sec"><h2>Your match</h2><div className="seg" role="radiogroup" aria-label="Bot difficulty">
+                {(["easy", "normal", "hard"] as Difficulty[]).map((d) => <button key={d} type="button" role="radio" aria-checked={profile.difficulty === d} onClick={() => me({ difficulty: d })}>{d}</button>)}
+              </div></div>
+              <div className="home-tiles" role="radiogroup" aria-label="Mode">
+                {(Object.keys(MODES) as Mode[]).filter((m) => !touch || m !== "practice").map((m) => (
+                  <button key={m} type="button" role="radio" className="home-tile" aria-checked={profile.mode === m} onClick={() => me({ mode: m })}><b>{MODES[m].name}</b><small>{MODES[m].blurb}</small></button>
+                ))}
+              </div>
+              <MapTiles value={profile.map} onPick={(id) => me({ map: id })} />
+            </div>
+            <div className="home-go">
+              <button type="button" className="home-play" onClick={bots}><span>{t("খেলো", "Play")}</span></button>
+              <button type="button" className="home-change" onClick={() => setSetup(false)}>Back</button>
+            </div>
+          </div>
+        )}
+        {tab === "play" && !setup && (
+          <div className="nx-hero">
+            <b>{t(hero.bn, hero.name)}</b>
+            <div role="radiogroup" aria-label={t("তোমার হিরো", "Your hero")}>
+              {HEROES.map((h) => (
+                <button key={h.id} type="button" role="radio" aria-checked={h.id === hero.id} aria-label={t(h.bn, h.name)} title={t(h.bn, h.name)} onClick={() => me({ hero: h.id })}><img src={pub(`/portraits/${h.id}-bust.webp`)} alt="" /></button>
+              ))}
+            </div>
+          </div>
+        )}
         {tab === "career" && (
-          <div className="home-card home-in">
+          <div className="home-card">
             <h2>Career</h2>
             <div className="home-stats">
-              <span><b>{stats.matches}</b><small>matches</small></span>
-              <span><b>{stats.wins}</b><small>wins</small></span>
-              <span><b>{stats.losses}</b><small>losses</small></span>
-              <span><b>{kd}</b><small>K/D</small></span>
+              <span><b>{best.toLocaleString("en")}</b><small>{t("ডুয়েলে সেরা", "best duel")}</small></span>
+              <span><b>{stats.matches}</b><small>matches</small></span><span><b>{stats.wins}</b><small>wins</small></span>
+              <span><b>{stats.deaths ? (stats.kills / stats.deaths).toFixed(2) : stats.kills}</b><small>K/D</small></span>
               <span><b>{stats.kills ? Math.round((stats.headshots / stats.kills) * 100) : 0}%</b><small>HS kills</small></span>
               <span><b>{stats.shots ? Math.round((stats.hits / stats.shots) * 100) : 0}%</b><small>accuracy</small></span>
             </div>
+            {clips.length > 0 && <>
+              <div className="eyebrow" style={{ margin: "18px 0 6px" }}>{t("তোমার ভিডিও", "Your videos")}</div>
+              <div className="nx-clips">{clips.map((c) => <figure key={c.key}><video src={c.url} controls playsInline preload="metadata" /><figcaption><b>{c.score.toLocaleString("en")}</b><button type="button" onClick={() => saveFile(clipFile(c.blob, c.player))}>{t("সেভ", "Save")}</button></figcaption></figure>)}</div>
+            </>}
+            {stats.winDay !== today() && <p className="nx-win">{t("আজকের প্রথম জয়ে দ্বিগুণ XP", "First win today: double XP")}</p>}
             <div className="eyebrow" style={{ margin: "18px 0 6px" }}>Hero mastery</div>
             <MasteryList mastery={mastery} />
             <div className="eyebrow" style={{ margin: "18px 0 4px" }}>Recent matches</div>
@@ -199,18 +172,30 @@ export default function Menu() {
                 <thead><tr><th>Result</th><th>Score</th><th>Map</th><th>Hero</th><th>K/D/A</th></tr></thead>
                 <tbody>
                   {history.slice(0, 10).map((h) => (
-                    <tr key={h.at}><td className={h.result}>{h.result}</td><td>{h.score[0]}–{h.score[1]}</td><td>{mapName(h.map)}</td><td style={{ color: heroById(h.hero).color }}><Portrait hero={h.hero} size={22} /> {heroById(h.hero).name}</td><td>{h.kills}/{h.deaths}/{h.assists}</td></tr>
+                    <tr key={h.at}><td className={h.result}>{h.result}</td><td>{h.score[0]}–{h.score[1]}</td><td>{mapName(h.map)}</td><td><Portrait hero={h.hero} size={22} /> {t(heroById(h.hero).bn, heroById(h.hero).name)}</td><td>{h.kills}/{h.deaths}/{h.assists}</td></tr>
                   ))}
                 </tbody>
               </table>
             )}
           </div>
         )}
-
         {tab === "settings" && (
-          <div className="home-card home-in home-settings">
+          <div className="home-card home-settings">
             <h2>Settings</h2>
-            <SettingsPanel value={settings} onChange={updateSettings} />
+            {touch && (
+              <div className="nx-thumbs">
+                <div role="radiogroup" aria-label={t("কয় আঙুলে খেলো", "How you hold it")}>
+                  <button type="button" role="radio" aria-checked={!thumbs.leftFire} onClick={() => set({ ...settings, touch: { ...thumbs, leftFire: false } })}><b>{t("2 আঙুল", "Two thumbs")}</b><small>{t("ডান বুড়ো আঙুলে গুলি", "Shoot with your right thumb")}</small></button>
+                  <button type="button" role="radio" aria-checked={thumbs.leftFire} onClick={() => set({ ...settings, touch: { ...thumbs, leftFire: true } })}><b>{t("3 আঙুল", "Three fingers")}</b><small>{t("বাঁ তর্জনীতেও গুলি", "Shoot with your left index finger too")}</small></button>
+                </div>
+                <div role="radiogroup" aria-label={t("বাটনের মাপ", "Button size")}>
+                  <button type="button" role="radio" aria-checked={!large} onClick={() => grow(false)}><b>{t("সাধারণ বাটন", "Normal buttons")}</b></button>
+                  <button type="button" role="radio" aria-checked={large} onClick={() => grow(true)}><b>{t("বড় বাটন", "Large buttons")}</b></button>
+                </div>
+              </div>
+            )}
+            <SettingsPanel value={settings} onChange={set} />
+            <Link className="nx-how" href="/how-to-play">{t("কীভাবে খেলে", "How to play")}</Link>
           </div>
         )}
       </section>

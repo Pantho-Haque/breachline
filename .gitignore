@@ -14,6 +14,7 @@ assets-src/
 apps/web/public/assets/
 apps/web/public/assets-glb/
 .assets-raw/
+/tour/
 .assets-manifest.json
 .DS_Store
 

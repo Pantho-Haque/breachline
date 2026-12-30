@@ -165,6 +165,8 @@ How it works: [multiplayer.html](multiplayer.html); the netcode and its tests: [
 PARTY_URL=http://localhost:3000 node apps/web/e2e/party.mjs    # friends in a party: 2 to 7 real browsers, lobby to rematch
 LEAVE_URL=http://localhost:3000 pnpm test:leave                 # full screen, and quitting from every moment of a match
 DUEL_URL=http://localhost:3000 pnpm test:duel                   # the beat-me duel: played in full, shared, answered by a friend
+TOUR_URL=http://localhost:3000 pnpm test:tour                   # a picture of every screen and videos, in tour/index.html (needs ffmpeg)
+PARTY_URL=http://localhost:3200 pnpm test:party                 # up to seven browsers in one party (needs `pnpm dev`)
 ONLINE_URL=http://localhost:3000 node apps/web/e2e/online.mjs   # two real browsers, 150 ms simulated ping
 ```
 

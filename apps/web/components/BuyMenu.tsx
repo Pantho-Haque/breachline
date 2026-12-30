@@ -182,8 +182,8 @@ export function BuyMenu({ s, onBuy, onSell, onRequest, onClose }: { s: HudState;
 
   // ---- detail pane: the focused gun, armor or ability ----
   const stateLine = (id: string) => full(id) ? <span className="bx-state ok">{sellable(id) ? "Bought this round · right-click to sell" : WEAPONS[id] ? "Owned" : id === "C" || id === "Q" ? "Charges full" : "Equipped"}</span>
-    : askable(id) ? <span className="bx-state no">Can&apos;t afford · click to ask {richest?.name ?? "a teammate"}</span>
-    : cant(id) ? <span className="bx-state no">Can&apos;t afford · {fmt(net(id) - s.me.funds)} short</span>
+    : askable(id) ? <span className="bx-state no">{`Can't afford · click to ask ${richest?.name ?? "a teammate"}`}</span>
+    : cant(id) ? <span className="bx-state no">{`Can't afford · ${fmt(net(id) - s.me.funds)} short`}</span>
     : <span className="bx-state go">{free ? "Free · click to take" : net(id) < 0 ? <>Swap and get +{fmt(-net(id))} back</> : <>Click to buy · <Cr />{fmt(net(id))}</>}</span>;
   const stat = (label: string, text: ReactNode, v?: number) => (
     <div className="bx-stat" key={label}><span>{label}</span>{v !== undefined ? <i><b style={{ transform: `scaleX(${Math.max(0.04, Math.min(1, v))})` }} /></i> : <i className="none" />}<span>{text}</span></div>

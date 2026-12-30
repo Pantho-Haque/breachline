@@ -12,8 +12,10 @@ Start here. Every decision and system has one home; when something changes, upda
 | What do the 24 abilities do? | [abilities.md](abilities.md), and in code: [abilities-impl.md](abilities-impl.md) |
 | How does online play work? | [netcode.md](netcode.md) |
 | How does it stay fast? | [perf-plan.md](perf-plan.md) |
-| What should the new look be, and in which order do we build it? | [ui-plan.md](ui-plan.md); try it on the real game at `/dev/ui` |
-| What does the end of a duel show, and how do we build it? | [result-page.md](result-page.md) |
+| How fast is it on a cheap phone? | [phone-performance.md](phone-performance.md) |
+| What does the interface look like, and what is not built yet? | [ui-plan.md](ui-plan.md); every screen as a picture: `pnpm test:tour` |
+| How do Bangla and English work, and how do I add a line? | [language.md](language.md) |
+| What does the end of a duel show? | [result-page.md](result-page.md) |
 | What are we improving next? | [improvements.md](improvements.md) |
 | How do I make or replace a game sound? | [sound.md](sound.md) |
 | Does it work on a phone, and what was fixed? | [phone-test.md](phone-test.md) |

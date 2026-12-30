@@ -8,6 +8,7 @@
 import { useEffect } from "react";
 import { Logo } from "@/components/Logo";
 import { goFull } from "@/lib/fullscreen";
+import { startLang } from "@/lib/lang";
 import "@/lib/install";
 import { isTouch } from "@/lib/touch";
 import "./intro.css";
@@ -15,6 +16,7 @@ import "./intro.css";
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function Intro() {
+  useEffect(startLang, []); // on every page, like this component
   useEffect(() => {
     const root = document.documentElement, off = () => { root.dataset.intro = "off"; };
     if (isTouch()) { // Android's Back leaves full screen: the next tap anywhere fills it again

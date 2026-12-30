@@ -8,38 +8,16 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium, devices } from "playwright-core";
+import { Relay } from "./relay.mjs";
 
 const BASE = (process.env.PARTY_URL ?? "http://localhost:3200").replace(/\/$/, "");
 const ONLY = (process.env.PARTY_ONLY ?? "").split(",").filter(Boolean), SHOTS = process.env.PARTY_SHOTS;
 const MAPS = { gulshan2: "Gulshan 2", mirpur: "Mirpur 10", uttara: "Uttara", kiln: "Kiln" };
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
-// ---------- the relay ----------
-/** Passes events between the browsers' relay sockets. `lose(name)`: true drops that player's event. */
-class Relay {
-  subs = new Set(); lose = () => false;
-  async attach(ctx, name) {
-    await ctx.routeWebSocket(/^wss:/, (ws) => {
-      const mine = new Map(), url = ws.url();
-      ws.onMessage((raw) => {
-        const [t, a, ...filters] = JSON.parse(raw);
-        if (t === "REQ") { this.subs.delete(mine.get(a)); const s = { url, ws, id: a, filters }; mine.set(a, s); this.subs.add(s); ws.send(JSON.stringify(["EOSE", a])); }
-        else if (t === "CLOSE") this.subs.delete(mine.get(a));
-        else if (t === "EVENT") {
-          ws.send(JSON.stringify(["OK", a.id, true, ""]));
-          if (this.lose(name)) return;
-          const x = a.tags.find((g) => g[0] === "x")?.[1];
-          for (const s of this.subs) if (s.url === url && s.filters.some((f) => f.kinds.includes(a.kind) && f["#x"].includes(x))) s.ws.send(JSON.stringify(["EVENT", s.id, a]));
-        }
-      });
-      ws.onClose(() => { for (const s of mine.values()) this.subs.delete(s); });
-    });
-  }
-}
-
 // ---------- players ----------
 const INIT = () => {
-  try { sessionStorage.blIntro = 1; } catch { /* a blank page */ } // straight to the menu
+  try { sessionStorage.blIntro = 1; localStorage.setItem("tokkor:v1:lang", "en"); } catch { /* a blank page */ } // straight to the menu, in English: these tests read it
   let locked = null; // pointer lock granted at once, like a desktop browser after a click
   Object.defineProperty(Document.prototype, "pointerLockElement", { configurable: true, get() { return locked; } });
   const change = () => queueMicrotask(() => document.dispatchEvent(new Event("pointerlockchange")));
@@ -66,7 +44,7 @@ class Game {
     await this.relay.attach(ctx, name);
     const page = await ctx.newPage(), p = { name, page, ctx };
     page.on("pageerror", (e) => this.errors.push(`${name}: ${e.message}`));
-    page.on("console", (m) => { if (m.type() === "error" && !/favicon|WebSocket connection/.test(m.text())) this.errors.push(`${name}: ${m.text().slice(0, 250)}`); });
+    page.on("console", (m) => { if (m.type() === "error" && !/favicon|WebSocket connection/.test(`${m.text()} ${m.location().url}`)) this.errors.push(`${name}: ${m.text().slice(0, 250)}`); });
     page.on("dialog", (d) => d.accept().catch(() => {}));
     await page.goto(`${BASE}/how-to-play`);
     await page.evaluate((n) => {
@@ -79,14 +57,14 @@ class Game {
   /** The first player opens a party from the menu; the others join it by code from theirs. */
   async party(names) {
     const ps = await Promise.all(names.map((n) => this.player(n)));
-    await ps[0].page.goto(BASE);
+    await ps[0].page.goto(BASE); await ps[0].page.getByRole("link", { name: "With friends" }).click();
     await button(ps[0], "Create a party").click();
     this.code = (await ps[0].page.locator(".online-code b").textContent({ timeout: 30_000 })).trim();
     for (const p of ps.slice(1)) await this.join(p); // in order, so teams are known: the first three are Team A
     return ps;
   }
   async join(p, code = this.code) {
-    await p.page.goto(BASE);
+    await p.page.goto(`${BASE}/online`);
     for (let i = 0; i < 20 && !(await button(p, "Join").isEnabled()); i++) { // typed before the page is live, it's lost: type again
       await p.page.getByLabel("Party code").fill(""); await p.page.getByLabel("Party code").fill(code.toLowerCase());
       await p.page.waitForTimeout(250);
@@ -296,11 +274,10 @@ await scenario("loading: the match waits for a friend who is still downloading",
 
 await scenario("small things: the code fits its box, a link has a picture, a wrong code fails soon", async (g) => {
   const a = await g.player("Ana");
-  for (const [w, h] of [[1280, 720], [900, 700], [390, 800], [740, 360]]) for (const path of ["/", "/online"]) {
-    if (path === "/" && w < 800) continue; // a phone's menu opens the party page
-    await a.page.setViewportSize({ width: w, height: h }); await a.page.goto(BASE + path); await a.page.waitForTimeout(1200); // the menu fades in
+  for (const [w, h] of [[1280, 720], [900, 700], [390, 800], [740, 360]]) {
+    const path = "/online"; await a.page.setViewportSize({ width: w, height: h }); await a.page.goto(BASE + path); await a.page.waitForTimeout(1200); // the menu fades in
     const box = a.page.getByLabel("Party code"); await box.fill("WWWWWW");
-    if (SHOTS) await a.page.screenshot({ path: `${SHOTS}/code-${w}${path === "/" ? "-menu" : ""}.png` });
+    if (SHOTS) await a.page.screenshot({ path: `${SHOTS}/code-${w}.png` });
     const s = await box.evaluate((e) => [e.scrollWidth, e.clientWidth]);
     assert.ok(s[0] <= s[1], `the code fits at ${w} px on ${path}: ${s}`);
   }
@@ -328,23 +305,18 @@ await scenario("blocked: two networks that can't reach each other say so, and lo
   await button(b, "Create a party").waitFor({ timeout: 5_000 });
 });
 
-await scenario("duel result: a party opened there fills up beside the score, and its start takes both to hero select", async (g) => {
+await scenario("duel result: the Together button opens a party, and its start takes both to hero select", async (g) => {
   const a = await g.player("Ana"), b = await g.player("Ben");
   await a.page.goto(`${BASE}/play?duel=1&hero=mama&m=uttara&s=9&d=easy`);
   await a.page.getByText("Click to play").waitFor({ timeout: 120_000 });
   await a.page.mouse.click(512, 300);
-  const end = async () => { await until(a, () => window.__bl.m.clock < 75); await a.page.evaluate(() => { window.__bl.m.clock = 0.05; }); await a.page.locator(".duel-over canvas.on").waitFor({ timeout: 30_000 }); };
+  const end = async () => { await until(a, () => window.__bl.m.clock < 75); await a.page.evaluate(() => { window.__bl.m.clock = 0.05; }); await a.page.locator(".rs[data-end]").waitFor({ timeout: 30_000 }); };
   await end();
-  await a.page.getByRole("tab", { name: "Play live" }).click();
-  await button(a, "Create a party").click();
+  await a.page.getByRole("button", { name: /^Together/ }).click();
   g.code = (await a.page.locator(".online-code b").textContent({ timeout: 30_000 })).trim();
   await g.join(b);
   await sees(a, ["Ana", "Ben"], []);
-  await a.page.getByRole("tab", { name: "Play live 2/6" }).waitFor();
   if (SHOTS) await a.page.screenshot({ path: `${SHOTS}/duel-party.png` });
-  await button(a, "Try again").click(); // another round while they get ready: the party stays
-  await a.page.getByText("Click to play").waitFor({ timeout: 60_000 }); await a.page.mouse.click(512, 300);
-  await end();
   await sees(a, ["Ana", "Ben"], []);
   for (const p of [b, a]) await button(p, "Ready").click();
   await button(a, "Start hero select").click();
@@ -439,7 +411,7 @@ await scenario("host leaves mid-match: guests are told and can get out", async (
   await box.getByRole("link", { name: "Play online" }).click();
   await b.page.getByRole("button", { name: "Create a party" }).click(); // starts a party of their own
   await b.page.locator(".online-member.me").waitFor();
-  await button(a, "Create a party").click(); // the host can too, and isn't pulled back into the old match
+  await a.page.getByRole("link", { name: "With friends" }).click(); await button(a, "Create a party").click(); // the host can too, and isn't pulled back into the old match
   await a.page.locator(".online-member.me").waitFor();
 });
 

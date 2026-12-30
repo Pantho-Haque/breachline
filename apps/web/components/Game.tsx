@@ -222,7 +222,7 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
         }} />
       )}
 
-      {touch && !hud?.over && <div className="tc-turn" role="status"><b lang="bn">ফোনটা কাত করুন</b><span>Turn your phone sideways to play.</span></div>}
+      {touch && !hud?.over && <div className="tc-turn" role="status"><b lang="bn">ফোনটা কাত করো</b><span>Turn your phone sideways to play.</span></div>}
 
       {gpuLost && (
         <div className="overlay gpu-lost" role="alert" onClick={(e) => e.stopPropagation()}>

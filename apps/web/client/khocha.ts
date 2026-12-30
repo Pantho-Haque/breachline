@@ -1,5 +1,6 @@
 // Who does the talking in the taunt video (clip.ts): six characters, each with a voice of their own (public/taunts, made
 // by tools/taunts.py), a look, and sounds. The voice sets the pace: the kill lands as the opening line ends.
+import { inLang } from "../lib/lang";
 import { pub } from "../lib/pub";
 import { FONT } from "./poster";
 
@@ -201,6 +202,7 @@ function person(x: Pen, img: CanvasImageSource | null, cx: number, y: number, si
 
 /** Draws the video at `t`. `film(sec, zoom)` paints the match, as seen `sec` seconds from the kill, into the 720 px square at (0, 170). */
 export function paint(x: Pen, s: Speaker, p: Plan, t: number, d: Scene, lips: Float32Array, lead: number, film: (sec: number, zoom: number) => void, who: CanvasImageSource | null) {
+  d = { ...d, foe: inLang(d.foe) };
   const W = 720, H = 1280, TOP = 170, [bg, plate, ink, accent] = s.look, fill = (v: string) => v.replace("{foe}", d.foe).replace("{me}", d.me).replace("{score}", d.score);
   const text = (v: string, cx: number, y: number, size: number, color: string, room = W - 48, pop = 1, edge = "") => {
     x.font = `800 ${size}px ${FONT}`;

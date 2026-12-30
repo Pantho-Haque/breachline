@@ -46,14 +46,3 @@ export function parseDuel(q: { get(k: string): string | null }): Duel | null {
 }
 
 export interface DuelStats { kills: number; deaths: number; headshots: number; accuracy: number; score: number }
-
-/** The film your duel turns into. Jokes on how you played, never on who you are. */
-export function filmTitle(map: DuelMap, s: DuelStats, rival?: Rival): string {
-  if (s.kills === 0) return "শান্তির দূত"; // messenger of peace
-  if (rival && s.score > rival.score) return "মধুর প্রতিশোধ"; // sweet revenge
-  if (s.deaths >= s.kills + 3) return "মরেও মরি না"; // I die but don't die
-  if (s.accuracy > 0 && s.accuracy < 12) return "গুলি বেশি লাভ কম"; // many bullets, little gain
-  if (s.kills >= 8) return `${PLACE[map][1]} বাঘ`; // the tiger of …
-  if (s.headshots >= 4) return "ঠান্ডা মাথার খেলা"; // a cool-headed game
-  return `${PLACE[map][1]} রংবাজ`; // the tough of …
-}

@@ -17,7 +17,8 @@ const browser = await chromium.launch({
 });
 
 /** Headless Chrome refuses pointer lock with GPU graphics on: a stand-in with the same events. `share`: what the share sheet does. */
-const INIT = ({ share, profile, intro }) => {
+const INIT = ({ share, profile, intro, lang = "en" }) => {
+  try { localStorage.setItem("tokkor:v1:lang", lang); } catch { /* a blank page */ } // the tests read the English lines
   if (!intro) { // straight to the page: past the logo, and a phone's "Tap to start"
     try { sessionStorage.blIntro = 1; } catch { /* a blank page */ }
     addEventListener("DOMContentLoaded", () => { document.documentElement.dataset.intro = "off"; });
@@ -56,7 +57,7 @@ const text = async (page, sel, want) => {
 const state = (page) => page.evaluate(() => { const m = window.__bl.m; return { map: m.map.id, clock: m.clock, dice: m.rng, spots: m.players.map((p) => [p.pos.x, p.pos.z, p.primary]) }; });
 const waitMatch = async (page) => { await page.getByText("Click to play").waitFor({ timeout: LOAD }); return state(page); };
 const begin = async (page) => { await page.mouse.click(640, 300); await page.waitForFunction(() => window.__bl.m.clock < 75, null, { timeout: 20_000 }); };
-const over = (page, ms = LOAD) => page.locator(".duel-over canvas.on").waitFor({ timeout: ms });
+const over = (page, ms = LOAD) => page.locator(".rs[data-end]").waitFor({ timeout: ms });
 /** Skips to the end with these numbers on the board (the full 75 seconds are played once, by Rafi). */
 const cut = async (page, stats) => { await page.evaluate((s) => { Object.assign(window.__bl.me, s); window.__bl.m.clock = 0.05; }, stats); await over(page); };
 const quick = async (page, q) => { await page.goto(`${BASE}/play?duel=1&hero=mama&${q}`); await waitMatch(page); await begin(page); };
@@ -71,10 +72,10 @@ const flaws = (page, { min, tap, apart = [] }) => page.evaluate(({ min, tap, apa
     const e = n.parentElement, t = n.data.trim();
     if (!t || !seen(e) || e.closest("script,style,[aria-hidden=true]")) continue;
     const size = parseFloat(getComputedStyle(e).fontSize) * (e.currentCSSZoom ?? 1);
-    if (size < min - 0.01) out.push(`"${t.slice(0, 24)}" is ${size.toFixed(1)} px`);
+    if (size && size < min - 0.01) out.push(`"${t.slice(0, 24)}" is ${size.toFixed(1)} px`);
   }
   for (const e of document.querySelectorAll("button, a, input:not([type=range],[type=checkbox])")) {
-    if (!seen(e) || (e.closest(".duel-side, .pn-body, .home-main") && !e.matches(".primary, .home-play"))) continue; // (secondary rows may be a little lower)
+    if (!seen(e) || (e.closest(".rs-pick, .rs nav, .pn-body, .home-main, .home-top") && !e.matches(".primary, .home-play"))) continue; // (secondary rows may be a little lower)
     const r = e.getBoundingClientRect();
     if (Math.min(r.width, r.height) < tap - 0.5) out.push(`${e.ariaLabel ?? e.textContent.slice(0, 24)} is ${Math.round(r.width)}×${Math.round(r.height)}`);
     if (r.left < -1 || r.right > W + 1) out.push(`${e.ariaLabel ?? e.textContent.slice(0, 24)} runs off the side`);
@@ -95,17 +96,16 @@ const scenarios = {
       const up = () => p.setViewportSize({ width: w, height: h }), side = () => phone && p.setViewportSize({ width: h, height: w - 20 });
       const good = async (where, more = {}) => { await p.waitForTimeout(phone ? 900 : 1100); bad.push(...(await flaws(p, { min: phone ? 11 : 10, tap: phone ? 40 : 24, ...more })).map((f) => `${what}, ${where}: ${f}`)); };
       await p.goto(BASE);
-      const play = p.getByRole("link", { name: phone ? /^Play$/ : /Beat me/ });
+      const play = p.locator(".home-play");
       await play.waitFor();
       await good("Home");
       const b = await p.locator(".home-play").boundingBox();
       assert.ok(b.height < 130 && b.y + b.height <= h, `${what}: the play button is a button, not a page (${Math.round(b.width)}×${Math.round(b.height)})`);
       if (phone) { await side(); await good("Home held sideways"); assert.ok(await play.evaluate((e) => e.getBoundingClientRect().bottom <= innerHeight)); await up(); }
-      await play.click();
-      await p.waitForURL(/\/duel/);
+      await p.goto(`${BASE}/duel`); await play.waitFor();
       await good("the invite");
       if (phone) { await side(); await good("the invite held sideways"); }
-      await p.getByRole("button", { name: "Start" }).click();
+      await p.getByRole("button", { name: "Play", exact: true }).click();
       await p.getByText(/(Tap|Click) to play/).waitFor({ timeout: LOAD });
       if (phone) await p.touchscreen.tap(h / 2, 60); else await p.mouse.click(w / 2, 300);
       await p.waitForFunction(() => window.__bl.m.clock < 75);
@@ -139,10 +139,8 @@ const scenarios = {
       if (flush) VideoEncoder.prototype.flush = async function () { await new Promise((done) => setTimeout(done, 1500)); return flush.call(this); };
     });
     await rafi.goto(BASE);
-    await rafi.getByRole("link", { name: /Beat me/ }).click();
-    await rafi.waitForURL(/\/duel/);
     await rafi.getByLabel("Your name").fill("Rafi");
-    await rafi.getByRole("button", { name: "Start" }).click();
+    await rafi.locator(".home-play").click(); // one press from the menu to the duel
     const first = await waitMatch(rafi);
     assert.equal(first.clock, 75);
     await rafi.waitForTimeout(1500);
@@ -172,11 +170,11 @@ const scenarios = {
     assert.ok(Math.abs(me.secs - 75) < 0.2, `75 seconds of play (${me.secs})`);
     assert.ok(me.shots > 20 && me.kills > 0, `the shots were real (${JSON.stringify(me)})`);
     const score = Math.max(0, me.kills * 100 + me.headshots * 25 - me.deaths * 25), shown = score.toLocaleString("en");
-    await text(rafi, ".duel-score b", new RegExp(`^${shown}$`));
+    await text(rafi, ".rs li.me strong", new RegExp(`^${shown}$`));
     note(`Rafi: ${me.kills} kills, ${me.headshots} headshots, ${me.deaths} deaths = ${shown} in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
     assert.equal(await rafi.evaluate(() => localStorage.getItem("tokkor:v1:history")), null, "a duel isn't saved as a match");
     assert.deepEqual(await rafi.evaluate(() => [...document.fonts].filter((f) => f.family === "Poster").map((f) => f.status)), ["loaded", "loaded"], "the poster's own lettering");
-    await rafi.getByRole("button", { name: "Challenge a friend" }).click();
+    await rafi.getByRole("button", { name: /^Send to/ }).click();
     await rafi.waitForFunction(() => window.__shared.length);
     const sent = (await rafi.evaluate(() => window.__shared))[0], link = urlIn(sent.text);
     assert.match(sent.file.type, /^video\//, "his best kill goes with the link");
@@ -184,16 +182,16 @@ const scenarios = {
 
     const nadia = await person("Nadia", { profile: { name: "নাদিয়া", hero: "ammu", difficulty: "hard" } });
     await nadia.goto(link);
-    await text(nadia, ".duel-card", new RegExp(`Rafi scored ${shown} in`));
-    await nadia.getByRole("button", { name: "Beat Rafi" }).click();
+    await text(nadia, ".nx-dare", new RegExp(`Rafi scored in .* ${shown} Beat it`));
+    await nadia.getByRole("button", { name: "Play", exact: true }).click();
     const second = await waitMatch(nadia);
     assert.deepEqual(second, first, "her match is his: map, spots, guns, dice");
     assert.equal(await nadia.evaluate(() => window.__bl.me.hero), "ammu", "with her own hero");
     await begin(nadia);
     await text(nadia, ".duel-chip", new RegExp(`beat Rafi: ${shown}`, "i"));
     await cut(nadia, { kills: 0, headshots: 0, deaths: 4 });
-    await text(nadia, ".duel-head h2", /Rafi is still ahead/);
-    await text(nadia, ".duel-score b", /^0$/);
+    await text(nadia, ".rs h1", /You lost/);
+    await text(nadia, ".rs li.me strong", /^0$/);
 
     await nadia.getByRole("button", { name: "Try again" }).click();
     assert.deepEqual(await waitMatch(nadia), first, "trying again is the same match from the start");
@@ -201,12 +199,12 @@ const scenarios = {
     await nadia.evaluate((k) => { window.__bl.me.kills = k; }, me.kills + me.headshots + 3);
     await text(nadia, ".duel-chip.ahead", /ahead of Rafi/i);
     await cut(nadia, { deaths: 0, headshots: 0 });
-    await text(nadia, ".duel-head h2", /You beat Rafi/);
-    await nadia.getByRole("button", { name: "Copy link" }).click();
-    await text(nadia, ".duel-note", /Link copied/);
+    await text(nadia, ".rs h1", /You won!/);
+    await nadia.getByRole("button", { name: /Just the game link/ }).click();
+    await text(nadia, ".rs-link", /Copied/);
     const back = urlIn((await nadia.evaluate(() => window.__copied))[0]);
     await rafi.goto(back);
-    await text(rafi, ".duel-card", new RegExp(`নাদিয়া scored ${((me.kills + me.headshots + 3) * 100).toLocaleString("en")} in`));
+    await text(rafi, ".nx-dare", new RegExp(`নাদিয়া scored in .* ${((me.kills + me.headshots + 3) * 100).toLocaleString("en")} Beat it`));
     assert.equal(new URL(back).searchParams.get("s"), new URL(link).searchParams.get("s"), "still the same match");
   },
 
@@ -228,14 +226,14 @@ const scenarios = {
     const p = await person("links");
     for (const q of ["", "m=kiln&s=5", "m=mirpur&s=99999999", "m=mirpur&s=abc", "m=constructor&s=5", "m=mirpur&m=uttara"]) {
       await p.goto(`${BASE}/duel?${q}`);
-      await text(p, "h1", /পাড়ার লড়াই/);
-      assert.equal(await p.getByRole("button", { name: "Start" }).count(), 1, `"${q}" offers a fresh duel`);
+      await text(p, "h1", /Street duel/);
+      assert.equal(await p.getByRole("button", { name: "Play", exact: true }).count(), 1, `"${q}" offers a fresh duel`);
     }
     await p.goto(`${BASE}/duel?${new URLSearchParams({ m: "uttara", s: "5", h: "../../x", n: '<img src=x onerror="window.__bad=1">', p: "300", fbclid: "abc" })}`);
-    await text(p, ".duel-card", /<img src=x onerr scored 300 in Uttara/);
+    await text(p, ".nx-dare", /<img src=x onerr scored in Uttara 300/);
     assert.equal(await p.evaluate(() => window.__bad), undefined, "a name is only ever text");
     await p.goto(`${BASE}/duel?m=uttara&s=5&n=Rafi&p=-50`);
-    await text(p, "h1", /পাড়ার লড়াই/); // an impossible score: the match without a rival
+    await text(p, "h1", /Street duel/); // an impossible score: the match without a rival
     await p.goto(`${BASE}/duel?m=mirpur&s=5&n=Rafi&h=mama&p=1200&fbclid=abc`);
     const og = (k) => p.locator(`meta[property="og:${k}"]`).getAttribute("content");
     assert.match(await og("title"), /Rafi.*মিরপুর.*1,200/);
@@ -244,38 +242,40 @@ const scenarios = {
   },
 
   async "sharing: no share sheet, a failed one, a cancelled one, no clipboard"() {
-    const want = { none: /Link copied/, fail: /Link copied/, cancel: /^$/, nothing: /https?:.*\/duel\?/ };
-    await Promise.all(Object.entries(want).map(async ([share, said], i) => {
+    const want = { none: /Copied/, fail: /Copied/, cancel: /Just the game link/, nothing: /https?:.*\/duel\?/ };
+    const one = async ([share, said], i) => {
       const p = await person(`share ${share}`, { share });
       if (share === "nothing") await p.route("**/fonts/**", (r) => r.abort()); // the poster still comes, in the device's own font
       await quick(p, `m=${["mirpur", "gulshan2", "uttara", "mirpur"][i]}&s=${20 + i}&d=easy`);
       await cut(p, { kills: 5, headshots: 1, deaths: 0 });
-      await p.getByRole("button", { name: "Challenge a friend" }).click();
-      await p.waitForTimeout(600);
-      await text(p, ".duel-note", said);
+      await p.getByRole("button", { name: /^Send to/ }).click();
+      if (share === "cancel") await p.waitForTimeout(600);
+      await text(p, share === "nothing" ? ".rs-note" : ".rs-link", said);
       assert.equal((await p.evaluate(() => window.__copied)).length, share === "none" || share === "fail" ? 1 : 0, `${share}: copied`);
-      const [file] = await Promise.all([p.waitForEvent("download"), p.getByRole("button", { name: "Save poster" }).click()]);
-      assert.equal(file.suggestedFilename(), "tokkor-poster.jpg");
+      const [file] = await Promise.all([p.waitForEvent("download"), p.getByRole("button", { name: /^Saved?$/ }).click()]);
+      assert.equal(file.suggestedFilename(), "tokkor-with-Player.jpg");
       if (share === "none") { // all five posters: each one shows, looks different, and is what gets saved
         const seen = new Set();
         for (const name of ["Match result", "Lost notice", "Marksheet", "Player card", "Breaking news"]) {
           await p.getByRole("radio", { name }).click();
           await p.getByRole("img", { name: `Poster: ${name}` }).waitFor();
           await p.waitForTimeout(400);
-          seen.add(await p.locator(".duel-poster").evaluate((c) => c.toDataURL("image/jpeg", 0.5)));
+          seen.add(await p.locator(".rs-poster").evaluate((c) => c.toDataURL("image/jpeg", 0.5)));
         }
         assert.equal(seen.size, 5, "five different posters");
-        assert.ok(await p.locator(".duel-pick canvas").evaluateAll((cs) => cs.every((c) => c.getContext("2d").getImageData(80, 100, 1, 1).data[3] === 255)), "each has its small picture");
+        assert.ok(await p.locator(".rs-strip canvas").evaluateAll((cs) => cs.every((c) => c.getContext("2d").getImageData(80, 100, 1, 1).data[3] === 255)), "each has its small picture");
       }
       await p.context().close();
-    }));
+    };
+    const all = Object.entries(want); // two at a time: four matches loading at once starve each other
+    await Promise.all([one(all[0], 0), one(all[1], 1)]); await Promise.all([one(all[2], 2), one(all[3], 3)]);
   },
 
   async "video: a real kill becomes an upright clip with sound, sent with the link"(note) {
     const p = await person("video", { share: "ok", profile: { name: "রাফি", hero: "mama", difficulty: "easy" } });
     await p.goto(`${BASE}/duel?test=1`);
-    await p.getByLabel(/Friend to beat/).fill("Nadia");
-    await p.getByRole("button", { name: "Start" }).click();
+    await p.getByLabel(/Enemy.s name/).fill("Nadia");
+    await p.getByRole("button", { name: "Play", exact: true }).click();
     await waitMatch(p);
     assert.equal(await p.evaluate(() => window.__bl.m.players.find((x) => x.id === "b3").name), "Nadia", "an enemy bot wears the friend's name");
     await begin(p);
@@ -297,7 +297,7 @@ const scenarios = {
     }
     await p.waitForTimeout(Number(process.env.DUEL_PLAY ?? 0) * 1000);
     await p.evaluate(() => { clearInterval(window.__aim); window.__bl.m.clock = 0.05; });
-    const v = p.locator(".duel-over video");
+    const v = p.locator(".rs video");
     await v.waitFor({ timeout: 60_000 });
     const check = async () => {
       const got = await v.evaluate(async (el) => {
@@ -307,7 +307,7 @@ const scenarios = {
         const bytes = new Uint8Array(buf); let bin = ""; for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode(...bytes.subarray(i, i + 32768));
         return { w: el.videoWidth, h: el.videoHeight, secs: pcm.length / 48000, peak, loud, size: buf.byteLength, b64: btoa(bin) };
       });
-      const who = await p.getByRole("radiogroup", { name: "Who does the talking" }).locator("[aria-checked=true] span").textContent();
+      const who = await p.locator(".rs-strip [aria-checked=true]:not([hidden])").getAttribute("aria-label");
       if (process.env.DUEL_KEEP) writeFileSync(`${process.env.DUEL_KEEP}/${who.replaceAll(" ", "-")}.mp4`, Buffer.from(got.b64, "base64"));
       assert.deepEqual([got.w, got.h], [720, 1280], "upright");
       assert.ok(got.secs > 7 && got.secs < 15, `${who}: about ten seconds (${got.secs.toFixed(1)})`);
@@ -317,25 +317,26 @@ const scenarios = {
       return { who, ...got };
     };
     // a poster instead of the video: what you see is what goes; then back to the video
+    await p.getByRole("tab", { name: "Picture" }).click();
     await p.getByRole("radio", { name: "Lost notice" }).click();
     await p.getByRole("img", { name: "Poster: Lost notice" }).waitFor();
-    await p.getByRole("button", { name: "Challenge a friend" }).click();
+    await p.getByRole("button", { name: /^Send to/ }).click();
     await p.waitForFunction(() => window.__shared.length);
     assert.equal((await p.evaluate(() => window.__shared.splice(0)))[0].file.type, "image/jpeg", "the poster on show is what's sent");
-    await p.getByRole("radio", { name: "Video" }).click();
+    await p.getByRole("tab", { name: "Video" }).click();
     await v.waitFor();
     const first = await check();
-    await p.getByRole("button", { name: "Challenge a friend" }).click();
+    await p.getByRole("button", { name: /^Send to/ }).click();
     await p.waitForFunction(() => window.__shared.length);
     const sent = (await p.evaluate(() => window.__shared))[0], q = new URL(urlIn(sent.text)).searchParams;
     assert.match(sent.file.type, /^video\//);
     assert.deepEqual([q.get("f"), q.get("test"), q.get("n")], [null, null, "রাফি"], "the friend's link carries only the challenge");
-    const cast = p.getByRole("radiogroup", { name: "Who does the talking" }).getByRole("radio");
+    const cast = p.locator(".rs-strip [role=radio]:not([hidden])");
     assert.equal(await cast.count(), 6);
     for (let i = 0, made = 0; i < 6 && made < (process.env.DUEL_KEEP ? 5 : 1); i++) { // another character: another voice, not only other words
-      if (await cast.nth(i).locator("span").textContent() === first.who) continue;
+      if (await cast.nth(i).getAttribute("aria-label") === first.who) continue;
       await cast.nth(i).click(); made++;
-      await text(p, ".duel-side", /Making your video/);
+      await p.getByRole("progressbar", { name: "Making your video" }).waitFor();
       await v.waitFor({ timeout: 60_000 });
       const other = await check(), n = Math.min(first.loud.length, other.loud.length);
       const apart = first.loud.slice(0, n).reduce((a, x, k) => a + Math.abs(x - other.loud[k]), 0) / n;
@@ -350,16 +351,15 @@ const scenarios = {
     await p.addInitScript(() => { delete Element.prototype.requestFullscreen; }); // like an iPhone (and full screen can't be resized here)
     const fits = async (what) => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${what}: no sideways scroll`);
     await p.goto(BASE);
-    await p.getByRole("link", { name: /^Play$/ }).waitFor();
-    assert.equal(await p.getByRole("button", { name: /Create a party/i }).isVisible(), false, "a phone starts with the duel; the party is one tap further");
+    await p.locator(".home-play").waitFor(); assert.ok(await p.getByRole("link", { name: "With friends" }).isVisible(), "the party is one tap further");
     await fits("Home");
     await p.goto(`${BASE}/duel?m=uttara&s=9&n=Rafi&h=ammu&p=875`);
-    await text(p, ".duel-card", /Rafi scored 875/);
+    await text(p, ".nx-dare", /Rafi scored in Uttara 875/);
     await fits("the invite");
     await p.getByLabel("Your name").fill("Nadia");
     await p.getByRole("radio", { name: "Cha-er Mama" }).tap();
     assert.equal(await p.getByRole("radio", { name: "Cha-er Mama" }).getAttribute("aria-checked"), "true", "you choose who you play as");
-    await p.getByRole("button", { name: "Beat Rafi" }).tap();
+    await p.getByRole("button", { name: "Play", exact: true }).tap();
     await text(p, ".tc-turn", /Turn your phone sideways/);
     await p.setViewportSize(sideways);
     await p.getByText("Tap to play").waitFor({ timeout: LOAD });
@@ -380,7 +380,7 @@ const scenarios = {
 
     // every button is on screen and none covers another
     const boxes = await p.locator(".tc-key").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { n: e.ariaLabel, x: r.x + r.width / 2, y: r.y + r.height / 2, r: r.width / 2 }; }));
-    assert.equal(boxes.length, 7);
+    assert.equal(boxes.length, 8, "eight thumb buttons");
     for (const a of boxes) {
       assert.ok(a.x - a.r >= 0 && a.x + a.r <= sideways.width && a.y - a.r >= 0 && a.y + a.r <= sideways.height && a.r >= 21, `${a.n} is on screen and big enough`);
       for (const b of boxes) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= a.r + b.r, `${a.n} and ${b.n} don't overlap`);
@@ -476,21 +476,21 @@ const scenarios = {
     const r = await p.evaluate(() => { const { kills, headshots, deaths, shots, hits } = window.__bl.me; return { kills, headshots, deaths, shots, hits, secs: window.__bl.m.time }; });
     assert.ok(Math.abs(r.secs - 75) < 0.2 && r.shots > 20 && r.hits > 0 && r.kills > 0, `a real duel by touch (${JSON.stringify(r)})`);
     const score = Math.max(0, r.kills * 100 + r.headshots * 25 - r.deaths * 25).toLocaleString("en");
-    await text(p, ".duel-score b", new RegExp(`^${score}$`));
+    await text(p, ".rs li.me strong", new RegExp(`^${score}$`));
     note(`thumbs: ${r.kills} kills, ${r.headshots} headshots, ${r.deaths} deaths = ${score}, ${r.hits}/${r.shots} hits`);
 
     for (const v of [sideways, upright]) {
       await p.setViewportSize(v);
       let b;
       for (let i = 0; i < 20; i++) { // the page is still laying itself out (turned a moment ago, the video arriving)
-        await p.getByRole("button", { name: "Challenge a friend" }).scrollIntoViewIfNeeded();
-        b = await p.getByRole("button", { name: "Challenge a friend" }).boundingBox();
+        await p.getByRole("button", { name: /^Send to/ }).scrollIntoViewIfNeeded();
+        b = await p.getByRole("button", { name: /^Send to/ }).boundingBox();
         if (b.y + b.height <= v.height) break;
         await p.waitForTimeout(100);
       }
       assert.ok(b.x >= 0 && b.x + b.width <= v.width && b.y + b.height <= v.height, `the share button fits ${v.width}×${v.height}`);
     }
-    await p.getByRole("button", { name: "Challenge a friend" }).tap();
+    await p.getByRole("button", { name: /^Send to/ }).tap();
     await p.waitForFunction(() => window.__shared.length);
     assert.match((await p.evaluate(() => window.__shared))[0].text, new RegExp(`n=Nadia&h=\\w+&p=${score.replace(",", "")}`));
   },
@@ -517,7 +517,7 @@ const scenarios = {
 
     // a duel: the files were already here, the buttons are where they were put, and the first steps go as they are done
     await p.goto(`${BASE}/duel`); await p.getByText("Ready to play.").waitFor({ timeout: LOAD });
-    const t0 = Date.now(); await p.getByRole("button", { name: "Start" }).tap();
+    const t0 = Date.now(); await p.getByRole("button", { name: "Play", exact: true }).tap();
     await p.getByText("Tap to play").waitFor({ timeout: LOAD }); note(`START to ready ${Date.now() - t0} ms`);
     await p.touchscreen.tap(420, 60); await p.locator(".tc").waitFor();
     const j = await p.locator(".tc .tc-jump").boundingBox(); assert.ok(Math.abs(j.x - now.x) < 3 && Math.abs(j.y - now.y) < 3, "the same place in the match");
@@ -550,22 +550,23 @@ const scenarios = {
       const g = window.__bl, me = g.me, foe = g.m.players.find((q) => q !== me && q.alive), n = me.shots, C = g.m.map.size.x / g.m.map.w;
       const open = (x, z) => ".ab".includes(g.m.map.rows[Math.floor(z / C)]?.[Math.floor(x / C)] ?? "#");
       let yaw = 0; for (let a = 0; a < 6.28; a += 0.2) if ([1, 2, 3, 4, 5, 6, 7].every((d) => open(me.pos.x - Math.sin(a) * d, me.pos.z - Math.cos(a) * d))) { yaw = a; break; }
-      for (let i = 0; i < 90; i++) { foe.alive = true; foe.hp = 1e6; foe.pos.x = me.pos.x - Math.sin(yaw) * 6; foe.pos.z = me.pos.z - Math.cos(yaw) * 6; foe.pos.y = me.pos.y; g.controls.yaw = yaw; g.controls.pitch = -0.08; await new Promise(requestAnimationFrame); }
+      g.bots.think = () => ({}); foe.crouching = false; // it stands still: a step or a duck between two frames lost the target. The aim is pulled down with the kick, or it goes over a short hero
+      for (let i = 0; i < 90; i++) { foe.alive = true; foe.hp = 1e6; foe.pos.x = me.pos.x - Math.sin(yaw) * 6; foe.pos.z = me.pos.z - Math.cos(yaw) * 6; foe.pos.y = me.pos.y; g.controls.yaw = yaw - me.recoilY; g.controls.pitch = -0.08 - me.recoilP; await new Promise(requestAnimationFrame); }
       const on = me.shots - n; foe.pos.x = me.pos.x + Math.sin(yaw) * 6; g.controls.yaw = yaw; await new Promise((r) => setTimeout(r, 300)); return [on, g.controls.auto];
     });
-    await p.evaluate(() => { window.__bl.m.clock = 0.05; }); await p.getByRole("button", { name: "Try again" }).waitFor({ timeout: 20_000 });
-    const t1 = Date.now(); await p.getByRole("button", { name: "Try again" }).tap();
-    await p.waitForFunction(() => window.__bl.m.clock > 60 && window.__bl.m.clock < 75, null, { timeout: 20_000 }); note(`Try again to playing: ${Date.now() - t1} ms, one tap`);
+    await p.evaluate(() => { window.__bl.m.clock = 0.05; }); await p.getByRole("button", { name: "Play again" }).waitFor({ timeout: 20_000 });
+    const t1 = Date.now(); await p.getByRole("button", { name: "Play again" }).tap(); await p.getByRole("button", { name: "Go without the video" }).tap({ timeout: 1500 }).catch(() => {}); // there was a kill: its video was still being made
+    await p.waitForFunction(() => window.__bl.m.clock > 60 && window.__bl.m.clock < 75, null, { timeout: 20_000 }); note(`Play again to playing: ${Date.now() - t1} ms`);
     assert.ok(hit[0] >= 2, `automatic fire shoots (${hit[0]})`); note(`automatic: ${hit[0]} shots in 1.5 s`);
   },
 
   async "offline: played once, it opens and plays with no internet"() {
     const p = await person("offline"), net = p.context();
     await p.goto(`${BASE}/duel`); await p.evaluate(() => navigator.serviceWorker.ready.then(() => 0));
-    await p.reload(); await p.getByRole("button", { name: "Start" }).click(); await waitMatch(p);
+    await p.reload(); await p.getByRole("button", { name: "Play", exact: true }).click(); await waitMatch(p);
     await p.waitForTimeout(500); await net.setOffline(true);
     await p.goto(BASE); await p.locator(".home-logo .logo").waitFor();
-    await p.goto(`${BASE}/duel`); await p.getByRole("button", { name: "Start" }).click();
+    await p.goto(`${BASE}/duel`); await p.getByRole("button", { name: "Play", exact: true }).click();
     assert.equal((await waitMatch(p)).clock, 75, "a duel starts offline");
     await net.setOffline(false);
   },
@@ -578,7 +579,7 @@ const scenarios = {
     const first = p.waitForResponse((r) => r.url().includes("anims.glb"), { timeout: LOAD });
     await p.goto(`${BASE}/duel?m=uttara&s=9&n=Rafi&h=ammu&p=875`); await first; await p.getByText("Ready to play.").waitFor({ timeout: LOAD });
     assert.ok(cut >= 2, "the line was cut"); assert.ok(!got.some((u) => /normal\.webp|arm\.webp|sky\.hdr/.test(u)), "nothing light graphics never use");
-    await p.getByRole("button", { name: "Beat Rafi" }).tap(); await p.getByText("Tap to play").waitFor({ timeout: LOAD });
+    await p.getByRole("button", { name: "Play", exact: true }).tap(); await p.getByText("Tap to play").waitFor({ timeout: LOAD });
     assert.deepEqual(got.filter((u) => /normal\.webp|sky\.hdr/.test(u)), [], "nor in the match");
     assert.ok(got.length === new Set(got).size + cut, `no file twice (${got.length} requests, ${new Set(got).size} files, ${cut} cut)`); note(`${new Set(got).size} files, ${cut} cut and fetched again`);
   },
@@ -640,7 +641,7 @@ const scenarios = {
       await p.evaluate(() => { const g = window.__bl; g.bots.think = () => ({}); g.m.phaseT = 90; g.me.funds = 9000; }); // time to look around; the bots stand still
       await p.touchscreen.tap(w / 2, 40); await btn("Shop").waitFor();
       const boxes = await p.locator(".tc-key").evaluateAll((els) => els.filter((e) => getComputedStyle(e).visibility === "visible").map((e) => { const r = e.getBoundingClientRect(); return { n: e.ariaLabel, l: r.left, t: r.top, r: r.right, b: r.bottom, round: r.width === r.height }; }));
-      assert.equal(boxes.length, 12, "seven buttons, four abilities and the shop");
+      assert.equal(boxes.length, 13, "eight buttons, four abilities and the shop");
       for (const a of boxes) {
         assert.ok(a.l >= 0 && a.t >= 0 && a.r <= w && a.b <= h, `${a.n} is on screen`);
         for (const b of boxes) if (a !== b && a.round && b.round) assert.ok(Math.hypot(a.l + a.r - b.l - b.r, a.t + a.b - b.t - b.b) / 2 >= (a.r - a.l + b.r - b.l) / 2 - 1, `${a.n} and ${b.n} don't overlap at ${w}×${h}`);
@@ -694,13 +695,13 @@ const scenarios = {
     for (const [width, height] of [[1440, 900], [1366, 768], [1280, 720], [1024, 640]]) {
       await p.setViewportSize({ width, height });
       await p.goto(BASE);
-      for (const el of [p.locator(".home-play"), p.getByRole("link", { name: /Beat me/ }), p.getByRole("button", { name: /Create a party/i })]) {
+      for (const el of [p.locator(".home-play"), p.getByRole("link", { name: "With friends" }), p.getByRole("button", { name: "3v3 against bots" })]) {
         await el.waitFor();
         await p.waitForTimeout(900); // the entrance animation
         const b = await el.boundingBox();
         assert.ok(b.y >= 0 && b.y + b.height <= height, `${await el.innerText()} is on screen at ${width}×${height} (bottom ${Math.round(b.y + b.height)})`);
       }
-      await p.getByRole("button", { name: "Change match" }).click(); // the match panel: every choice, and Play, on screen
+      await p.getByRole("button", { name: "3v3 against bots" }).click(); // the match panel: every choice, and Play, on screen
       for (const el of [p.getByRole("radio", { name: "Easy" }), p.getByRole("radio", { name: "Uttara" }), p.locator(".home-play")]) {
         const b = await el.boundingBox();
         assert.ok(b.y >= 56 && b.y + b.height <= height, `the match panel fits at ${width}×${height}`);

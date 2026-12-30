@@ -1,26 +1,25 @@
 "use client";
-// /duel: a friend's challenge ("beat 1,225 in Mirpur"), or a fresh duel when the link carries none.
-import { pub } from "../lib/pub";
+// /duel. A friend's challenge ("beat 1,225 in Mirpur"): who, how much and the button come first and always fit the screen,
+// even inside Facebook's or Messenger's browser; the hero and the name are filled in already and sit under it.
+// A link with no score, or none at all: a fresh duel, where one enemy can carry a friend's name.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { HEROES, MAPS, type Difficulty } from "@tokkor/game";
+import { HEROES, heroById, type Difficulty } from "@tokkor/game";
 import { DUEL_MAPS, PLACE, duelQuery, newDuel, type Duel } from "@/lib/duel";
-import { load, save } from "@/lib/storage";
 import { goFull } from "@/lib/fullscreen";
-import { isTouch } from "@/lib/touch";
+import { placeName, setLang, useLang } from "@/lib/lang";
+import { pub } from "@/lib/pub";
+import { DEFAULTS, load, save } from "@/lib/storage";
 import type { LoadState } from "./HeroStage";
-import "./panels.css";
-import "./duel.css";
+import "@/app/home.css";
 
 export function DuelInvite({ duel }: { duel: Duel | null }) {
-  const router = useRouter(), r = duel?.rival;
-  const [me, setMe] = useState<{ name: string; hero: string; difficulty: Difficulty; map: string } | null>(null); // this browser's profile: after mount
-  const [touch, setTouch] = useState(false);
-  const [foe, setFoe] = useState("");
-  const [best, setBest] = useState<Record<string, number>>({});
-  useEffect(() => { const p = load("profile"); setMe({ name: p.name, hero: p.hero, difficulty: p.difficulty, map: p.map }); setBest(load("best")); setTouch(isTouch()); }, []);
-  // most people come here from a friend's link: the game files arrive while they choose, not after Start
+  const router = useRouter(), r = duel?.rival, { lang, t } = useLang();
+  const [me, setMe] = useState<{ name: string; hero: string; difficulty: Difficulty; map: string }>(DEFAULTS.profile), [live, setLive] = useState(false); // this browser's profile: after mount
+  const [foe, setFoe] = useState(""), [best, setBest] = useState<Record<string, number>>({});
+  useEffect(() => { const p = load("profile"); setMe({ name: p.name, hero: p.hero, difficulty: p.difficulty, map: p.map }); setBest(load("best")); setLive(true); }, []);
+  // most people come here from a friend's link: the game files arrive while they read, not after Play
   const [files, setFiles] = useState<LoadState | null>(null);
   useEffect(() => {
     router.prefetch("/play");
@@ -31,48 +30,45 @@ export function DuelInvite({ duel }: { duel: Duel | null }) {
   }, [router]);
   const play = () => {
     goFull();
-    const profile = load("profile");
-    save("profile", { ...profile, ...me! });
-    router.push(`/play?duel=1&hero=${me!.hero}&${duelQuery({ ...(duel ?? newDuel(me!.difficulty, Math.random, me!.map)), foe: r ? undefined : foe.trim(), test: new URLSearchParams(location.search).has("test") })}`);
+    save("profile", { ...load("profile"), ...me });
+    router.push(`/play?duel=1&hero=${me.hero}&${duelQuery({ ...(duel ?? newDuel(me.difficulty, Math.random, me.map)), foe: r ? undefined : foe.trim(), test: new URLSearchParams(location.search).has("test") })}`);
   };
+  const mb = files?.total ? (files.total / 1048576).toFixed(0) : null, pct = files?.total ? Math.min(99, Math.floor((100 * files.loaded) / files.total)) : 0;
+  const map = duel?.map ?? DUEL_MAPS.find((m) => m === me.map) ?? "mirpur", top = best[me.difficulty];
   return (
-    <main className="duel-page">
-      <div className="duel-card">
-        {r && <img src={pub(`/portraits/${r.hero}-card.webp`)} alt="" />}
-        <h1 lang="bn">{r ? "পারলে হারাও!" : "পাড়ার লড়াই"}</h1>
-        {r ? <p><b>{r.name}</b> scored <span className="big">{r.score.toLocaleString("en")}</span> in {MAPS[duel.map].name} (<span lang="bn">{PLACE[duel.map][0]}</span>).</p>
-          : <p>Fight for {duel ? `${MAPS[duel.map].name}` : "a corner of Dhaka"}, get a video of your best kill, and dare a friend to take revenge.</p>}
-        <p className="pn-sub">75 seconds, everyone against everyone. Kills and headshots score, dying costs you.{!r && best[me?.difficulty ?? ""] ? <b> Your best: {best[me!.difficulty]!.toLocaleString("en")}</b> : null}{r && " You get the same map and the same bots."}</p>
-        <div className="duel-heroes" role="radiogroup" aria-label="Your hero">
-          {HEROES.map((h) => (
-            <button key={h.id} type="button" role="radio" aria-checked={me?.hero === h.id} aria-label={h.name} title={h.name} disabled={!me} style={{ ["--hero" as string]: h.color }} onClick={() => setMe({ ...me!, hero: h.id })}>
-              <img src={pub(`/portraits/${h.id}-bust.webp`)} alt="" />
-            </button>
-          ))}
-          <b lang="bn" aria-live="polite">{HEROES.find((h) => h.id === me?.hero)?.bn}</b>
+    <main className={`nx nx-dare${r ? "" : " fresh"}`}>
+      <div className="home-scene" style={{ backgroundImage: `url(${pub(`/ui/scenes/${map}.webp`)})` }} aria-hidden="true" />
+      <img className="nx-rival" src={pub(`/portraits/${r?.hero ?? heroById(me.hero).id}-card.webp`)} alt="" />
+      <button type="button" className="nx-other" lang={lang === "bn" ? "en" : "bn"} onClick={() => setLang(lang === "bn" ? "en" : "bn")}>{lang === "bn" ? "English" : "বাংলা"}</button>
+      <section>
+        {r ? <>
+          <p translate="no">{t(`${PLACE[map][2]} ${r.name} করেছে`, `${r.name} scored in ${placeName(map, "en")}`)}</p>
+          <strong>{r.score.toLocaleString("en")}</strong>
+          <h1>{t("পারলে হারাও", "Beat it if you can")}</h1>
+        </> : <>
+          <h1 className="big">{t("পাড়ার লড়াই", "Street duel")}</h1>
+          <div className="nx-set">
+            {!duel && <div className="nx-places" role="radiogroup" aria-label={t("কোথায়", "Place")}>
+              {DUEL_MAPS.map((m) => <button key={m} type="button" role="radio" aria-checked={map === m} disabled={!live} onClick={() => setMe({ ...me, map: m })}>{t(PLACE[m][0], placeName(m, "en"))}</button>)}
+            </div>}
+            {!duel && <div className="nx-places" role="radiogroup" aria-label={t("শত্রু", "Enemies")}>
+              {([["easy", t("সহজ", "Easy")], ["normal", t("মাঝারি", "Normal")], ["hard", t("কঠিন", "Hard")]] as [Difficulty, string][]).map(([d, label]) => <button key={d} type="button" role="radio" aria-checked={me.difficulty === d} disabled={!live} onClick={() => setMe({ ...me, difficulty: d })}>{label}</button>)}
+            </div>}
+          </div>
+        </>}
+        <button type="button" className="home-play" disabled={!live} onClick={play}><span>{t("খেলো", "Play")}</span></button>
+        <p className="nx-data" role="status">{t("75 সেকেন্ড। ", "75 seconds. ")}{r && t("একই ম্যাপ, একই শত্রু। ইনস্টল লাগে না। ", "Same map, same enemies. Nothing to install. ")}{!r && top ? t(`তোমার সেরা ${top.toLocaleString("en")}। `, `Your best: ${top.toLocaleString("en")}. `) : ""}{files?.phase === "done" ? t("গেম রেডি।", "Ready to play.")
+          : files?.phase === "failed" ? t("গেম নামেনি। নেট দেখো।", "The game did not download. Check your connection.")
+          : mb ? t(`নামছে ${mb} MB: ${pct}%`, `Getting ${mb} MB: ${pct}%`) : ""}</p>
+        <div className="nx-you">
+          <div role="radiogroup" aria-label={t("তোমার হিরো", "Your hero")}>
+            {HEROES.map((h) => <button key={h.id} type="button" role="radio" aria-checked={h.id === me.hero} aria-label={t(h.bn, h.name)} title={t(h.bn, h.name)} disabled={!live} onClick={() => setMe({ ...me, hero: h.id })}><img src={pub(`/portraits/${h.id}-bust.webp`)} alt="" /></button>)}
+          </div>
+          <label>{t("তোমার নাম", "Your name")} <input value={me.name} maxLength={16} disabled={!live} onChange={(e) => setMe({ ...me, name: e.target.value })} /></label>
+          {!r && <label>{t("শত্রুর নাম", "Enemy's name")} <input value={foe} maxLength={16} placeholder={t("কোনো বন্ধুর নাম", "A friend's name")} onChange={(e) => setFoe(e.target.value)} /></label>}
         </div>
-        <label className="field">Your name
-          <input value={me?.name ?? ""} maxLength={16} disabled={!me} onChange={(e) => setMe({ ...me!, name: e.target.value })} />
-        </label>
-        {!r && <label className="field"><span>Friend to beat <span lang="bn">(বন্ধুর নাম)</span></span>
-          <input value={foe} maxLength={16} placeholder="An enemy gets this name" onChange={(e) => setFoe(e.target.value)} />
-        </label>}
-        {!r && <div className="duel-set">
-          <label className="field">Place
-            <select value={(DUEL_MAPS as readonly string[]).includes(me?.map ?? "") ? me!.map : "random"} disabled={!me} onChange={(e) => setMe({ ...me!, map: e.target.value })}>
-              <option value="random">Surprise me</option>{DUEL_MAPS.map((m) => <option key={m} value={m}>{MAPS[m].name}</option>)}
-            </select>
-          </label>
-          <label className="field">Enemies
-            <select value={me?.difficulty ?? "easy"} disabled={!me} onChange={(e) => setMe({ ...me!, difficulty: e.target.value as Difficulty })}>
-              <option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option>
-            </select>
-          </label>
-        </div>}
-        <button type="button" className="pn-btn primary" disabled={!me} onClick={play}>{r ? `Beat ${r.name}` : "Start"}</button>
-        {touch && <p className="pn-sub"><span className="duel-turn">Hold your phone sideways. </span>{files?.phase === "done" ? "Ready to play." : files?.phase === "download" && files.total ? `Getting the game: ${Math.min(99, Math.floor(100 * files.loaded / files.total))}%. You can press ${r ? "Beat" : "Start"} now.` : "The first time downloads about 10 MB."}</p>}
-        <Link className="pn-sub" href="/"><span lang="bn">টক্কর</span> menu</Link>
-      </div>
+        <Link className="nx-how" href="/">{t("মেনু", "Menu")}</Link>
+      </section>
     </main>
   );
 }

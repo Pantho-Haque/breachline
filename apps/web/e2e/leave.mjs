@@ -13,6 +13,7 @@ const browser = await chromium.launch({ ...(process.env.E2E_CHROME ? { executabl
  *  `full`: "real", "fake" (a phone's, noting how it is turned), "none" (an iPhone), "refused". */
 const INIT = ({ full, mode }) => {
   try { sessionStorage.blIntro = 1; if (mode) localStorage.setItem("tokkor:v1:profile", JSON.stringify({ name: "Rafi", hero: "mama", difficulty: "easy", mode, map: "mirpur", trained: false })); } catch { /* a blank page */ }
+  try { localStorage.setItem("tokkor:v1:lang", "en"); } catch { /* a blank page */ } // the tests read the English lines
   addEventListener("DOMContentLoaded", () => { document.documentElement.dataset.intro = "off"; }); // past a phone's "Tap to start"
   let locked = null;
   const change = () => queueMicrotask(() => document.dispatchEvent(new Event("pointerlockchange")));
@@ -45,14 +46,14 @@ const ready = (p) => p.getByText(/(Click|Tap) to play/).waitFor({ timeout: LOAD 
 const begin = async (p) => { await ready(p); await p.mouse.click(640, 560); await locked(p, true, "the first click"); };
 const paused = (p) => p.locator(".pn-pause .pn-title", { hasText: "Paused" }).waitFor({ timeout: 10_000 });
 const esc = (p) => p.keyboard.press("Escape");
-const duel = async (p) => { await p.goto(`${BASE}/duel?m=mirpur&s=7`); await p.getByRole("button", { name: "Start" }).click(); await at(p, "/play"); };
+const duel = async (p) => { await p.goto(`${BASE}/duel?m=mirpur&s=7`); await p.getByRole("button", { name: "Play", exact: true }).click(); await at(p, "/play"); };
 const quit = (p) => p.getByRole("link", { name: /^Quit/ });
 
 const scenarios = {
   async "hero select: Lock in fills the screen, Esc while it loads quits"() {
     const p = await person("select", { mode: "standard" });
     await p.goto(BASE);
-    await p.getByRole("button", { name: "Play", exact: true }).last().click();
+    await p.getByRole("button", { name: "3v3 against bots" }).click(); await p.getByRole("button", { name: "Play", exact: true }).last().click();
     await at(p, "/select"); await full(p, false, "still choosing");
     await p.getByRole("button", { name: /Lock in/i }).click();
     await full(p, true, "locked in");
@@ -64,7 +65,7 @@ const scenarios = {
   async "bots: Esc opens the menu, Esc resumes, one press quits"() {
     const p = await person("bots", { mode: "deathmatch" });
     await p.goto(BASE);
-    await p.getByRole("button", { name: "Play", exact: true }).last().click();
+    await p.getByRole("button", { name: "3v3 against bots" }).click(); await p.getByRole("button", { name: "Play", exact: true }).last().click();
     await full(p, true, "Play"); await begin(p);
     await full(p, true, "playing");
     await p.locator(".esc-tip").waitFor(); assert.equal(await quit(p).count(), 0, "nothing to press by accident while playing");
@@ -107,12 +108,12 @@ const scenarios = {
   },
 
   async "the result: Try again keeps the screen full, Esc and Menu let it go"() {
-    const p = await person("result"), end = async () => { await p.evaluate(() => { window.__bl.m.clock = 0.05; }); await p.locator(".duel-over").waitFor({ timeout: 60_000 }); };
+    const p = await person("result"), end = async () => { await p.evaluate(() => { window.__bl.m.clock = 0.05; }); await p.locator(".rs").waitFor({ timeout: 60_000 }); };
     await duel(p); await begin(p); await end();
     await esc(p); await full(p, false, "Esc on the result"); assert.ok(p.url().includes("/play"), "the result stays");
-    await p.getByRole("button", { name: "Try again" }).click(); await full(p, true, "Try again");
-    await p.locator(".duel-over").waitFor({ state: "detached" }); await begin(p); await end();
-    await p.getByRole("link", { name: "Menu", exact: true }).click(); await home(p, "Menu");
+    await p.getByRole("button", { name: "Play again" }).click(); await full(p, true, "Try again");
+    await p.locator(".rs").waitFor({ state: "detached" }); await begin(p); await end();
+    await p.getByRole("button", { name: "Menu", exact: true }).click(); await home(p, "Menu");
   },
 
   async "closing the tab: asked while playing 3v3, not with the menu open, never in a duel"() {
@@ -136,7 +137,7 @@ const scenarios = {
     for (const kind of ["fake", "none"]) {
       const p = await person(kind === "fake" ? "Android" : "iPhone", { full: kind }, view);
       const up = () => p.setViewportSize({ width: 412, height: 839 }), side = () => p.setViewportSize({ width: 839, height: 380 });
-      const start = async () => { await up(); await p.goto(`${BASE}/duel?m=mirpur&s=7`); await p.getByRole("button", { name: "Start" }).tap(); await at(p, "/play"); };
+      const start = async () => { await up(); await p.goto(`${BASE}/duel?m=mirpur&s=7`); await p.getByRole("button", { name: "Play", exact: true }).tap(); await at(p, "/play"); };
       const big = async (l) => { const b = await l.boundingBox(); assert.ok(b.width >= 44 && b.height >= 44, `${kind}: big enough for a thumb (${Math.round(b.width)}×${Math.round(b.height)})`); };
       await start();
       if (kind === "fake") { await full(p, true, "Start"); assert.equal(await p.evaluate(() => window.__turned), "landscape"); }
@@ -170,7 +171,7 @@ const scenarios = {
       if (!path.includes("&n=")) assert.match(await p.title(), /টক্কর|Tokkor/, path);
     }
     await p.goto(BASE); await p.locator(".home-logo .logo").waitFor();
-    assert.equal(await p.locator(".home-card-me input").inputValue(), "Purono", "the old save carries over");
+    assert.equal(await p.locator(".nx-me input").inputValue(), "Purono", "the old save carries over");
     await p.goto(`${BASE}/play?duel=1&m=mirpur&s=7`); await ready(p);
     assert.ok(!(await p.evaluate(() => caches.keys())).includes("breachline-files"), "the old file store moved over");
   },

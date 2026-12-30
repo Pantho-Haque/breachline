@@ -6,7 +6,9 @@ import { ECONOMY, MAPS, MODES, ORB_TIME, TIMINGS, WEAPONS, type Mode } from "@to
 import { keyLabel } from "@/client/objective";
 import { isTouch } from "@/lib/touch";
 import { DEFAULT_KEYS, DEFAULTS, load, type Action } from "@/lib/storage";
+import { useLang } from "@/lib/lang";
 import { SideGlyph } from "./AbilityIcon";
+import { RulesBn, ThumbsBn } from "./HowToPlayBn";
 import { MapPreview } from "./MapPreview";
 import "./objective.css";
 import "./onboarding.css";
@@ -15,7 +17,7 @@ const ACTIONS: [Action, string][] = [
   ["forward", "Move forward"], ["back", "Move back"], ["left", "Strafe left"], ["right", "Strafe right"], ["jump", "Jump"],
   ["crouch", "Crouch"], ["walk", "Walk (silent)"], ["reload", "Reload"], ["use", "Plant / defuse / pick up"], ["dropCharge", "Drop / pass the Charge"], ["buy", "Buy menu"],
   ["scoreboard", "Scoreboard"], ["primary", "Primary"], ["sidearm", "Sidearm"], ["knife", "Knife"], ["abilityC", "Ability C"],
-  ["abilityQ", "Ability Q"], ["abilityE", "Signature E"], ["abilityX", "Ultimate X"], ["ping", "Ping a spot"], ["drop", "Drop your gun"],
+  ["abilityQ", "Ability Q"], ["abilityE", "Signature E"], ["abilityX", "Ultimate X"], ["ping", "Ping a spot"], ["drop", "Drop your gun"], ["inspect", "Look over your gun"],
   ["comms", "Comm wheel (hold)"], ["tacmap", "Tactical map"], ["reset", "Reset targets (practice)"],
 ];
 
@@ -38,6 +40,7 @@ function Thumbs() {
           <dt>Arrows up, down</dt><dd>Jump; crouch (tap again to stand)</dd>
           <dt>Round arrow</dt><dd>Reload</dd>
           <dt>Gun</dt><dd>Change weapon</dd>
+          <dt>Eye</dt><dd>Look over your gun</dd>
         </dl>
         <p>In <b>Settings</b> you can move the buttons, shoot automatically, add a left fire button or aim by tilting the phone.</p>
       </section>
@@ -71,9 +74,11 @@ export function HowToPlay() {
   useEffect(() => setKeys(load("settings").keys), []);
   const k = (a: Action) => keyLabel(keys[a]);
   const std = MODES.standard, ranger = WEAPONS.ranger;
-  if (touch) return <Thumbs />;
+  const bn = useLang().lang === "bn";
+  if (touch) return bn ? <ThumbsBn /> : <Thumbs />;
   return (
     <div className="htp-grid">
+      {bn ? <RulesBn k={k} /> : <>
       <section className="htp-card htp-wide htp-first">
         <h2>Your first round</h2>
         <div className="htp-two">
@@ -164,9 +169,10 @@ export function HowToPlay() {
         <h2>Modes</h2>
         <ul>{(Object.keys(MODES) as Mode[]).map((m) => <li key={m}><b>{MODES[m].name}</b>: {MODES[m].blurb}</li>)}</ul>
       </section>
+      </>}
       <section className="htp-card htp-wide">
         <h2>Keys</h2>
-        <p className="muted">Change them in Settings on the menu. Highlighted keys are ones you changed. Mouse 1 fires, mouse 2 aims or scopes, the wheel switches weapons, <kbd>Esc</kbd> pauses.</p>
+        <p className="muted" hidden={bn}>Change them in Settings on the menu. Highlighted keys are ones you changed. Mouse 1 fires, mouse 2 aims or scopes, the wheel switches weapons, <kbd>Esc</kbd> pauses.</p>
         <div className="htp-keys">
           {ACTIONS.map(([a, label]) => <div key={a}><span>{label}</span><kbd className={keys[a] !== DEFAULT_KEYS[a] ? "changed" : undefined}>{k(a)}</kbd></div>)}
         </div>

@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { CELL, type GameMap } from "@tokkor/game";
 import { load } from "@/lib/storage";
 import { teamColors } from "@/lib/team";
+import { inLang } from "../lib/lang"; // relative: hud-views.test.ts has no @ alias
 
 const COLORS: Record<string, string> = {
   "#": "#0d1117", ".": "#2a3340", o: "#46505e", m: "#505a69", O: "#5a6575", a: "#6b4a2a", b: "#2a4a6b", T: "#7a5a24", D: "#24607a",
@@ -28,7 +29,7 @@ export function MapPreview({ map, className, labels }: { map: GameMap; className
     const text = (t: string, x: number, y: number, font: string, color: string) => {
       ctx.font = font; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.lineWidth = 4; ctx.strokeStyle = "rgba(6,9,14,0.9)"; ctx.strokeText(t, x, y);
-      ctx.fillStyle = color; ctx.fillText(t, x, y);
+      ctx.fillStyle = color; ctx.fillText(inLang(t), x, y);
     };
     const mid = (r: { x0: number; z0: number; x1: number; z1: number }) => [((r.x0 + r.x1) / 2 / CELL) * k, ((r.z0 + r.z1) / 2 / CELL) * k] as const;
     for (const site of ["A", "B"] as const) { const [x, y] = mid(map.sites[site]); text(site, x, y, "900 44px system-ui", "#ffcf5a"); }

@@ -7,6 +7,7 @@ import { load } from "@/lib/storage";
 import { teamColors } from "@/lib/team";
 import { TacMap } from "./TacMap";
 import "./map.css";
+import { inLang } from "../lib/lang"; // relative: hud-views.test.ts has no @ alias
 
 const W = isTouch() ? 150 : 260; // CSS px wide; height follows the map's aspect
 const TAC = 3; // the tactical map draws the same map at this scale
@@ -39,9 +40,9 @@ function labelsOf(map: GameMap, side: Side, team: Team, brief = false): Label[] 
   for (const site of ["A", "B"] as const) { const [c, r] = mid(map.sites[site]); out.push({ t: site, c, r, font: "900 30px system-ui", color: GOLD }); }
   for (const z of ["atk", "def"] as const) {
     const [c, r] = outerEdge(map, map.spawnZone[z]), mine = z === side;
-    out.push({ t: mine ? "YOUR SPAWN" : "ENEMY SPAWN", c, r, font: "800 9px system-ui", color: mine ? team.ally : team.enemy });
+    out.push({ t: inLang(mine ? "YOUR SPAWN" : "ENEMY SPAWN"), c, r, font: "800 9px system-ui", color: mine ? team.ally : team.enemy });
   }
-  for (const [t, c, r] of CALLOUTS[map.id] ?? []) if (!brief || map.w < 60 || / Main$|^Mid$/.test(t)) out.push({ t: t.toUpperCase(), c, r, font: "700 8.5px system-ui", color: "rgba(235,240,248,0.82)" });
+  for (const [t, c, r] of CALLOUTS[map.id] ?? []) if (!brief || map.w < 60 || / Main$|^Mid$/.test(t)) out.push({ t: inLang(t.toUpperCase()), c, r, font: "700 8.5px system-ui", color: "rgba(235,240,248,0.82)" });
   return out;
 }
 /** fs scales the font (the tactical map's bake uses 2); 1 keeps the per-frame path allocation-free. */
@@ -50,7 +51,7 @@ function drawLabel(x: CanvasRenderingContext2D, l: Label, px: number, py: number
   x.lineWidth = 3; x.strokeStyle = "rgba(6,9,14,0.85)"; x.strokeText(l.t, px, py);
   x.fillStyle = l.color; x.fillText(l.t, px, py);
 }
-const YOU: Label = { t: "YOU", c: 0, r: 0, font: "900 9px system-ui", color: "#fff" };
+const YOU: Label = { t: inLang("YOU"), c: 0, r: 0, font: "900 9px system-ui", color: "#fff" };
 const YOU_TAC: Label = { ...YOU, font: "900 16px system-ui" };
 const NORTH: Label = { t: "N", c: 0, r: 0, font: "900 10px system-ui", color: "#fff" };
 

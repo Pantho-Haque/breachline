@@ -1,9 +1,9 @@
 "use client";
 // The party, before and in its lobby: open one, or join with a code; then the invite, the seats filling up, teams, the
-// map, Ready and Start. The party page (app/online) shows it full size, a duel's result page beside the score
-// (`compact`). When the host starts, whoever holds it goes to hero select (app/online, components/Game.tsx).
+// map, Ready and Start. On the party page (app/online).
+// When the host starts, whoever holds it goes to hero select (app/online, components/Game.tsx).
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { MAPS, heroById, type MapId } from "@tokkor/game";
+import { heroById } from "@tokkor/game";
 import { Party } from "@/client/p2p";
 import { uiSound } from "@/client/music";
 import { useAwake } from "@/lib/awake";
@@ -21,8 +21,7 @@ export function useParty() {
   return typeof window === "undefined" ? null : Party.current;
 }
 
-export function PartyRoom({ compact, map, open, invited, from }: {
-  compact?: boolean;
+export function PartyRoom({ map, open, invited, from }: {
   /** the map a party opened here starts on */
   map?: string;
   /** open a party at once (the menu's button) */
@@ -83,7 +82,7 @@ export function PartyRoom({ compact, map, open, invited, from }: {
   if (!party || !inside) {
     const named = name.trim().length > 0, fault = error ?? (busy ? null : party?.error);
     if (busy) return (
-      <div className={`party${compact ? " compact" : ""}`}>
+      <div className="party">
         <div className="party-wait" role="status">
           <i className="party-spin" aria-hidden="true" />
           <b>{busy === "open" ? "Opening your party…" : party?.met ? "Found them. Connecting…" : "Looking for the party…"}</b>
@@ -94,11 +93,11 @@ export function PartyRoom({ compact, map, open, invited, from }: {
     const codeBox = (
       <div className="online-join">
         <input aria-label="Party code" placeholder="CODE" autoComplete="off" autoCapitalize="characters" spellCheck={false} value={code} maxLength={6} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} onKeyDown={(e) => e.key === "Enter" && join()} />
-        <button type="button" className={`online-btn${invited && !compact ? "" : " alt"}`} disabled={code.length !== 6 || !named} onClick={() => join()}>Join</button>
+        <button type="button" className={`online-btn${invited ? "" : " alt"}`} disabled={code.length !== 6 || !named} onClick={() => join()}>Join</button>
       </div>
     );
     return (
-      <div className={`party${compact ? " compact" : ""}`}>
+      <div className="party">
         {fault && <p className="online-error" role="alert">{fault}</p>}
         {invited && !fault && <p className="party-hello"><b>{from ? `${from} invited you` : "You're invited"}</b> Say who you are, then join. Nothing to install.</p>}
         <label className="field online-name">Your name
@@ -133,7 +132,7 @@ export function PartyRoom({ compact, map, open, invited, from }: {
     : alone ? "Send the invite. Friends show up here as they join."
     : `${members.length - waiting.length} of ${members.length} ready · waiting for ${[...waiting].sort((a, b) => Number(b.pid === party.me) - Number(a.pid === party.me)).map((m) => (m.pid === party.me ? "you" : m.name)).join(", ")}`);
   return (
-    <div className={`party${compact ? " compact" : ""}`}>
+    <div className="party">
       {(error ?? party.error) && <p className="online-error" role="alert">{error ?? party.error}</p>}
       {party.lost && <p className="online-error" role="status">Connection lost. Getting you back into the party…</p>}
       <section className="online-invite">
@@ -149,7 +148,7 @@ export function PartyRoom({ compact, map, open, invited, from }: {
               <h2>{team === 0 ? "Team A" : "Team B"} <small>{team === 0 ? "attacks first" : "defends first"} · {seated.length}/3</small></h2>
               {seated.map((m) => (
                 <div key={m.pid} className={`online-member${m.pid === party.me ? " me" : ""}`}>
-                  <Portrait hero={m.hero} size={compact ? 30 : 38} />
+                  <Portrait hero={m.hero} size={38} />
                   <span>{m.name}<small>{[m.host && "Host", m.pid === party.me && "You"].filter(Boolean).join(" · ") || heroById(m.hero).name}</small></span>
                   <i className={m.ready ? "ready" : ""} aria-label={m.ready ? "Ready" : "Not ready"}>{m.ready ? "✓ Ready" : "…"}</i>
                 </div>
@@ -164,17 +163,11 @@ export function PartyRoom({ compact, map, open, invited, from }: {
           );
         })}
       </div>
-      {party.host && compact ? (
-        <label className="party-map"><span>Map</span>
-          <select value={party.pick} onChange={(e) => party.setMap(e.target.value)}>{["random", ...Object.keys(MAPS) as MapId[]].map((id) => <option key={id} value={id}>{mapLabel(id)}</option>)}</select>
-        </label>
-      ) : (
-        <section className="online-card">
-          <h2>Map <small>{party.host ? "you choose" : "the host chooses"}</small></h2>
-          {party.host ? <MapTiles value={party.pick} onPick={(id) => party.setMap(id)} />
-            : <div className="online-map" style={mapPicture(party.pick)}>{mapLabel(party.pick)}</div>}
-        </section>
-      )}
+      <section className="online-card">
+        <h2>Map <small>{party.host ? "you choose" : "the host chooses"}</small></h2>
+        {party.host ? <MapTiles value={party.pick} onPick={(id) => party.setMap(id)} />
+          : <div className="online-map" style={mapPicture(party.pick)}>{mapLabel(party.pick)}</div>}
+      </section>
       {mine && (
         <div className="online-bar">
           <p role="status">{status}</p>
