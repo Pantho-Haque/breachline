@@ -97,5 +97,5 @@
 .stage.touch .hud .obj-banner { top: 27%; scale: 0.62; } /* over the prompt and the carrier's card */
 .stage.touch .hud .obj-line { white-space: normal; text-align: center; width: max-content; max-width: 46vw; font-size: 0.92rem; padding: 3px 12px; }
 .tc.dead > :not(.tc-look, .tc-pause) { visibility: hidden !important; } /* 3v3, out until the next round: a tap watches the next teammate */
-.stage.touch .hud .spec { left: 50%; right: auto; top: auto; bottom: 64px; transform: translateX(-50%); white-space: nowrap; }
+.stage.touch .hud .spec { bottom: 14px; }
 .stage.touch .hud .pn-rend { top: 84px; zoom: 0.78; }

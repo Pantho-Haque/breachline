@@ -62,6 +62,9 @@ export interface Player {
   hp: number; armor: number; alive: boolean; crouching: boolean; onGround: boolean;
   ads: number; // zoom level actually in effect (0 = hip), see zoomsOf()
   funds: number; primary: string | null; sidearm: string; slot: Slot;
+  /** the rules just put a gun in your hand (takeBest): commands already on their way ask for the old one, so nothing
+   *  switches until one asks for this one, which means the player's own screen has it */
+  handed?: boolean;
   ammo: Record<string, { mag: number; reserve: number }>;
   reloadUntil: number; nextFire: number; spray: number; lastShot: number;
   prevFire: boolean; prevAbility: AbilityKey | null;
@@ -369,8 +372,9 @@ export function buy(m: Match, id: string, item: BuyItem): boolean {
       if (p.kept[w.slot]) { const a = p.ammo[current] ?? { mag: 0, reserve: 0 }; m.drops.push({ id: m.nextId++, weapon: current, pos: onFloor(m, p.pos), mag: a.mag, reserve: a.reserve, by: p.id }); m.events.push({ t: "drop", id: p.id, weapon: current }); }
       else p.kept[w.slot] = current;
     }
-    if (w.slot === "primary") { p.primary = item; p.slot = "primary"; } else { p.sidearm = item; if (!p.primary) p.slot = "sidearm"; }
+    if (w.slot === "primary") p.primary = item; else p.sidearm = item;
     refill(p, item);
+    takeBest(p);
     return true;
   }
   if (item === "light" || item === "heavy") {
@@ -402,7 +406,7 @@ export function sell(m: Match, id: string, item: BuyItem): boolean {
   if (WEAPONS[item]?.slot === "primary" && p.primary === item) {
     p.primary = p.kept.primary ?? null; delete p.kept.primary;
     if (p.primary) refill(p, p.primary);
-    p.slot = p.primary ? "primary" : "sidearm";
+    takeBest(p);
   }
   else if (WEAPONS[item]?.slot === "sidearm" && p.sidearm === item) { p.sidearm = p.kept.sidearm ?? "pip"; delete p.kept.sidearm; refill(p, p.sidearm); }
   else if (item === "heavy" && p.bought.light) p.armor = ARMOR.light.value; // back to this phase's light
@@ -630,8 +634,9 @@ function updatePlayer(m: Match, p: Player, inp: InputCommand, dt: number, boxes:
 
   // weapons: a cast (windup and recover) or a special keeps the gun down; a dash or a detain stops firing
   const casting = p.cast !== null, special = p.special;
+  if (inp.slot === p.slot) p.handed = false;
   if (special && (now >= special.until || special.left <= 0)) p.special = null;
-  if (!casting && !p.special && inp.slot !== p.slot && !(inp.slot === "primary" && !p.primary)) {
+  if (!casting && !p.special && !p.handed && inp.slot !== p.slot && !(inp.slot === "primary" && !p.primary)) {
     p.slot = inp.slot; p.reloadUntil = 0; p.nextFire = Math.max(p.nextFire, now + (b.haste > now ? 0.21 : 0.3)); p.spray = 0; p.burstLeft = 0;
   }
   const w = currentWeapon(p);
@@ -1668,6 +1673,13 @@ function dropWeapon(m: Match, p: Player, at = p.pos) {
   m.events.push({ t: "drop", id: p.id, weapon: id });
 }
 
+/** After a gun is bought or picked up: the strongest one with bullets left goes in your hand (a primary beats any sidearm). */
+function takeBest(p: Player) {
+  const a = p.primary ? p.ammo[p.primary] : null;
+  p.slot = !p.primary || (a && a.mag + a.reserve <= 0) ? "sidearm" : "primary";
+  p.handed = true;
+}
+
 function takeDrop(m: Match, p: Player, d: Drop) {
   const w = WEAPONS[d.weapon]!;
   if (w.slot === "primary") { if (p.primary) dropWeapon(m, p, d.pos); p.primary = d.weapon; }
@@ -1678,7 +1690,7 @@ function takeDrop(m: Match, p: Player, d: Drop) {
     p.sidearm = d.weapon;
   }
   p.ammo[d.weapon] = { mag: d.mag, reserve: d.reserve };
-  p.slot = w.slot; p.reloadUntil = 0; p.nextFire = Math.max(p.nextFire, m.time + 0.3); p.spray = 0;
+  takeBest(p); p.reloadUntil = 0; p.nextFire = Math.max(p.nextFire, m.time + 0.3); p.spray = 0;
   m.drops = m.drops.filter((x) => x !== d);
   m.events.push({ t: "pickup", id: p.id, item: d.weapon });
 }

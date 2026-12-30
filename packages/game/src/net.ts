@@ -138,7 +138,7 @@ export function patchSnapshot(mirror: Obj, d: Obj) {
 
 /** Everything predictPlayer() reads or writes on a player (sent to its owner at full precision as `me`). */
 const PRED_KEYS = [
-  "pos", "vel", "onGround", "crouching", "alive", "hp", "armor", "buffs", "cast", "special", "slot", "primary", "sidearm", "ammo",
+  "pos", "vel", "onGround", "crouching", "alive", "hp", "armor", "buffs", "cast", "special", "slot", "handed", "primary", "sidearm", "ammo",
   "reloadUntil", "nextFire", "spray", "lastShot", "burstLeft", "prevFire", "prevAbility", "recoilP", "recoilY", "ads", "acting",
   "charges", "ult", "eReadyAt", "dashKills", "reviveUsed", "plant", "defuse", "orbT", "prevUse",
 ] as const satisfies readonly (keyof Player)[];

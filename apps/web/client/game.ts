@@ -632,10 +632,7 @@ export class LocalGame {
         if (e.killer === this.local && victim && e.victim !== this.local) this.film?.kill(victim.name, (victim.id === "b3" ? 10 : 0) + f.streak + (e.head ? 0.5 : 0)); // b3 wears the friend's name
         if (e.killer === this.local) this.sound.kill(f.streak, e.head);
         this.heroTalk(e, ear); // after the streak is counted
-        if (e.victim === this.local) {
-          const mates = m.players.some((p) => p.alive && p.team === me.team && p.id !== this.local);
-          this.say(`Killed by ${name(e.killer)}${freeMode(m) ? " · back in 2 s" : mates ? " · click to watch a teammate" : ""}`, "bad");
-        }
+        if (e.victim === this.local && freeMode(m)) this.say(`Killed by ${name(e.killer)} · back in 2 s`, "bad"); // in rounds the "You are out" card says it (Hud.tsx)
       } else if (e.t === "plant") { this.say(`Charge planted at ${e.site}`, sideOf(m, me.team) === "atk" ? "good" : "bad"); this.sound.armed(ear, this.controls.yaw, m.charge.pos); this.objective(e.id, "plant"); }
       else if (e.t === "defuse") { this.say("Charge defused", sideOf(m, me.team) === "def" ? "good" : "bad"); this.objective(e.id, "defuse"); }
       else if (e.t === "explode") this.sound.boom(ear, this.controls.yaw, e.pos);

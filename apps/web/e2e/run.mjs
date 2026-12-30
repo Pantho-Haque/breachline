@@ -726,12 +726,15 @@ async function main() {
     await killMe(page);
     const spec = page.locator(".spec.panel");
     await spec.waitFor({ timeout: 30_000 });
-    await expectText(spec, "SPECTATING");
-    const first = (await spec.locator("b").textContent()).trim();
+    await expectText(spec, "Watching");
+    await expectText(spec, "You are out until the next round");
+    assert.match(await page.locator(".stage > canvas").evaluate((c) => getComputedStyle(c).filter), /saturate/, "the picture loses its colour");
+    if (process.env.E2E_SHOTS) { await page.screenshot({ path: join(process.env.E2E_SHOTS, "out-1.png") }); await page.waitForTimeout(2600); await page.screenshot({ path: join(process.env.E2E_SHOTS, "out-2.png") }); }
+    const first = (await spec.locator("b").first().textContent()).trim();
     assert.ok(first.length > 0, "spectated teammate named");
     await page.mouse.click(VIEW.width / 2, VIEW.height / 2); // next teammate
     await page.waitForFunction((f) => document.querySelector(".spec.panel b")?.textContent.trim() !== f, first, { timeout: 30_000 });
-    assert.ok(!(await page.locator(".stack").count()), "no weapon stack of yours while spectating");
+    assert.equal(await page.locator(".stack, .vitals, .abar, .ammo").count(), 0, "nothing that looks like your own while spectating");
     // round ends (time), next round: alive again, back in first person
     await bl(page, () => { window.__bl.m.phaseT = 0.02; });
     await until(page, () => window.__bl.m.phase === "end");
@@ -739,6 +742,7 @@ async function main() {
     await until(page, () => window.__bl.m.round === 2 && window.__bl.me.alive);
     await spec.waitFor({ state: "detached", timeout: 30_000 });
     assert.equal(await bl(page, () => window.__bl.me.hp), 100);
+    assert.equal(await page.locator(".stage > canvas").evaluate((c) => getComputedStyle(c).filter), "none", "colour is back");
   });
 
   await scenario("bomb cam: team dead after plant orbits the Charge", async (page, note) => {

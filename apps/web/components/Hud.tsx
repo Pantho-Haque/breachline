@@ -60,6 +60,8 @@ export function Hud({ s }: { s: HudState }) {
   const free = isFree(s.mode), practice = s.mode === "practice";
   const teams = !free || s.mode === "teamdm";
   const mine = s.board.find((p) => p.me);
+  const out = !free && !s.me.alive; // out for the round: nothing on screen may look like your own health, gun or abilities
+  const killedBy = s.feed.find((k) => k.died)?.killer;
   const myTeam = mine?.team ?? 0;
   const low = (s.phase === "buy" || s.phase === "combat") && s.phaseT <= 10;
   const caption = free ? null : s.phase === "buy" ? "BUY" : planted ? "CHARGE" : s.phase === "over" ? null : `ROUND ${s.round}`;
@@ -141,15 +143,20 @@ export function Hud({ s }: { s: HudState }) {
       {s.phase === "buy" && !s.buyOpen && s.locked && <Countdown n={Math.ceil(s.phaseT)} label="Round starts" />}
       {s.aiming ? <div className="hint panel aim-hint"><b>{s.aiming.name}</b> · Click to place · {s.aiming.turn ? <>Right-click to rotate · {s.aiming.key} or Esc to cancel</> : <>Right-click or {s.aiming.key} to cancel</>}</div>
         : s.hint && <div className="hint panel">{s.hint}</div>}
-      {s.spectating && <div className="hint panel">Watching {s.spectating.name} · click for the next teammate</div>}
       {s.chargeCam && <div className="hint panel charge-cam">Watching the Charge · move the mouse to look around · scroll to zoom</div>}
-      {/* whose view this is: the vitals and ammo below are theirs while you're dead */}
-      {s.spectating && <div className="spec panel"><Portrait hero={s.spectating.hero} size={26} team="ally" /><small>SPECTATING</small><b>{s.spectating.name}</b><span>({heroById(s.spectating.hero).name})</span></div>}
+      {out && s.phase === "combat" && <div className="out-card" role="status"><b>You are out</b>{killedBy && <span>{`Killed by ${killedBy}`}</span>}<span>Back next round</span></div>}
+      {s.spectating && <div className="spec panel">
+        <small>Watching</small>
+        <Portrait hero={s.spectating.hero} size={40} team="ally" />
+        <div><b translate="no">{s.spectating.name}</b><span>{heroById(s.spectating.hero).name}</span></div>
+        <div className="spec-hp"><b>{s.me.hp}</b><i><i style={bar(s.me.hp / 100)} /></i></div>
+        <p><strong>You are out until the next round</strong>{s.team.filter((t) => t.alive).length > 1 && <><span className="by-mouse">Click: next teammate</span><span className="by-touch">Tap: next teammate</span></>}</p>
+      </div>}
       {s.net && <div className={`net-ping ${s.net.lost ? "lost" : s.net.ping > 180 ? "bad" : s.net.ping > 110 ? "ok" : "good"}`} title="How long the host's computer takes to answer you"><i>{[260, 140, 80].map((most, i) => <u key={i} className={!s.net!.lost && s.net!.ping <= most ? "on" : ""} />)}</i>{s.net.lost ? "Disconnected" : s.net.host ? "Host" : `${s.net.ping} ms`}</div>}
       {s.status.length > 0 && <div className="status-pills" aria-label="Effects on you">
         {s.status.map((x) => <div key={x.id} className={`spill ${x.good ? "good" : "bad"} ${x.id}`}>{x.label}{x.left !== null && <b>{x.left.toFixed(1)}</b>}</div>)}
       </div>}
-      <div className="vitals">
+      {!out && <div className="vitals">
         <div>
           <div className="big" style={{ color: s.me.hp < 30 ? "var(--bad)" : undefined }}>{s.me.hp}<small>HEALTH</small></div>
           <i className="vbar hp"><i className={s.me.hp < 30 ? "low" : ""} style={bar(s.me.hp / 100)} /></i>
@@ -157,8 +164,8 @@ export function Hud({ s }: { s: HudState }) {
           {s.me.shield > 0 && <i className="vbar sh"><i style={bar(s.me.shield / 50)} /></i>}
         </div>
         <div className="big" style={{ fontSize: "1.5rem", color: "var(--def)" }}>{s.me.armor}{s.me.shield ? ` +${s.me.shield}` : ""}<small>ARMOR</small></div>
-      </div>
-      {s.mode !== "deathmatch" && <div className={`abar ${s.spectating || s.chargeCam ? "spec-dim" : ""}`}>
+      </div>}
+      {s.mode !== "deathmatch" && !out && <div className="abar">
         {s.abilities.map((a) => {
           const have = a.key === "C" || a.key === "Q" ? s.owned.charges[a.key] : a.key === "E" ? (a.ready ? 1 : 0) : mine?.ult ?? 0;
           return (
@@ -174,14 +181,14 @@ export function Hud({ s }: { s: HudState }) {
           );
         })}
       </div>}
-      <div className="ammo">
+      {!out && <div className="ammo">
         {!free && <div className="funds">◆ {s.me.funds.toLocaleString("en-US")}{s.flair.gain && <span key={s.flair.gain.id} className="gain">+{s.flair.gain.amount.toLocaleString("en-US")}</span>}</div>}
         {/* the weapon stack, in mouse-wheel order */}
-        {!s.spectating && !s.chargeCam && <div className="stack">
+        <div className="stack">
           {([["primary", s.owned.primary, s.keys.primary], ["sidearm", s.owned.sidearm, s.keys.sidearm], ["knife", "knife", s.keys.knife]] as const).map(([slot, id, key]) =>
             id && <div key={slot} className={`gun panel ${s.me.slot === slot ? "on" : ""}`}><kbd>{key}</kbd><img className="gun-ic" src={`/ui/guns/${id}.webp`} alt="" />{WEAPONS[id]?.name ?? "Knife"}</div>)}
           {s.objective.carrierMe && <div className="gun panel chg"><ChargeGlyph size={26} /><b>Charge</b><kbd>{s.keys.drop}</kbd><small>drop</small></div>}
-        </div>}
+        </div>
         {s.me.special ? <div className="big special-ammo">
           <span className="pips">{Array.from({ length: s.me.special.max }, (_, i) => <i key={i} className={i < s.me.special!.left ? "on" : ""} />)}</span>
           <span>{s.me.special.left}</span><span className="muted" style={{ fontSize: "1rem" }}> / {s.me.special.max}</span>
@@ -189,7 +196,7 @@ export function Hud({ s }: { s: HudState }) {
         </div> : <div className="big"><span style={{ color: magLow ? "var(--atk)" : undefined }}>{knife ? "—" : s.me.mag}</span><span className="muted" style={{ fontSize: "1rem" }}>{knife ? "" : ` / ${free ? "∞" : s.me.reserve}`}</span>
           <small>{s.me.reloading ? "RELOADING" : !knife && s.me.mag === 0 && s.me.magSize > 0 ? <b className="reload">[{s.keys.reload}] RELOAD</b> : s.me.weapon.toUpperCase()}</small>
         </div>}
-      </div>
+      </div>}
     </div>
   );
 }

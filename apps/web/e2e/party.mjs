@@ -490,6 +490,11 @@ await scenario("match types: the host picks Team Deathmatch, everyone sees it, a
   await b.page.locator(".party-modes button", { hasText: "Team Deathmatch" }).waitFor({ timeout: 5_000 }); await shot(a, "modes-host"); await shot(b, "modes-guest");
   await g.match([a, b], "kiln");
   for (const p of [a, b]) assert.equal(await p.page.evaluate(() => window.__bl.m.mode), "teamdm");
+  // a friend with the knife out buys a gun: it's in their hand, and stays there
+  await b.page.keyboard.press("Digit3"); await until(b, () => window.__bl.me.slot === "knife");
+  const gun = await b.page.evaluate(() => { const g = window.__bl, id = g.me.primary === "lancer" ? "ranger" : "lancer"; g.buy(id); return id; });
+  await until(b, (id) => window.__bl.me.primary === id && window.__bl.me.slot === "primary", gun, 3_000); await b.page.waitForTimeout(700);
+  assert.deepEqual(await b.page.evaluate(() => [window.__bl.me.primary, window.__bl.me.slot]), [gun, "primary"], "the bought gun stays in hand");
   await a.page.waitForTimeout(1500); await shot(b, "teamdm");
   await until(b, () => window.__bl.m.score[0] + window.__bl.m.score[1] > 0, null, 90_000); // the bots see to it
   await shot(a, "teamdm-score");

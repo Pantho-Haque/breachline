@@ -395,15 +395,12 @@ describe("buying through the game", () => {
 
 describe("death banner", () => {
   const died = (p: Priv) => p.handle([{ t: "kill", killer: "b3", victim: "me", weapon: "lancer", head: false } as GameEvent]);
-  it("offers to watch a teammate while one is alive", async () => {
+  it("none in a round: the \"You are out\" card names the killer, from the feed", async () => {
     const { p, m, push } = await game();
     m.phase = "combat"; kill(m, "me", "b3"); died(p);
-    expect(push().banner?.text).toBe("Killed by Tanvir · click to watch a teammate");
-  });
-  it("doesn't offer a teammate when you were the last one standing", async () => {
-    const { p, m, push } = await game();
-    m.phase = "combat"; kill(m, "b1", "b4"); kill(m, "b2", "b4"); kill(m, "me", "b3"); died(p);
-    expect(push().banner?.text).toBe("Killed by Tanvir");
+    const s = push();
+    expect(s.banner).toBeNull();
+    expect(s.feed.find((k) => k.died)?.killer).toBe("Tanvir");
   });
   it("says when you're back in free modes", async () => {
     const { p, m, push } = await game({ mode: "deathmatch" });

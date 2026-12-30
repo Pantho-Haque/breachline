@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BotController } from "./bot";
-import { createMatch, idleInput, predictPlayer, step, type Match } from "./match";
+import { buy, createMatch, idleInput, predictPlayer, step, type Match } from "./match";
 import { InputQueue, Interpolator, NET, Predictor, diffSnapshot, patchSnapshot, predState, type Cmd } from "./net";
 import { snapshot } from "./snapshot";
 import { RoomCore, type ServerMsg } from "./room";
@@ -67,6 +67,23 @@ describe("prediction", () => {
     expect(off).toBeLessThan(1e-6);
     expect(pr.unacked).toBe(10);
     expect(p.pos.z).not.toBe(server.players[0]!.pos.z); // still ahead of the server: the 10 unacked are replayed
+  });
+
+  it("a gun bought on the host comes to hand and stays there, with commands for the pistol still on their way", () => {
+    const m = six(), p = m.players[0]!, server: Match = JSON.parse(JSON.stringify(m)); server.map = m.map;
+    const q = server.players[0]!, pr = new Predictor(m, () => m.players[0]!), sent: ReturnType<Predictor["step"]>[] = [], back: { s: ReturnType<typeof predState>; a: number }[] = [];
+    let done = 0;
+    for (let i = 0; i < 60; i++) { // 5 ticks each way, the buy at tick 20
+      sent.push(pr.step(idleInput(0, 0, i === 18 ? "knife" : p.slot))); // the client asks for what it holds; the knife key reaches the host after the buy
+      if (i === 20) { q.funds = 9000; expect(buy(server, q.id, "lancer")).toBe(true); }
+      server.time += NET.tick;
+      if (i >= 5) { predictPlayer(server, q, sent[i - 5]!, NET.tick); done = sent[i - 5]!.seq; }
+      back.push({ s: JSON.parse(JSON.stringify(predState(q))), a: done });
+      if (i >= 5) pr.reconcile(back[i - 5]!.s, back[i - 5]!.a, server.time);
+      if (i >= 20) expect(q.slot).toBe("primary");
+      if (i >= 26) expect(p.slot).toBe("primary");
+    }
+    expect(q.handed).toBe(false);
   });
 
   it("predicting never touches anyone else or the world (no damage, no effects)", () => {

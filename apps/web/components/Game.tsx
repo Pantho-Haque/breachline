@@ -196,7 +196,7 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
   };
 
   return (
-    <div className={`stage${touch ? " touch" : ""}`} style={teamStyle} onClick={clickStage}>
+    <div className={`stage${touch ? " touch" : ""}${hud && !hud.me.alive && !hud.over ? " out" : ""}`} style={teamStyle} onClick={clickStage}>
       <canvas ref={canvas} />
       <div className="blind" ref={blind} />
       <div className="stoke" ref={stoke} />

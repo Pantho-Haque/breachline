@@ -366,13 +366,14 @@ describe("HUD readouts", () => {
     expect(text(await hudHtml(hud()), "funds")).toBe("◆ 9,500");
   });
 
-  it("dead: the spectate plate and line name the watched teammate; the weapon stack is hidden", async () => {
+  it("dead: says you are out and whose view it is; none of your own health, abilities or guns", async () => {
     const { m, me, hud } = await game();
     m.phase = "combat"; me.alive = false; me.hp = 0;
     const html = await hudHtml(hud());
-    expect(html).toContain("Watching Rakib · click for the next teammate");
-    expect(html).toMatch(/SPECTATING<\/small><b>Rakib<\/b>/);
-    expect(html).not.toContain('class="stack"');
+    expect(html).toContain("You are out until the next round");
+    expect(html).toContain("Click: next teammate");
+    expect(html).toMatch(/Watching<\/small>.*<b translate="no">Rakib<\/b>/s);
+    for (const c of ["stack", "vitals", "abar", "ammo"]) expect(html).not.toContain(`class="${c}"`);
   });
 });
 

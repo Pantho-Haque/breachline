@@ -264,6 +264,23 @@ describe("drops, penetration, Cells, pings, combat report", () => {
     expect(m.drops).toHaveLength(0);
   });
 
+  it("the strongest gun with bullets comes to hand after buying or picking up, even while old commands still ask for the pistol", () => {
+    const m = createMatch({ players: six() }), p = m.players[0]!;
+    p.funds = 9000;
+    const hold = (slot: "primary" | "sidearm" | "knife", more = {}) => step(m, 1 / 30, { p0: { ...idleInput(p.yaw, 0, slot), ...more } });
+    hold("knife"); expect(p.slot).toBe("knife");
+    buy(m, "p0", "lancer"); expect(p.slot).toBe("primary");
+    hold("knife"); hold("knife"); expect(p.slot, "late commands don't put it away").toBe("primary");
+    hold("primary"); hold("knife"); expect(p.slot, "a key pressed later does").toBe("knife");
+    buy(m, "p0", "needle"); expect(p.slot, "a bought sidearm brings the primary to hand").toBe("primary");
+    tick(m, TIMINGS.buyPistol + 0.1); hold("primary");
+    const lay = (weapon: string) => m.drops.push({ id: m.nextId++, weapon, pos: { ...p.pos }, mag: 3, reserve: 3, by: "b9" });
+    lay("pip"); hold("primary", { use: true }); hold("primary");
+    expect([p.sidearm, p.slot], "a sidearm off the floor").toEqual(["pip", "primary"]);
+    p.ammo.lancer = { mag: 0, reserve: 0 }; m.drops = []; lay("needle"); hold("primary", { use: true });
+    expect([p.sidearm, p.slot], "an empty primary is no use").toEqual(["needle", "sidearm"]);
+  });
+
   it("a gun or the Charge dropped mid-jump lands on the floor below, where it can be picked up", () => {
     const m = combat();
     const [p0, b3] = [m.players[0]!, m.players[3]!];
@@ -516,6 +533,7 @@ describe("aiming down sights", () => {
     const m = createMatch({ players: six(false) });
     m.players[0]!.funds = 9000;
     buy(m, "p0", gun);
+    step(m, 1 / 30, {}); // the gun is on their screen: from here a weapon key counts
     return { m, p: m.players[0]! };
   };
 
