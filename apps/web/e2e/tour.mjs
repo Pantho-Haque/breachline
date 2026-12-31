@@ -3,7 +3,7 @@
 // and puts it all on one page (tour/index.html). It is also a test: each picture is checked for page errors, sideways
 // scroll, the old look's colours and, in Bangla, for English that was left behind.
 //   node apps/web/e2e/tour.mjs                     needs a dev server (`next dev`) at http://localhost:3200, or TOUR_URL=…
-//   TOUR_ONLY="menu,phone" …                       only those parts; the page keeps what the other parts made before
+//   TOUR_ONLY="menu,phone" …                       only those parts; the page keeps what the other parts made before ("none": only rebuild the page)
 //   TOUR_OUT=dir   E2E_CHROME=<path>               where it goes (default: tour/ in the repo) · which Chrome
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -290,6 +290,8 @@ const parts = {
 };
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+// The launch videos are made apart from the tour (brag-output/, not in git); the page shows the ones that are there.
+const LAUNCH = [["../brag-output/brag-30s.mp4", "The main features in 31 seconds"], ["../brag-output/brag.mp4", "Every feature explained (7 min 56 s)"]].filter(([f]) => existsSync(`${OUT}/${f}`));
 function page() {
   const all = Object.keys(parts).filter((id) => existsSync(`${OUT}/data/${id}.json`)).map((id) => JSON.parse(readFileSync(`${OUT}/data/${id}.json`, "utf8")));
   const films = all.flatMap((s) => s.items.filter((i) => i.kind === "video")), n = all.reduce((k, s) => k + s.items.filter((i) => i.kind === "shot").length, 0), bad = all.reduce((k, s) => k + (s.failed ? 1 : 0) + s.errors.length + s.items.filter((i) => i.wrong.length).length, 0);
@@ -301,12 +303,13 @@ nav{position:sticky;top:0;z-index:2;background:#0c0d0ff2;border-bottom:1px solid
 .g{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:22px;align-items:start}.g.t{grid-template-columns:repeat(auto-fill,minmax(230px,1fr));margin-top:22px}figure{margin:0}img,video{width:100%;display:block;border:1px solid #2c2e33;background:#000}figcaption{padding:8px 0;color:#cfcdc7;font-size:.95rem}
 .bad img{border-color:#e5604f}ul,.err{color:#e5604f;margin:4px 0;padding-left:18px;font-size:.85rem}@media(max-width:600px){header,section,nav{padding-inline:14px}.g{grid-template-columns:1fr}.g.t{grid-template-columns:1fr 1fr}}</style>
 <header><h1>টক্কর: every screen</h1><p>${n} pictures and ${films.length} videos from the real game. ${bad ? `<b style="color:#e5604f">${bad} things to look at, marked in red.</b>` : "Nothing wrong found on any of them."} Click a picture to see it full size.</p></header>
-<nav><a href="#videos">Videos</a>${all.map((s) => `<a href="#${s.id}">${esc(s.title)}</a>`).join("")}</nav>
+<nav>${LAUNCH.length ? `<a href="#launch">Launch videos</a>` : ""}<a href="#videos">Videos</a>${all.map((s) => `<a href="#${s.id}">${esc(s.title)}</a>`).join("")}</nav>
+${LAUNCH.length ? `<section id="launch"><h2>Launch videos</h2><div class="g">${LAUNCH.map(([f, say]) => `<figure><video src="${f}" controls playsinline preload="metadata"></video><figcaption>${say}, with sound</figcaption></figure>`).join("")}</div></section>` : ""}
 <section id="videos"><h2>Videos</h2><div class="g">${films.filter((f) => f.height <= f.width).map(item).join("")}</div><div class="g t">${films.filter((f) => f.height > f.width).map(item).join("")}</div></section>
 ${all.map((s) => { const shots = s.items.filter((i) => i.kind === "shot"); return `<section id="${s.id}"><h2>${esc(s.title)}</h2>${s.failed ? `<p class="err">This part stopped early: ${esc(s.failed)}</p>` : ""}${s.errors.length ? `<ul>${s.errors.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>` : ""}<div class="g">${shots.filter((i) => i.height <= i.width).map(item).join("")}</div><div class="g t">${shots.filter((i) => i.height > i.width).map(item).join("")}</div></section>`; }).join("\n")}</html>`);
 }
 
-let bad = 0;
+let bad = 0; page();
 for (const [id, [title, run]] of Object.entries(parts)) {
   if (ONLY.length && !ONLY.includes(id)) continue;
   part = { id, title, items: [], errors: [], failed: "" };
