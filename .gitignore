@@ -36,3 +36,6 @@ __pycache__/
 .env
 .env.*
 !.env.example
+
+# launch video output (made with /brag)
+/brag-output*/

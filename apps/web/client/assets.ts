@@ -139,8 +139,8 @@ export async function loadAssets(heroIds: string[]): Promise<Assets> {
     // Bone lengths differ between Mixamo characters (one is 10x the others), so clips drive rotations only;
     // each hero keeps its own bone offsets. The hips also move (crouch, jump, falls), rescaled per hero below.
     clip.tracks = clip.tracks.filter((t) => t.name.endsWith(".quaternion") || HIPS.test(t.name));
+    stripRootMotion(clip, name === "jump"); // before the cut: by then the throw has walked 2 m, and the hero would throw from among the enemies
     if (name === "throw") startAt(clip, THROW_LEAD);
-    stripRootMotion(clip, name === "jump");
     clips.set(name, clip);
   };
   // glb (deploy): every clip lives in one anims.glb, as an animation named after its file.
