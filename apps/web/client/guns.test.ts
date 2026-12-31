@@ -54,6 +54,24 @@ describe("gun models", () => {
 
 describe("hands", () => {
   const model = rig(), d: Doing = { T: 0, since: -1 };
+  for (const { id: who } of HEROES) it(`${who}: every weapon is drawn from out of sight into the ready pose, and no hand jumps on the way`, () => {
+    const hands = { Right: handRest(who, model, "Right")!, Left: handRest(who, model, "Left")! }, v = [0, 0, 0, 0, 0, 0];
+    for (const id of ids) {
+      const h = new Handling(id, who, hands), a = handAt0(), last = new THREE.Vector3(), [t0, t1] = gunData(id)!.clips.draw!, ready = doing(id, -1, false, -1, { T: 0, since: -1 }), steps = Math.ceil((t1 - t0) * 120);
+      expect(h.tilt({ T: t0, since: -1 }, v)[2], id).toBeLessThan(-0.25);
+      h.eye = new THREE.Matrix4();
+      for (const side of ["Right", "Left"] as const) {
+        for (let i = 0; i <= steps; i++) {
+          h.hand(side, { T: t0 + ((t1 - t0) * i) / steps, since: -1 }, a);
+          if (i) expect(a.wrist.distanceTo(last), `${id} ${side} at ${(i / 120).toFixed(2)} s`).toBeLessThan(0.15);
+          last.copy(a.wrist);
+        }
+        expect(last.distanceTo(h.hand(side, ready, a).wrist), `${id} ${side} ends ready`).toBeLessThan(0.01);
+      }
+      h.tilt({ T: t1, since: -1 }, v);
+      for (let j = 0; j < 6; j++) expect(Math.abs(j < 3 ? v[j]! * 100 : v[j]! - 360 * Math.round(v[j]! / 360)), `${id} ends ready`).toBeLessThan(1);
+    }
+  });
   for (const { id: who } of HEROES) it(`${who}: on every gun, through every reload, the hands never jump, and end where they began`, () => {
     const hands = { Right: handRest(who, model, "Right")!, Left: handRest(who, model, "Left")! };
     for (const id of ids) {

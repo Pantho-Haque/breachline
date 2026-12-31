@@ -730,6 +730,9 @@ export class Renderer {
       const f = b.arms[i]!, chain = b.twist[i];
       h.hand(f.side, this.fpDoing, H);
       if (this.grabT < GRAB) this.grabHand(f.side, H);
+      const L = this.lookHand[i]!, k = smooth(this.lookEnd);
+      if (this.lookT < 99 || this.drawing) { L.wrist.copy(H.wrist); L.turn.copy(H.turn); for (let j = 0; j < 20; j++) L.fingers[j] = H.fingers[j]!; }
+      else if (k > 0) { H.wrist.lerp(L.wrist, k); H.turn.slerp(L.turn, k); for (let j = 0; j < 20; j++) H.fingers[j]! += (L.fingers[j]! - H.fingers[j]!) * k; }
       fpArm(f, b.root, id, FP_P.copy(H.wrist).applyQuaternion(gun.quaternion).add(gun.position), FP_Q.copy(gun.quaternion).multiply(H.turn), this.adsE, dt);
       bendFingers(f.hand, H.fingers, 1 - this.workE); // on the Charge: the clip's fingers
       if (chain) twistArm(chain); else f.bones[2].updateWorldMatrix(false, true);
@@ -781,11 +784,16 @@ export class Renderer {
     poseGun(gun, w, a.doing, h);
   }
 
-  private equipT = 9; // seconds since the gun came out
+  private equipT = 9; // seconds into the draw; past its end: not
+  private outAt = -9; // the clock when this gun came out: a shot before that was another's
   private grabT = 9; // seconds since one was taken off the floor
   private lookT = 99; // seconds into looking it over; past the end of the clip: not
-  private lookEnd = 0; // how much of `lookV`, where that left the gun, is still to settle
+  private lookEnd = 0; // how much of `lookV` and `lookHand`, where that or a draw cut short left the gun and the hands on it, is still to settle
   private lookV = [0, 0, 0, 0, 0, 0];
+  private lookHand = [handAt0(), handAt0()];
+  private drawing = false; // the weapon is coming to hand
+  /** A weapon starts to come to hand, `null`: cut short (its sound goes with it). */
+  drew?: (weapon: string | null) => void;
   /** Look the gun over (a key or a button); shooting, aiming, reloading and the rest end it. */
   inspect() { if (gunData(this.vmId)?.clips.inspect && this.lookT > 1 && this.adsT === 0) this.lookT = 0; }
   private slashes = 0; // cuts so far: they go right to left, then back
@@ -863,7 +871,7 @@ export class Renderer {
   private gunTarget(id: string, h: Handling, now: number) {
     const { pos, rot, dist } = viewOf(id), x = (this.adsE = this.adsT * this.adsT * (3 - 2 * this.adsT)), hip = 1 - x, t = this.clock, i = hip * 0.9 + 0.02; // smoothstep
     const v = h.tilt(this.fpDoing, FP_V), wk = this.workE;
-    if (this.lookT < 99) for (let j = 0; j < 6; j++) this.lookV[j] = v[j]!;
+    if (this.lookT < 99 || this.drawing) for (let j = 0; j < 6; j++) this.lookV[j] = j < 3 ? v[j]! : v[j]! - 360 * Math.round(v[j]! / 360); // whole turns of a twirl are not undone
     else if (this.lookEnd > 0) for (let j = 0; j < 6; j++) v[j]! += (this.lookV[j]! - v[j]!) * smooth(this.lookEnd);
     this.recoil.add(id, now, 1 - x * (holdKind(id) === "pistol" ? 0.3 : 0.45), v);
     const deg = Math.PI / 180, S = Math.sin;
@@ -922,7 +930,7 @@ export class Renderer {
     if (!key || !p) return;
     const b = this.fpBody(p.hero);
     this.vmId = id;
-    if (!same) { this.equipT = this.waited = 0; this.lookT = 99; this.lookEnd = 0; } // the full gun taking the light one's place isn't drawn again
+    if (!same) { this.equipT = this.waited = 0; this.outAt = this.clock; this.lookT = 99; this.lookEnd = 0; if (this.drawing) { this.drawing = false; this.drew?.(null); } } // the full gun taking the light one's place isn't drawn again
     if (!b) return;
     let g = b.guns.get(id);
     if (!g || g.near !== near) { // once per hero and weapon
@@ -1081,12 +1089,23 @@ export class Renderer {
     this.grabE = this.grabT < REACH ? smooth(this.grabT / REACH) : 1 - smooth((this.grabT - REACH) / (GRAB - REACH));
     if (gun) gun.visible = this.workE < 0.9 && this.grabT >= REACH; // until then the one from the floor is on its way
     if (gun && viewer) {
-      const me = this.avatars.get(viewer.id), id = this.vmId, since = now - (me?.lastFire ?? -9), knifeAt = me?.knifeAt ?? -9, d = this.fpDoing;
-      doing(id, reloadProgress(viewer, now), wasEmpty(viewer, id), since < 4 ? since : -1, d, this.adsT > 0.5, this.adsT > 0 || this.grabT < 9 ? Infinity : this.equipT);
-      const look = gunData(id)!.clips.inspect;
+      const me = this.avatars.get(viewer.id), id = this.vmId, ago = now - (me?.lastFire ?? -9), since = ago < 4 && ago <= this.clock - this.outAt ? ago : -1, knifeAt = me?.knifeAt ?? -9, d = this.fpDoing;
+      doing(id, reloadProgress(viewer, now), wasEmpty(viewer, id), since, d, this.adsT > 0.5);
+      const clips = gunData(id)!.clips, look = clips.inspect, draw = clips.draw!;
+      if (this.equipT < draw[1] - draw[0]) { // coming to hand; whatever you do with it cuts that short, for good
+        const shot = since >= 0;
+        if (d.busy || shot || now - knifeAt < Math.min(0.6, this.equipT) || this.adsT > 0 || work || this.grabT < GRAB) {
+          this.equipT = 99;
+          if (this.drawing) { this.lookEnd = shot ? 0.45 : 1; this.drew?.(null); }
+          this.drawing = false;
+        } else {
+          if (!this.drawing && this.equipT > 0) { this.drawing = true; this.drew?.(id); }
+          d.T = draw[0] + this.equipT; d.since = -1;
+        }
+      } else this.drawing = false;
       if (this.lookT < 99) {
         this.lookT += dt;
-        if (!look || this.lookT >= look[1] - look[0] || d.busy || (since >= 0 && since < 1.3) || now - knifeAt < 0.6 || this.adsT > 0 || work || this.castT > 0 || this.grabT < GRAB || this.equipT < 0.4) { this.lookT = 99; this.lookEnd = 1; }
+        if (!look || this.lookT >= look[1] - look[0] || d.busy || (since >= 0 && since < 1.3) || now - knifeAt < 0.6 || this.adsT > 0 || work || this.castT > 0 || this.grabT < GRAB || this.drawing) { this.lookT = 99; this.lookEnd = 1; }
         else { d.T = look[0] + this.lookT; d.since = -1; }
       } else this.lookEnd = Math.max(0, this.lookEnd - dt * 7);
       if (id === "knife" && now - knifeAt < 0.6) { // a cut one way, then back; it lands at once, so the wind-up is skipped

@@ -60,14 +60,13 @@ function into(g: Show, n: string, t: number, out: Doing) { const c = g.clips[n];
 /** Seconds from the start of a clip to its shot. */
 const lead = (g: Show, n: string) => { const c = g.clips[n]!, s = g.shots.find((x) => x >= c[0] - 1e-6 && x < c[1]); return s === undefined ? 0 : s - c[0]; };
 /**
- * Reload progress `k` (-1: none; `empty`: the magazine was), seconds since the last shot (-1: none) and since the gun came
- * out (first person) → what it is doing. A gun worked by hand goes through its bolt or pump after each shot.
+ * Reload progress `k` (-1: none; `empty`: the magazine was) and seconds since the last shot (-1: none) → what it is doing. A gun worked by hand goes through its bolt or pump after each shot.
  */
-export function doing(id: string, k: number, empty: boolean, since: number, out: Doing, aimed = false, drawn = Infinity): Doing {
+export function doing(id: string, k: number, empty: boolean, since: number, out: Doing, aimed = false): Doing {
   const g = DATA.guns[id]!, r = (empty && g.clips["reload-empty"]) || g.clips.reload, shot = aimed ? "aim-fire" : "fire";
   out.since = since; out.busy = k >= 0 && !!r;
   if (out.busy) out.T = r![0] + Math.min(k, 0.9999) * (r![1] - r![0]);
-  else if (!(BY_HAND.has(id) && since >= 0 && into(g, shot, since + lead(g, shot), out)) && !(since < 0 || since > drawn ? into(g, "draw", drawn, out) : false)) out.T = g.clips.idle![0] + 0.45;
+  else if (!(BY_HAND.has(id) && since >= 0 && into(g, shot, since + lead(g, shot), out))) out.T = g.clips.idle![0] + 0.45;
   return out;
 }
 
@@ -199,7 +198,7 @@ export class Handling {
       const x = (t - a[1]) / Math.max(1e-6, b[0] - a[1]), ha = this.own.holds[a[2]]!, hb = this.own.holds[b[2]]!;
       D2.since = -1;
       // from where it let go to where the part will be: parts move, and new ones appear, meanwhile
-      D2.T = a[1]; this.place(a[2], D2, A0, B0); D2.T = b[0]; this.place(b[2], D2, A1, B1);
+      D2.T = a[1]; this.place(a[2], ha.part === "spin" ? d : D2, A0, B0); D2.T = b[0]; this.place(b[2], hb.part === "spin" ? d : D2, A1, B1); // "spin": what a hand holds still while the weapon twirls, so where that is now
       const fa = this.fingers(a[2], side, d, false, this.fa), fb = this.fingers(b[2], side, d, false, this.fb);
       if (ha.part === hb.part && Math.hypot(ha.w[0]! - hb.w[0]!, ha.w[1]! - hb.w[1]!, ha.w[2]! - hb.w[2]!) < 1e-5) { const k = smooth(x); for (let j = 0; j < 20; j++) out.fingers[j] = fa[j]! + (fb[j]! - fa[j]!) * k; } // only a finger moves
       else { // the fingers open, the palm backs off, the hand travels, comes down on the new hold and closes

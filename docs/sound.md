@@ -5,6 +5,7 @@
 | Guns | Audacity | `gun/<weapon>-<n>.wav`, such as `gun/pip-1.wav` |
 | Footsteps | Audacity | `step/concrete-<n>.wav` (the only surface so far) |
 | Ability casts | VCV Rack | `ability/<kind>-<n>.wav`, the kinds in `ABILITY_SOUNDS` |
+| Drawing a weapon | `tools/guns/sounds.py`, while the gun file is built | `draw/<weapon>-1.wav` (played by the game when the weapon comes to your own hand; its start is not trimmed, it runs with the movement) |
 | UI | VCV Rack | `ui/<name>-<n>.wav`, the names in `UI`: hover, click, select, lockIn, tick, tickLast, buy, deny |
 
 1. Export a WAV: 48 kHz, 24-bit, mono for guns and steps. Number the takes from 1 (3-4 per gun, 4-6 steps): the game picks one at random.

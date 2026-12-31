@@ -222,6 +222,7 @@ export class LocalGame {
     if (opts.tutorial && !opts.online && this.m.mode === "practice") this.tutorial = new Tutorial(this.me.hero);
     this.sound = new Sound(opts.settings.volume, opts.settings.voice);
     this.renderer = new Renderer(canvas, this.m.map, assets, this.local, opts.settings);
+    this.renderer.drew = (weapon) => this.sound.draw(weapon);
     this.renderer.gunLanded = (at) => this.sound.gunFalls(this.ear, this.controls.yaw, at);
     if (!opts.online) this.m.seen = this.renderer.seen; // online the host decides, and it has no screen
     if (!hasCharge(this.m.mode) && this.m.mode !== "practice") this.renderer.sites.hide();

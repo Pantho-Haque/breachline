@@ -106,7 +106,7 @@ interface View { pos: V3; rot: V3; dist: number }
 const VIEW: Record<Kind, View> = {
   long: { pos: [0.105, 0.25, -0.16], rot: [2, 0, 3.2], dist: 0.17 },
   pistol: { pos: [0.075, 0.325, -0.125], rot: [1, 0, 6], dist: 0.37 },
-  knife: { pos: [0.15, 0.34, -0.15], rot: [28, -10, 14], dist: 0.3 },
+  knife: { pos: [0.14, 0.34, -0.148], rot: [52, -12, 16], dist: 0.3 },
 };
 const VIEW_BY_GUN: Record<string, Partial<View>> = { brute: { dist: 0.31 }, gale: { pos: [0.115, 0.36, -0.185] }, kite: { pos: [0.12, 0.27, -0.165] }, longbow: { pos: [0.12, 0.27, -0.165] } };
 const views = new Map<string, View>();

@@ -5,7 +5,7 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.resetModules(); 
 /** Sources started: the decoded file, or the synth's shared noise buffer / oscillators. */
 async function setup(sfx: object, ok = true) {
   const played: unknown[] = [], file = { file: true };
-  const p = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} });
+  const p = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {} });
   const node = (extra = {}) => ({ connect: (n: unknown) => n, disconnect() {}, start() {}, stop() {}, ...extra });
   vi.stubEnv("NEXT_PUBLIC_SFX", JSON.stringify(sfx));
   const fetched = vi.fn(async (url: string) => ({ ok: ok && url.startsWith("/sfx/"), status: 404, arrayBuffer: async () => new ArrayBuffer(1) }));
@@ -32,6 +32,12 @@ it("plays the recorded take and nothing else", async () => {
   expect(sfx()).toEqual(["/sfx/gun/pip-1.mp3", "/sfx/gun/pip-2.mp3", "/sfx/step/concrete-1.mp3", "/sfx/ability/reveal-1.mp3", "/sfx/ui/click-1.mp3"]);
   s.shot(ear, 0, null, "pip"); s.footstep(ear, 0, null); s.ability("reveal"); s.uiClick();
   expect(played).toEqual(["file", "file", "file", "file"]);
+});
+
+it("a weapon coming to hand has its own sound, and none without a recording", async () => {
+  const { s, played } = await setup({ "draw/pip": 1 });
+  s.draw("pip"); s.draw(null); s.draw("knife"); // the second cuts the first short; nothing recorded for the third: quiet
+  expect(played).toEqual(["file"]);
 });
 
 it("synthesizes whatever has no recording, or one that failed to load", async () => {

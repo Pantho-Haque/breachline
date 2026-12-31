@@ -924,6 +924,28 @@ async function main() {
     assert.ok(after[1] > top[1], "and comes down in front");
   });
 
+  await scenario("drawing a weapon: every one plays its own move and sound to the end, and a shot cuts it short at once", async (page, note) => {
+    await match(page, { map: "mirpur" }); await clickToPlay(page); await toCombat(page); await freezeBots(page);
+    await bl(page, () => {
+      const g = window.__bl, me = g.me, r = g.renderer, drew = r.drew; g.m.phaseT = g.m.clock = 1e6;
+      me.primary = "lancer"; me.ammo.lancer = { mag: 25, reserve: 50 }; me.sidearm = "needle"; me.ammo.needle = { mag: 6, reserve: 12 };
+      window.__drew = []; r.drew = (w) => { window.__drew.push(w); drew(w); };
+    });
+    const keys = { lancer: "Digit1", needle: "Digit2", knife: "Digit3" };
+    for (const id of ["knife", "needle", "lancer"]) {
+      await bl(page, () => { window.__drew = []; });
+      await page.keyboard.press(keys[id]); await until(page, (id) => window.__bl.renderer.vmId === id && window.__bl.renderer.drawing, id); await until(page, () => !window.__bl.renderer.drawing);
+      assert.deepEqual(await bl(page, () => window.__drew), [id], "one draw, not cut short");
+    }
+    // the shot: as soon as the rules allow, not when the movement is over
+    await page.keyboard.press(keys.needle); await until(page, () => window.__bl.renderer.vmId === "needle" && window.__bl.renderer.drawing); await until(page, () => !window.__bl.renderer.drawing);
+    await bl(page, () => { const g = window.__bl; window.__drew = []; g.controls.slot = "primary"; g.controls.fire(true); });
+    await until(page, () => window.__bl.me.ammo.lancer.mag < 25);
+    const cut = await bl(page, () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => { const r = window.__bl.renderer; window.__bl.controls.fire(false); done({ drew: window.__drew, drawing: r.drawing }); }))));
+    note(`shot while drawing: ${JSON.stringify(cut)}`);
+    assert.deepEqual(cut, { drew: ["lancer", null], drawing: false });
+  });
+
   await scenario("guns on the floor: a dead player's gun falls, floats with its name, and F swaps it; Y looks a gun over", async (page, note) => {
     await match(page, { map: "mirpur" });
     await clickToPlay(page);
@@ -1372,7 +1394,7 @@ async function main() {
           if (w === "pip" || w === "needle") { p.sidearm = w; p.slot = "sidearm"; } else { p.primary = w; p.slot = "primary"; }
           p.ammo[w] = { mag: 5, reserve: 20 }; c.slot = p.slot; p.reloadUntil = 0; p.vel = { x: 0, y: 0, z: 0 };
           c.sample = () => ({ mx: 0, mz: 0, yaw: c.yaw, pitch: 0, jump: false, crouch: false, walk: false, fire: false, ads, slot: p.slot, reload: false, ability: null, use: false, drop: false });
-          run(40);
+          run(100); // past the longest draw (1.42 s): until then a hand may be on the bolt
           const b = R.vmBody, gun = R.vmGun, tag = `${hero} ${w} ${ads ? "aimed" : "hip"}`;
           b.root.updateMatrixWorld(true); // drawing does this, and it's off here: the fingers were read before they closed
           const err = gun.localToWorld(b.guns.get(w).h.hand("Right", R.fpDoing, R.fpHand).wrist.clone()).distanceTo(b.arms[0].bones[2].getWorldPosition(new V()));

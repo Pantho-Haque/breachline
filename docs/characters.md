@@ -262,6 +262,30 @@ Touching the gun is not enough: a flat hand on a bent wrist also touches it. `se
 
 Check: `Blender -b -P tools/guns/grips.py -- <folder> <gun>...` makes close-ups and marks joints outside their range as BAD. `moves.py` prints wrists over 60 degrees and joints that turn over 45 in one frame. A pistol's ring and little finger are marked BAD "off": they lie on the other hand, which is right.
 
+### Drawing a weapon
+
+Every weapon comes to hand in its own way, with its own sound (`tools/guns/draws.py`, `tools/guns/sounds.py`). Approved in Blender and in the game since 2026-12-31, in first person; other players are seen just holding the new weapon.
+
+| Weapon | How it comes out | Seconds |
+|---|---|---|
+| Pip | One hand brings it up, the other racks the slide over the top | 0.80 |
+| Needle | Two turns round the trigger finger, caught; the cylinder runs on | 1.15 |
+| Hornet | Muzzle high, the handle drawn back and chopped home | 0.92 |
+| Wasp | Beside the face, two twists screw the silencer tight | 1.06 |
+| Brute | Barrel to the ceiling, pumped hard on the way down | 1.02 |
+| Ranger | Bolt locked back, a slap on the catch sends it home | 0.88 |
+| Lancer | In on its side by the front hand, the other rips the bolt | 1.00 |
+| Halberd | From across the chest, the palm drives the magazine home | 0.90 |
+| Kite | The bolt flicked open and shut in one go | 1.06 |
+| Longbow | A heavy lift with the bolt open, a slow push, a hard lock | 1.38 |
+| Gale | Swung in by the foregrip, stock to the shoulder, handle run | 1.16 |
+| Mauler | Heaved up by the drum, dropped into the hands, the drum patted | 1.42 |
+| Knife | Thrown up, one turn in the air, caught | 1.02 |
+
+- See them: `blender-final/guns/Show guns.command` plays all 13 in turn; picking a gun draws it. A quick try of one change: `DRAFT=/tmp/x Blender -b -P tools/guns/show.py -- pip`.
+- The sound is made from the same moments as the movement, so the two can't drift apart. Masters: `assets-src/audio/sfx/draw/`.
+- **In the game** they are keys in `client/handling.json`, not baked frames. After a change in Blender: `tools/cast/handling.py` for each hero (10 to 15 minutes each, two at a time), `node tools/cast/handling.mjs`, `pnpm sfx`. `drawing` in `client/render.ts` plays them; a shot, aiming, a reload or a stab cuts them short, and the hands glide to the grip instead of jumping.
+
 ## Still to do
 
 1. From about 2027-01-01: photo-real faces for the rider, guard, Ammu and news reader, and the helper's side picture. Then pack them again.

@@ -24,7 +24,7 @@ export const existingAudioContext = () => shared;
 /** Takes per recorded sound, "gun/pip" → 3 (next.config.ts lists public/sfx). A sound without one is synthesized. */
 const TAKES: Record<string, number> = JSON.parse(process.env.NEXT_PUBLIC_SFX || "{}");
 /** How loud each group's files play: they all peak at -3 dB, so this is the knob that sits them in the mix. */
-const SFX_GAIN = { gun: 0.9, step: 0.5, ability: 0.25, ui: 0.14 };
+const SFX_GAIN = { gun: 0.9, step: 0.5, ability: 0.25, ui: 0.14, draw: 0.3 };
 const takes = new Map<string, AudioBuffer[]>();
 let takesAsked = false;
 function loadTakes(ctx: AudioContext) {
@@ -155,17 +155,26 @@ export class Sound {
     src.stop(t + decay + 0.02);
   }
 
-  /** Plays a random recorded take into `bus`; false when there is none (yet), and the caller synthesizes it. */
+  /** Plays a random recorded take into `bus`; null when there is none (yet), and the caller synthesizes it. */
   private take(ctx: AudioContext, bus: AudioNode, key: `${keyof typeof SFX_GAIN}/${string}`, t: number, rate = 1) {
     const list = takes.get(key);
-    if (!list) return false;
+    if (!list) return null;
     const src = ctx.createBufferSource(), g = ctx.createGain();
     src.buffer = list[Math.floor(Math.random() * list.length)]!;
     src.playbackRate.value = rate;
     g.gain.value = SFX_GAIN[key.split("/")[0] as keyof typeof SFX_GAIN];
     src.connect(g).connect(bus);
     src.start(t);
-    return true;
+    return { src, gain: g.gain };
+  }
+
+  private drawn: { src: AudioBufferSourceNode; gain: AudioParam } | null = null;
+  /** The weapon comes to your hand, with its own sound; null, or another one: the last is cut short, softly. */
+  draw(weapon: string | null) {
+    const ctx = this.ready();
+    if (!ctx) return;
+    if (this.drawn) { this.drawn.gain.setTargetAtTime(0, ctx.currentTime, 0.02); this.drawn.src.stop(ctx.currentTime + 0.12); }
+    this.drawn = weapon ? this.take(ctx, this.out(ctx, 1, 0), `draw/${weapon}`, ctx.currentTime) : null;
   }
 
   /** A gunshot voiced for that weapon; far shots arrive late (speed of sound) and duller. */

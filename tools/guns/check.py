@@ -1,13 +1,15 @@
 """Measures the hands in a finished scene, through every clip:
   Blender -b assets-src/guns/hd/<id>.blend -P tools/guns/check.py
 deep: how far (mm) a finger's or palm's skin goes inside the gun (skin gives a little: up to ~5 is a firm grip); gap: how far the closest skin
-of each fingertip stays off the gun while the hand holds still; ends: frames where the cut end of an arm comes into the picture (must be 0)."""
+of each fingertip stays off the gun while the hand holds still; ends: frames where the cut end of an arm comes into the picture (must be 0).
+  ... -- draw     only that clip, quicker"""
 import bpy, collections, json, sys
 import numpy as np
 from bpy_extras.object_utils import world_to_camera_view as see
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 sc = bpy.context.scene; clips = json.loads(sc["clips"]); arms = bpy.data.objects["rider_arms"]; fps = sc.render.fps; step = 5
+if "--" in sys.argv: sc.frame_end = int(clips[sys.argv[-1]][1] * fps) + 1; step = 2
 for m in arms.modifiers:
     if m.type == "SUBSURF": m.show_viewport = False
 names = {g.index: g.name.replace("mixamorig:", "") for g in arms.vertex_groups if "mixamorig" in g.name}; groups = collections.defaultdict(list)
@@ -65,6 +67,7 @@ for f in range(sc.frame_start, sc.frame_end + 1, step):
                 inside = d > 1e-4 and d < 0.03 and within(tree, p); near[k] = min(near[k], 0 if inside else d * 1000)
                 if inside and d * 1000 > worst.get((clip, k), (0,))[0]: worst[clip, k] = (round(d * 1000, 1), round(t, 2), o.name)
     gaps[clip, f] = near
+sc.frame_set(1); print("START", sc.name, "gun already in the picture:", sum(all(0 < v < 1 for v in see(sc, sc.camera, o.matrix_world @ c.co)[:2]) and see(sc, sc.camera, o.matrix_world @ c.co).z > 0 for o, *_ in parts if o.matrix_world.to_scale().x > 0.5 for c in list(o.data.vertices)[::7]))  # a draw starts out of sight: must be 0
 print("CHECK", sc.name, "ends seen:", len(seen), seen[:4])
 print("  through a wall:", {k: (len(v), v[0]) for k, v in through.items()})
 bad = sorted(((v, k) for k, v in worst.items() if v[0] > 5), reverse=True); print("  deep >5mm:", len(bad))

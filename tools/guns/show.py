@@ -1,5 +1,5 @@
 """Animates one gun in the player's hands and saves it as a scene: assets-src/guns/hd/<id>.blend
-  Blender -b -P tools/guns/show.py -- id [stills_dir]
+  Blender -b -P tools/guns/show.py -- id [stills_dir]      (DRAFT=dir: only the draw, saved there instead, to try a change quickly)
 Every clip follows the game's own numbers (packages/game/src/data.ts): shots at the weapon's rate, reloads in its reload time.
 Nothing slides: a hand on a part is kept in that part's space, so it goes where the part goes.
 Clips, their times and the sound cues are kept in the scene ("clips", "cues") for the game to read."""
@@ -7,9 +7,9 @@ import bisect, bpy, json, math, os, random, sys
 import numpy as np
 from mathutils import Euler, Matrix, Quaternion, Vector
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.dont_write_bytecode = True
-import hands, kit, models, stage
+import draws, hands, kit, models, sounds, stage
 from hands import FINGERS, OPENED, RELAX, P, R
-OUT = os.path.join(HERE, "../../assets-src/guns/hd"); FPS = 60
+DRAFT = os.environ.get("DRAFT"); OUT = DRAFT or os.path.join(HERE, "../../assets-src/guns/hd"); FPS = 60
 RULES = {  # rate (shots a second), rounds, reload seconds, shots in the automatic clip, zoomed lens
     "pip": (6.75, 12, 1.5, 4), "needle": (3.5, 8, 1.7, 3), "hornet": (16, 22, 2.0, 12), "wasp": (13, 30, 2.2, 10), "brute": (1.1, 6, 2.6, 2), "ranger": (9, 20, 2.4, 6), "lancer": (10.5, 25, 2.5, 8), "halberd": (11.5, 30, 2.3, 8),
     "kite": (1.6, 7, 2.4, 2), "longbow": (0.7, 5, 3.6, 2), "gale": (10, 40, 3.4, 9), "mauler": (12, 60, 4.5, 14), "knife": (0, 0, 0, 0)}
@@ -109,7 +109,7 @@ class Show:
     def hand_at(s, side, t, world):
         plan = s.plan[side]; i = max(0, bisect.bisect_right([p[0] for p in plan], t) - 1); a = plan[i]
         def place(h, when=None):
-            m = Matrix() if not h.part else world[h.part] if when is None or h.part == "root" else world["root"] @ s.rel(h.part, when); return m @ h.w, m.to_quaternion() @ h.q
+            m = Matrix() if not h.part else world[h.part] if when is None or h.part in ("root", "spin") else world["root"] @ s.rel(h.part, when); return m @ h.w, m.to_quaternion() @ h.q
         if t <= a[1] or i + 1 == len(plan): return *place(a[2]), a[2].fingers
         b = plan[i + 1]; x = (t - a[1]) / max(1e-6, b[0] - a[1]); (w0, q0), (w1, q1) = place(a[2], a[1]), place(b[2], b[0])  # from where it let go to where the part will be: parts move, and new ones appear, meanwhile
         if q0.dot(q1) < 0: q1 = -q1
@@ -134,16 +134,21 @@ class Show:
             d = t - t0
             if 0 <= d < 0.6: v += b * (1 - math.exp(-d * 90)) * math.exp(-d * 13) * math.cos(d * 26) * 1.25
         return v
-    def gun_at(s, t):
-        """The gun's place before the eye (the eye at 0, looking along +y)."""
-        pos, turn, dist = {"long": ((0.105, 0.25, -0.160), (2.0, 0, 3.2), 0.17), "pistol": ((0.075, 0.325, -0.125), (1.0, 0, 6.0), 0.37), "knife": ((0.15, 0.34, -0.15), (28, -10, 14), 0.3)}[s.kind]
+    def ready(s):
+        """The gun held ready: place, turn (pitch, roll, yaw), and how far off its sight is when aimed."""
+        pos, turn, dist = {"long": ((0.105, 0.25, -0.160), (2.0, 0, 3.2), 0.17), "pistol": ((0.075, 0.325, -0.125), (1.0, 0, 6.0), 0.37), "knife": ((0.14, 0.34, -0.148), (52, -12, 16), 0.3)}[s.kind]
         if s.id == "brute": dist = 0.31
         if s.id == "gale": pos = (0.115, 0.36, -0.185)
         if s.id in ("kite", "longbow"): pos = (0.12, 0.27, -0.165)
+        return pos, turn, dist
+    def euler(s, rot): return Euler([R(v) for v in rot], "YXZ").to_matrix().to_4x4()
+    def gun_at(s, t):
+        """The gun's place before the eye (the eye at 0, looking along +y)."""
+        pos, turn, dist = s.ready()
         a = float(s.ads.at(t)[0]); x = smooth(a) ; tilt, kick = s.tilt.at(t), s.spring(t); hip = 1 - x; w = 0.35 + 0.65 * hip
         idle = np.array((math.sin(t * 1.3) * 0.0016, 0, math.sin(t * 2.1) * 0.0024, math.sin(t * 1.7) * 0.25, math.sin(t * 1.1) * 0.35, math.sin(t * 0.9) * 0.3)) * (hip * 0.9 + 0.02)
         rot = np.array(turn) * hip + tilt[3:] + kick[3:] + idle[3:]; loc = np.array(pos) * hip + tilt[:3] + kick[:3] + idle[:3]
-        m = Euler([R(v) for v in (rot[0], rot[1], rot[2])], "YXZ").to_matrix().to_4x4()
+        m = s.euler(rot)
         if x and s.at.get("sight"):  # aimed: the sight's middle straight ahead of the eye
             c = mm(s.at["sight"]); d = 0.058 if s.scoped else dist; eye = Vector((0, d, 0)) - c; loc = loc + np.array(eye) * x
             swing = m.to_3x3() @ c - c; loc = loc - np.array((swing.x * 0.9, swing.y, swing.z * 0.9)) * x  # turns about the sight, not the grip
@@ -228,7 +233,9 @@ def holds(s):
     a = R(rake); fwd = Vector((0, math.cos(a), -math.sin(a))); every = [k for k in s.g.parts if k != "shell"]
     hx = {"pip": 13.6, "needle": 13.4, "longbow": 19.5, "kite": 13.6, "brute": 13.8, "hornet": 14, "ranger": 14}.get(id, 13.6); y0 = {"longbow": -20, "kite": -14, "brute": -16, "needle": -14, "hornet": -13}.get(id, -7); z0 = {"longbow": 0, "kite": 6, "brute": 2, "needle": 0, "pip": 4, "hornet": 2}.get(id, 6)
     if id == "knife":
-        s.R = s.lay("Right", "root", ["root"], (12, -8, 0), (0.12, 0.45, -0.88), (-1, 0.1, 0), palm=(0.083, 0.002, 0.014), thumb=0.3); s.L = s.free("Left", (-0.24, 0.20, -0.42), (0.3, 0.9, 0.2), (0.6, 0, -0.8)); s.trig = None
+        hands.CURL.update({n: (62, 85) for n in hands.CURL})  # a fist, tighter than round a grip
+        # the handle aslant across the palm, so that the forearm comes up from below in line with the hand; all four fingers behind the guard, the thumb over the top
+        s.R = s.lay("Right", "root", ["root"], (12, -14, 0), (0.15, 0.55, -0.83), (-1, 0.1, -0.3), palm=(0.092, 0.004, 0.012), thumb=0.5, thumb_to=mm((-20, 22, 6)), fore=(0.2, -0.75, 0.6), loose=(12, 16), strain=2.0); s.L = s.free("Left", (-0.24, 0.20, -0.42), (0.3, 0.9, 0.2), (0.6, 0, -0.8)); s.trig = None
         s.hand("Right", -1, 1e9, s.R); return
     h = hands.HANDS["Right"]; r = h.rad["Index"] * 1000; ty, tz = s.g.pivot["trigger"].y, s.g.pivot["trigger"].z
     stock = id in ("kite", "brute"); on_trigger = mm((3, ty + 5 + r, tz - 14))  # a straight stock's wrist, or a pistol grip
@@ -406,8 +413,8 @@ def play(id, stills=None):
     bolt = id in ("kite", "longbow"); gap = 1 / s.rate if s.rate else 0
     if id == "knife": knife(s)
     else:
-        s.begin("draw"); s.pose(0, (0.05, -0.06, -0.42), (-55, -14, 18)); s.pose(0.42, (0.004, 0.006, 0.008), (3, 2, -1)); s.pose(0.60); s.cue(0.05, "draw"); s.hand("Right", -0.4, 0.62, s.Rsafe); s.hand("Left", 0.45, 1e-3 + 0.45, s.L, (-0.03, 0, -0.02)); s.plan["Left"][0] = (-1, 0.08, s.Lout, Vector()); s.end(0.8)
-        s.hand("Right", 0.85, 1.0, s.R); s.begin("idle"); s.end(s.t + 0.9)
+        draws.draw(s); s.begin("idle"); s.end(s.t + 0.9)
+        if DRAFT: return wrap(s, stills)
         def one(name, aimed):
             s.begin(name); t = s.t + 0.1; squeeze(s, [t]); s.fire(t); s.hand("Right", t - 0.09, t + 0.1, s.R); s.hand("Left", t - 0.09, t + 0.1, s.L)
             if bolt: bolt_cycle(s, t + 0.12, min(gap - 0.14, 1.05), aimed); s.end(t + gap + 0.2)
@@ -429,6 +436,8 @@ def play(id, stills=None):
         else:
             reload_mag(s, False); s.t += 0.35; last = s.t; volley(s, "last-shot", [0.1], 0.22); reload_mag(s, True)
         s.t += 0.35; inspect(s)
+    wrap(s, stills)
+def wrap(s, stills=None):
     s.sc.frame_start, s.sc.frame_end = 1, int(round(s.t * FPS)) + 1
     s.bake(); finish(s)
     if stills: pictures(s, stills)
@@ -442,16 +451,17 @@ def inspect(s):
 
 
 def knife(s):
-    s.hand("Left", -1, 1e9, s.L); s.begin("draw"); s.pose(0, (0.03, -0.12, -0.40), (-70, 30, 20)); s.pose(0.38, (0, 0.01, 0.01), (6, 0, 0)); s.pose(0.55); s.cue(0.05, "draw"); s.end(0.75); s.begin("idle"); s.end(s.t + 0.8)
+    draws.draw(s); s.begin("idle"); s.end(s.t + 0.8)
     def cut(name, a, b, c, hit=0.20): t = s.t; s.begin(name); s.pose(t); s.pose(t + 0.10, *a); s.pose(t + hit, *b, e="in"); s.pose(t + hit + 0.09, *c, e="out"); s.pose(t + 0.62); s.cue(t + 0.12, "slash"); s.end(t + 0.75)
-    cut("slash", ((0.07, -0.03, 0.09), (12, 35, -28)), ((-0.12, 0.13, 0.02), (-22, 62, 42)), ((-0.17, 0.05, -0.03), (-28, 74, 66)))
-    cut("slash-back", ((-0.22, 0.0, 0.05), (-24, -62, 66)), ((-0.05, 0.14, 0.03), (-24, -74, 10)), ((0.12, 0.05, -0.02), (-20, -84, -32)))
-    cut("stab", ((0.0, -0.13, 0.04), (-26, 12, 4)), ((-0.10, 0.12, 0.05), (-22, 2, 4)), ((-0.10, 0.11, 0.045), (-20, 4, 5)), 0.19)
+    cut("slash", ((0.07, -0.03, 0.09), (-4, 35, -28)), ((-0.10, 0.13, 0.03), (-26, 58, 34)), ((-0.16, 0.05, -0.01), (-30, 66, 48)))
+    cut("slash-back", ((-0.22, 0.0, 0.05), (-42, -62, 66)), ((-0.05, 0.14, 0.03), (-42, -74, 10)), ((0.12, 0.05, -0.02), (-36, -84, -32)))
+    cut("stab", ((0.0, -0.13, 0.02), (-10, 8, 4)), ((-0.09, 0.14, 0.055), (-17, 6, 6)), ((-0.09, 0.13, 0.05), (-15, 8, 7)), 0.19)
     t = s.t; s.begin("inspect"); s.pose(t); s.pose(t + 0.5, (-0.10, 0.02, 0.08), (0, -30, 58)); s.pose(t + 1.2, (-0.10, 0.02, 0.085), (4, 32, 62)); s.pose(t + 1.8, (-0.12, 0.02, 0.09), (12, 60, -34)); s.pose(t + 2.4, (-0.12, 0.02, 0.09), (10, 84, -30)); s.pose(t + 3.0); s.end(t + 3.2)
 
 
 def finish(s):
-    sc = s.sc; r = sc.render; r.fps, r.engine, r.resolution_x, r.resolution_y = FPS, "BLENDER_EEVEE", 1280, 720; sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"; sc.eevee.taa_render_samples = 16; sc.eevee.taa_samples = 4; sc.sync_mode = "FRAME_DROP"; sc.camera = s.cam
+    sc = s.sc; r = sc.render; r.fps, r.engine, r.resolution_x, r.resolution_y = FPS, "BLENDER_EEVEE", 1280, 720; sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"; sc.eevee.taa_render_samples = 16; sc.eevee.taa_samples = 4; sc.sync_mode = "AUDIO_SYNC"; sc.camera = s.cam
+    sounds.lay(s, "draw")
     for name, (a, b) in s.clips.items(): sc.timeline_markers.new(name, frame=int(round(a * FPS)) + 1)
     sc["clips"] = json.dumps({k: [round(x, 3) for x in v] for k, v in s.clips.items()}); sc["cues"] = json.dumps(sorted(s.cues)); sc["tris"] = s.g.tris(); sc["title"] = s.g.title; hands.rig.hide_set(True); hands.rig.hide_render = True
     os.makedirs(OUT, exist_ok=True); sc.frame_set(60); bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, s.id + ".blend"), compress=True); print("clips", sc["clips"])

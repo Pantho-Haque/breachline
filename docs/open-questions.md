@@ -38,3 +38,9 @@ A new friend is told the party is playing. In both deathmatches they could simpl
 - **T and H for the touchpad.** They sit next to the walking and ability keys and can be changed in Settings. Does it feel right on a real laptop?
 - **The Charge is no longer picked up by walking over it.** It was needed for handing it over. Bots leave it to a nearby friend for 5 s, then take it.
 - **Who may say "I am the host"?** After the host's page closes, a guest trusts whoever in the room says they run the party. Someone with the party's code could abuse that. Fine among friends; it needs a key before parties with strangers.
+
+## 6. Shooting while a weapon is still being drawn
+
+The new draws last 0.8 to 1.4 s. Today you can shoot 0.3 s after switching.
+
+**In the game now (2026-12-31), as recommended:** 0.3 s is kept, and a shot cuts the movement short. Say so if you want it slower. Waiting for the whole movement would make switching guns in a fight much slower.
