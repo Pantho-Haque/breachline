@@ -18,6 +18,7 @@ import { Renderer } from "./render";
 import { heldWeapon, reloadCues, reloadProgress, wasEmpty } from "./reload";
 import { ORBIT, orbitEye, startYaw } from "./orbit";
 import { statusOf, type Status } from "./status";
+import { lineOf, resultRows, type ResultRow, type Tally } from "./results";
 import { keyLabel, objectiveOf, type ObjectiveState } from "./objective";
 
 const DT = 1 / 60;
@@ -62,7 +63,7 @@ export interface HudState {
   /** You and every teammate are down with the Charge planted: the camera circles it (mouse turns, wheel zooms). */
   chargeCam: boolean;
   over: null | { result: "win" | "loss" | "draw"; us: number; them: number; kills: number; deaths: number; assists: number; headshots: number; accuracy: number; seconds: number;
-    mvp: Mvp | null; highlights: { firstBloods: number; multiKills: number; clutches: number }; history: RoundResult[];
+    rows: ResultRow[]; highlights: { firstBloods: number; multiKills: number; clutches: number }; history: RoundResult[];
     /** XP this match earned, and the account's XP before and after (lib/progress.ts) */
     xp?: ReturnType<typeof recordMatch>;
     /** A duel's final score. */
@@ -589,7 +590,7 @@ export class LocalGame {
       if (p && e.victim !== e.killer) void this.sound.say(p.hero, mine && this.flair.streak > 2 ? "multi" : "kill", 0.6, ear, yaw, hear(p));
     } else if (e.t === "hit" && e.id === this.local && me.alive && me.hp < 35 && !this.spoke.low) { this.spoke.low = true; void this.sound.say(me.hero, "low", 1); }
     else if (e.t === "respawn" && e.id === this.local || e.t === "phase" && e.phase === "buy") this.spoke.low = false;
-    else if (e.t === "match" && e.winner !== "draw") void this.sound.say(me.hero, (m.mode === "deathmatch" ? e.top === this.local : e.winner === me.team) ? "win" : "loss", 3);
+    else if (e.t === "match" && this.opts.duel && e.winner !== "draw") void this.sound.say(me.hero, (m.mode === "deathmatch" ? e.top === this.local : e.winner === me.team) ? "win" : "loss", 3);
   }
   private handle(events: GameEvent[]) {
     const m = this.m, me = this.me, view = this.viewTarget(), ear = this.ear; // runs every step: reused, not eyeOf()
@@ -618,7 +619,7 @@ export class LocalGame {
       else if (e.t === "kill") {
         const killer = m.players.find((p) => p.id === e.killer), victim = m.players.find((p) => p.id === e.victim);
         const rs = this.rs; // highlights: first kill of the round, and a last-ally-standing clutch chance
-        if (e.killer === this.local && e.victim !== this.local && rs.kills === 0) this.highlights.firstBloods++;
+        if (e.killer !== e.victim && rs.kills === 0) { this.count(e.killer, "fb"); if (e.killer === this.local) this.highlights.firstBloods++; }
         rs.kills++;
         if (victim?.team === me.team && me.alive && !m.players.some((p) => p.alive && p.team === me.team && p.id !== this.local)
           && m.players.some((p) => p.alive && p.team !== me.team)) rs.clutch = true;
@@ -700,10 +701,16 @@ export class LocalGame {
   // This round so far (reset at combat start), the match's highlights, plants + defuses per player, the last round's card.
   private rs = { funds: 0, myKills: 0, kills: 0, clutch: false, objective: "" }; // objective: what paid it ("plant (team)")
   private highlights = { firstBloods: 0, multiKills: 0, clutches: 0 };
-  private objectives = new Map<string, number>();
+  private tally = new Map<string, Tally>(); // first kills, plants, defuses per player: the rules don't count them
+  private count(id: string | null, what: keyof Tally) {
+    if (!id) return;
+    let t = this.tally.get(id);
+    if (!t) this.tally.set(id, (t = { fb: 0, plants: 0, defuses: 0 }));
+    t[what]++;
+  }
   private roundEnd: HudState["roundEnd"] = null;
   private objective(id: string, what: "plant" | "defuse") {
-    this.objectives.set(id, (this.objectives.get(id) ?? 0) + 1);
+    this.count(id, `${what}s`);
     if (this.m.players.find((p) => p.id === id)?.team === this.me.team) this.rs.objective = id === this.local ? what : `${what} (team)`;
   }
   private mvpOf(p: Player | undefined, damage: number, kills: number): Mvp | null {
@@ -780,22 +787,23 @@ export class LocalGame {
     this.over = {
       result, us: m.score[me.team], them: m.score[them], kills: me.kills, deaths: me.deaths, assists: me.assists,
       headshots: me.headshots, accuracy: me.shots ? Math.round((me.hits / me.shots) * 100) : 0, seconds: Math.round(m.time),
-      mvp: null, highlights: { ...this.highlights }, history: this.history(),
+      rows: resultRows(m.players, this.tally, me, freeMode(m) ? 0 : m.rounds.length, m.mode === "deathmatch"), highlights: { ...this.highlights }, history: this.history(),
     };
-    let best = 0; // match MVP: kills × 150 + damage + 100 per plant or defuse; nobody scored (all time-outs): none
-    for (const p of m.players) {
-      if (p.dummy) continue;
-      const score = p.kills * 150 + p.damage + 100 * (this.objectives.get(p.id) ?? 0);
-      if (score > best) { best = score; this.over.mvp = this.mvpOf(p, p.damage, p.kills); }
-    }
     if (this.film) { this.over.film = this.film; void this.film.finish(); }
     if (this.opts.duel) this.over.duel = duelScore(me); // too short for XP or the match history
     else this.over.xp = recordMatch({ // online too: there's no server, this browser's history is the record
       at: Date.now(), result, score: [this.over.us, this.over.them], hero: me.hero, map: m.map.id, difficulty: this.opts.difficulty,
       kills: me.kills, deaths: me.deaths, assists: me.assists, headshots: me.headshots, seconds: this.over.seconds,
     }, me.shots, me.hits);
+    if (!this.opts.duel) this.lineupReady = this.renderer.lineUp(lineOf(this.over.rows, m.mode === "deathmatch"), result);
     this.controls.unlock();
     this.pushHud();
+  }
+  lineupReady: Promise<void> = Promise.resolve();
+  /** The line-up's talk: this hero says it. How long until they speak and for how long; undefined: no sound. */
+  lineupSay(id: string, hero: string, line: "win" | "loss") {
+    this.renderer.lineupTalk(id);
+    return this.sound.say(hero, line, 8);
   }
 
   private pushHud() {

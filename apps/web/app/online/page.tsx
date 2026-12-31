@@ -7,9 +7,11 @@ import { Suspense, useEffect, useState } from "react";
 import { mapPicture } from "@/components/MapTiles";
 import { PartyRoom, useParty } from "@/components/PartyRoom";
 import { PartySelect } from "@/components/PartySelect";
+import { startLang } from "@/lib/lang";
 import "./online.css";
 
 function Online() {
+  useEffect(startLang, []); // here, not in Intro.tsx: this part wakes up later
   const router = useRouter(), q = useSearchParams(), party = useParty();
   // from the menu: ?create=1 opens a party at once; a friend's link: ?code=XXXXXX&join=1&from=Name
   const [asked] = useState(() => ({ open: q.get("create") === "1", code: q.get("code")?.toUpperCase().slice(0, 6) ?? "", go: q.get("join") === "1", from: q.get("from")?.trim().slice(0, 16) }));

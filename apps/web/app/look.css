@@ -271,7 +271,6 @@
   .pn-round { border-radius: 1px; font-weight: 600; }
   .pn-ms-layer { background: rgba(8, 9, 10, 0.8); } .stage:has(.pn-ms-layer) .hud { visibility: hidden; } /* it showed through */
   .pn-ms-res h2.win { color: var(--text); } .pn-ms-res h2.loss { color: var(--muted); }
-  .pn-ms-mvp { background: none; border: 0; border-left: 2px solid var(--accent); }
   .pn-stat, .pn-hl li, .pn-xp, .pn-rend-mvp, .pn-cr-row { background: rgba(255, 255, 255, 0.035); }
   .pn-stat small, .pn-money small, .pn-cr-head, .pn-cr-hp small { font: 500 0.8rem var(--display); letter-spacing: 0; text-transform: none; }
   .pn-money small { text-transform: capitalize; }

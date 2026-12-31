@@ -22,6 +22,9 @@ import { isTouch } from "../lib/touch"; // relative: unit tests load this file w
 import { RETICLE_DEG, makeReticle, setReticle } from "./reticle";
 import { heldWeapon, reloadProgress, wasEmpty } from "./reload";
 import { Drops, REACH, type Hand } from "./drops";
+import { Lineup, type Outcome } from "./lineup";
+import type { ResultRow } from "./results";
+import { getLang } from "../lib/lang";
 
 /** From letting the old gun go to the new one held (seconds): the hand reaches for REACH of it. */
 const GRAB = 0.58, HALF = new THREE.Quaternion(0, 1, 0, 0);
@@ -340,11 +343,31 @@ export class Renderer {
 
   resize(w: number, h: number) {
     this.renderer.setSize(w, h, false);
+    this.lineup?.resize(w, h);
     this.outlinePx.value.set(1 / w, 1 / h).multiplyScalar(outlineWidth(h, isTouch()));
     this.camera.aspect = this.vmCamera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.vmCamera.updateProjectionMatrix();
   }
+
+  /** The end of the match (lineup.ts), drawn instead of the map once it is ready: until then the map stays on screen. */
+  private lineup: Lineup | null = null;
+  private gone = false;
+  /** Resolves once it is on screen (its clock starts then), or could not be: the page waits in the dark (Victory.tsx). */
+  async lineUp(rows: ResultRow[], out: Outcome) {
+    try {
+      const l = await Lineup.make(this.assets, rows, out, getLang() === "bn"), el = this.renderer.domElement;
+      if (this.gone) return l.dispose();
+      l.resize(el.clientWidth, el.clientHeight);
+      l.scene.traverse(singlePass);
+      await this.renderer.compileAsync(l.scene, l.camera);
+      if (this.gone) return l.dispose();
+      this.renderer.toneMappingExposure = 1;
+      this.lineup = l;
+    } catch (e) { console.error(e); } // the cards and the scores still show, over the map
+  }
+  lineupTalk(id: string) { this.lineup?.talk(id); }
+  get linedUp() { return !!this.lineup; }
 
   private traffic!: Traffic;
   private outlinePx = { value: new THREE.Vector2() }; // the enemy outline's width as a share of the screen
@@ -949,6 +972,7 @@ export class Renderer {
 
   render(m: Match, view: { eye: Vec; yaw: number; pitch: number; target: string; scoped: boolean; zoom?: number }, dt: number, pose: (p: Player) => Vec & { yaw: number }, orbiting = false) {
     this.drawn++;
+    if (this.lineup) { this.adaptResolution(dt); this.lineup.draw(this.renderer, dt); return; }
     this.eyeOwner = orbiting ? "" : view.target;
     this.clock += dt;
     const viewer = m.players.find((p) => p.id === view.target);
@@ -1260,6 +1284,8 @@ export class Renderer {
   };
 
   dispose() {
+    this.gone = true;
+    this.lineup?.dispose();
     this.renderer.dispose();
   }
 }

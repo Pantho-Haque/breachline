@@ -542,23 +542,24 @@ export class Sound {
   /**
    * A hero says one of their lines, from where they stand (`at`; null: you, or a menu). It shares the announcer's
    * turn, so nobody talks over anybody: a line that would wait more than `wait` seconds isn't said. Kill lines keep
-   * KILL_LINE_GAP apart, or a good round would never be quiet.
+   * KILL_LINE_GAP apart, or a good round would never be quiet. Returns when it starts and how long it takes, or undefined.
    */
   async say(hero: string, line: HeroLine, wait = 0.3, ear?: Vec, yaw = 0, at: Vec | null = null) {
     const ctx = this.voice && this.volume > 0 && !muted && VOICED.has(hero) ? this.ready() : null;
-    if (!ctx) return;
+    if (!ctx) return undefined;
     const { gain, pan } = ear ? this.place(ear, yaw, at, 45) : { gain: 1, pan: 0 };
     const kill = line === "kill" || line === "multi";
-    if (gain < 0.05 || (kill && ctx.currentTime - this.lastKillLine < KILL_LINE_GAP)) return;
+    if (gain < 0.05 || (kill && ctx.currentTime - this.lastKillLine < KILL_LINE_GAP)) return undefined;
     const asked = ctx.currentTime, buf = await this.heroLine(ctx, hero, line);
     const now = ctx.currentTime, start = Math.max(now + 0.05, this.voiceFreeAt);
-    if (!buf || this.disposed || muted || start - asked > wait + 0.05) return; // no such file, or too late to matter
+    if (!buf || this.disposed || muted || start - asked > wait + 0.05) return undefined; // no such file, or too late to matter
     if (kill) this.lastKillLine = now;
     this.voiceFreeAt = this.heroUntil = start + buf.duration + VOICE_GAP;
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.connect(this.out(ctx, 1.1 * gain, pan));
     src.start(start);
+    return { wait: start - now, secs: buf.duration };
   }
 
   /** AudioContext time when the announcer is free again: calls queue one after another instead of talking over each other. */

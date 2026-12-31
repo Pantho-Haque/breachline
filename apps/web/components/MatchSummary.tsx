@@ -1,13 +1,12 @@
 "use client";
-// The end-of-match screen: result, MVP, the round timeline by half, the scoreboard, your highlights and stats.
+// After the line-up (Victory.tsx): result, the round timeline by half, every player in one table, your highlights and stats.
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { MODES, isFree, heroById } from "@tokkor/game";
 import { levelOf, masteryOf } from "@/lib/progress";
 import type { HudState } from "@/client/game";
-import { Portrait } from "./Portrait";
 import { MasteryBadge } from "./Mastery";
-import { RoundChips, Scoreboard } from "./Scoreboard";
+import { AllPlayers, RoundChips } from "./Scoreboard";
 import "./panels.css";
 
 /** 1,290 (XP figures read in thousands). */
@@ -55,7 +54,6 @@ export function MatchSummary({ s, onAgain }: { s: HudState; onAgain: () => void 
   const history = o.history.length ? o.history : s.history;
   const swap = MODES[s.mode].swapAfter;
   const halves = [history.slice(0, swap), history.slice(swap)].filter((h) => h.length);
-  const mvp = o.mvp, row = mvp && s.board.find((p) => p.name === mvp.name && p.hero === mvp.hero);
   const hl: [number, string][] = ([
     [o.highlights.firstBloods, o.highlights.firstBloods === 1 ? "first blood" : "first bloods"],
     [o.highlights.multiKills, `multi-kill${o.highlights.multiKills === 1 ? "" : "s"} (2+ in a round)`],
@@ -72,16 +70,6 @@ export function MatchSummary({ s, onAgain }: { s: HudState; onAgain: () => void 
               <span className="pn-score"><b className="ally-c">{o.us}</b><span>–</span><b className="enemy-c">{o.them}</b></span>
             </div>
           </div>
-          {mvp && (
-            <div className="pn-ms-mvp">
-              <Portrait hero={mvp.hero} size={56} team={mvp.ally ? "ally" : "enemy"} />
-              <div>
-                <div className="pn-eyebrow">Match MVP</div>
-                <span><b className={`name ${mvp.ally ? "ally-c" : "enemy-c"}`}>{mvp.name}</b> <span className="pn-sub">{heroById(mvp.hero).name}</span></span>
-                <span className="pn-sub"><b style={{ color: "var(--text)" }}>{mvp.kills}/{row?.deaths ?? 0}/{row?.assists ?? 0}</b> K/D/A · <b style={{ color: "var(--text)" }}>{Math.round(mvp.damage)}</b> damage</span>
-              </div>
-            </div>
-          )}
         </div>
         {!free && halves.length > 0 && (
           <div className="pn-ms-line" aria-label="Round timeline">
@@ -93,20 +81,22 @@ export function MatchSummary({ s, onAgain }: { s: HudState; onAgain: () => void 
             ))}
           </div>
         )}
-        <div className="pn-ms-cols">
-          <div><Scoreboard s={{ ...s, us: o.us, them: o.them }} inline /></div>
-          <div className="pn-ms-side">
+        <div className="pn-ms-all"><AllPlayers rows={o.rows} mode={s.mode} /></div>
+        <div className="pn-ms-side">
+          <div>
             <div className="pn-eyebrow">Your stats</div>
             <div className="pn-stats">
               <span className="pn-stat"><b>{o.kills}/{o.deaths}/{o.assists}</b><small>K/D/A</small></span>
               <span className="pn-stat"><b>{o.headshots}</b><small>Headshots</small></span>
               <span className="pn-stat"><b>{o.accuracy}%</b><small>Accuracy</small></span>
             </div>
-            <div className="pn-eyebrow" style={{ marginTop: 4 }}>Your highlights</div>
-            {hl.length ? <ul className="pn-hl">{hl.map(([n, t]) => <li key={t}><b>{n}</b>{t}</li>)}</ul> : <p className="pn-sub" style={{ margin: 0 }}>No highlights this time.</p>}
-            {o.xp && <XpPanel xp={o.xp} />}
-            {o.xp && <MasteryPanel m={o.xp.hero} />}
           </div>
+          <div>
+            <div className="pn-eyebrow">Your highlights</div>
+            {hl.length ? <ul className="pn-hl">{hl.map(([n, t]) => <li key={t}><b>{n}</b>{t}</li>)}</ul> : <p className="pn-sub" style={{ margin: 0 }}>No highlights this time.</p>}
+          </div>
+          {o.xp && <XpPanel xp={o.xp} />}
+          {o.xp && <MasteryPanel m={o.xp.hero} />}
         </div>
         <div className="pn-ms-actions" ref={actions}>
           <span className="pn-sub">Saved to this browser&apos;s match history.</span>

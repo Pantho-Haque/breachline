@@ -16,7 +16,9 @@ import "./intro.css";
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function Intro() {
-  useEffect(startLang, []); // on every page, like this component
+  // On every page, like this component. But /online and /play sit inside <Suspense>, which wakes up after this effect, and
+  // React rebuilds it if its words have already changed: those two start it themselves.
+  useEffect(() => { if (!/^\/(online|play)/.test(location.pathname)) startLang(); }, []);
   useEffect(() => {
     const root = document.documentElement, off = () => { root.dataset.intro = "off"; };
     if (isTouch()) { // Android's Back leaves full screen: the next tap anywhere fills it again

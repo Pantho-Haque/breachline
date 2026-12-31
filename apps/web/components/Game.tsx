@@ -26,6 +26,7 @@ import { CrosshairMarks } from "./CrosshairMarks";
 import { Hud } from "./Hud";
 import { DuelResult } from "./DuelResult";
 import { MatchSummary } from "./MatchSummary";
+import { Victory } from "./Victory";
 import { useParty } from "./PartyRoom";
 import { Scoreboard } from "./Scoreboard";
 import { DOWNLOAD_FAILED, sharedAssets, type LoadState } from "./HeroStage";
@@ -69,6 +70,7 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
   const liveSettings = useRef<Settings | null>(null); // the object the running match reads (pause menu edits it in place)
   const [keys] = useState(() => load("settings").keys);
   const [side, setSide] = useState<Side>();
+  const [seen, setSeen] = useState<HudState["over"]>(); // the finished match whose line-up was clicked away: its scoreboard is next
   const [run, setRun] = useState(0); // bumped by "Play again": a fresh match with the same setup
   const [teamStyle] = useState(() => teamVars(load("settings"))); // --ally / --enemy for the HUD
   const router = useRouter();
@@ -257,7 +259,7 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
         </div>
       )}
 
-      {hud?.over && (duel ? <DuelResult s={hud} duel={duel} name={name} hero={hero} onAgain={again} /> : <MatchSummary s={hud} onAgain={again} />)}
+      {hud?.over && (duel ? <DuelResult s={hud} duel={duel} name={name} hero={hero} onAgain={again} /> : seen !== hud.over ? <Victory s={hud} say={(...a) => game.current!.lineupSay(...a)} ready={game.current!.lineupReady} onDone={() => setSeen(hud.over)} /> : <MatchSummary s={hud} onAgain={again} />)}
 
       {!ready && (
         <Versus

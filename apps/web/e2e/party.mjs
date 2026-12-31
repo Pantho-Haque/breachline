@@ -392,6 +392,18 @@ for (const map of ["gulshan2", "mirpur", "uttara"]) await scenario(`match on ${m
   for (const p of [a, c]) await until(p, () => window.__bl.m.over, null, 40_000);
   const res = await Promise.all([a, c].map((p) => p.page.evaluate(() => ({ score: [...window.__bl.m.score], winner: window.__bl.m.result?.winner }))));
   assert.deepEqual(res[0], res[1], "the same result on both screens");
+  // each side sees its own end: one wins, one loses, each with its own team lined up; then the same table for both
+  const ends = await Promise.all([a, c].map(async (p) => {
+    await p.page.locator(".lu-next").waitFor({ timeout: 20_000 });
+    await p.page.waitForTimeout(1200); await shot(p, `${map}-end-${p.name}`);
+    const end = await p.page.evaluate(() => ({ won: document.querySelector(".lu").classList.contains("win"), lost: document.querySelector(".lu").classList.contains("loss"), names: [...document.querySelectorAll(".lu-name")].map((x) => x.textContent).sort(), team: window.__bl.m.players.filter((x) => x.team === window.__bl.me.team).map((x) => x.name).sort() }));
+    await p.page.locator(".lu-next").click();
+    await p.page.waitForTimeout(700); await shot(p, `${map}-table-${p.name}`);
+    return { ...end, rows: await p.page.evaluate(() => [...document.querySelectorAll(".pn-all tbody tr")].map((r) => [r.querySelector(".nm b").firstChild.textContent, ...[...r.querySelectorAll("td")].slice(3).map((x) => x.textContent)].join(" "))) };
+  }));
+  assert.ok(ends.every((e) => e.won !== e.lost) && ends[0].won !== ends[1].won, "one side sees a win, the other a loss");
+  for (const e of ends) assert.deepEqual(e.names, e.team, "your own team in the row");
+  assert.equal(ends[0].rows.length, 6); assert.deepEqual(ends[0].rows, ends[1].rows, "the same table on both screens");
   for (const p of [a, c]) await p.page.getByRole("link", { name: "Back to the party" }).click({ timeout: 30_000 });
   for (const p of [a, c]) await sees(p, ["Ana"], ["Cy"]);
   await g.join(b); // Ben comes back with the same code

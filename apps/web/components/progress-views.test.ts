@@ -76,7 +76,7 @@ async function summary(xp: MatchXp, net = false) {
   p.m = createMatch({ players: six(), seed: 3 });
   p.pushHud();
   const s = hud! as HudState;
-  s.over = { result: "win", us: 5, them: 2, kills: 9, deaths: 3, assists: 2, headshots: 4, accuracy: 30, seconds: 610, mvp: null, highlights: { firstBloods: 1, multiKills: 0, clutches: 0 }, history: [], xp };
+  s.over = { result: "win", us: 5, them: 2, kills: 9, deaths: 3, assists: 2, headshots: 4, accuracy: 30, seconds: 610, rows: [], highlights: { firstBloods: 1, multiKills: 0, clutches: 0 }, history: [], xp };
   if (net) s.net = { ping: 40, lost: false, host: false };
   const { MatchSummary } = await import("./MatchSummary");
   return renderToStaticMarkup(createElement(MatchSummary, { s, onAgain() {} }));

@@ -198,7 +198,21 @@ const parts = {
     await p.keyboard.press("Escape"); await p.waitForTimeout(400); if (await p.locator(".pn-pause").count() === 0) await bl(p, () => document.exitPointerLock());
     await bl(p, () => { const g = window.__bl, m = g.m; m.score = [4, 3]; const t = g.me.team; m.score[t] = 4; m.players.filter((x) => x.team !== t).forEach((x) => { x.alive = false; x.hp = 0; }); });
     await p.getByRole("button", { name: /আবার শুরু/ }).first().click().catch(() => {}); await until(p, () => ["end", "over"].includes(window.__bl.m.phase)); await bl(p, () => { const m = window.__bl.m; if (m.phase === "end") m.phaseT = 0.02; });
-    await p.locator(".pn-ms").waitFor({ timeout: 60_000 }); await snap(p, "summary", "The match is over", { wait: 3500 });
+    await p.locator(".lu-next").waitFor({ timeout: 60_000 }); await snap(p, "victory", "You won: your team lines up, and two heroes talk", { wait: 2500 }); await p.locator(".lu-next").click(); await p.locator(".pn-ms").waitFor({ timeout: 10_000 }); await snap(p, "summary", "Then every player of both teams in one table", { wait: 3500 });
+  }],
+  new: ["New: weapons in your hands, the last team standing, how a match ends", async () => {
+    const start = async (q) => { const p = await person("new"); await p.goto(`${BASE}/play?${q}`); await begin(p); await still(p); await combat(p); await bl(p, () => { window.__bl.m.phaseT = 90; }); return p; };
+    const lose = (p, won) => bl(p, (won) => { const g = window.__bl, m = g.m, t = g.me.team, out = won ? 1 - t : t, st = [[9, 5, 3, 1410], [14, 4, 2, 2230], [6, 7, 6, 1105], [11, 8, 2, 1735], [7, 9, 4, 1190], [5, 10, 3, 860]]; m.players.forEach((q, i) => { [q.kills, q.deaths, q.assists, q.damage] = st[i]; q.primary = ["ranger", "mauler", "halberd", "kite", "lancer", "gale"][i]; }); m.score[1 - out] = 4; m.score[out] = 2; m.players.filter((q) => q.team === out).forEach((q) => { q.alive = false; q.hp = 0; }); }, won);
+    const over = async (p) => { await until(p, () => ["end", "over"].includes(window.__bl.m.phase)); await bl(p, () => { const m = window.__bl.m; if (m.phase === "end") m.phaseT = 0.02; }); };
+    const p = await start(MATCH);
+    const take = (id) => bl(p, (id) => { const g = window.__bl, me = g.me, side = ["pip", "needle"].includes(id); if (id !== "knife") { me[side ? "sidearm" : "primary"] = id; me.ammo[id] = { mag: 20, reserve: 60 }; } me.slot = g.controls.slot = id === "knife" ? "knife" : side ? "sidearm" : "primary"; }, id);
+    await film(p, "draws", "Every weapon comes to hand in its own way", async () => { for (const id of ["knife", "pip", "ranger", "brute", "longbow", "mauler"]) { await take(id); await p.waitForTimeout(1700); } });
+    await take("ranger"); await p.waitForTimeout(1600); await p.keyboard.press("KeyY"); await snap(p, "inspect", "Looking over the gun (Y)", { wait: 1100 });
+    await lose(p, false); await film(p, "defeat", "You lost: the row walks in", async () => { await over(p); await p.locator(".lu-next").waitFor({ timeout: 60_000 }); await p.waitForTimeout(6500); });
+    await snap(p, "defeat", "You lost: what the losing side sees", { wait: 100 }); await p.locator(".lu-next").click(); await snap(p, "defeat-table", "The same table from the losing side", { wait: 2000 }); await p.context().close();
+    const e = await start(MATCH.replace("standard", "elim")); await snap(e, "last-team", "Last Team Standing: no Charge, no way back", { wait: 1500 }); await e.context().close();
+    const f = await person("phone", PHONE); await f.goto(`${BASE}/play?${MATCH}`); await begin(f); await still(f); await combat(f); await lose(f, true); await over(f); await f.locator(".lu-next").waitFor({ timeout: 60_000 });
+    await snap(f, "phone-victory", "The win on a phone", { wait: 2600 }); await f.locator(".lu-next").tap(); await snap(f, "phone-table", "All six players on a phone", { wait: 1500 }); await f.context().close();
   }],
   modes: ["Training, practice range, deathmatch", async () => {
     await Promise.all([
@@ -291,7 +305,7 @@ const parts = {
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 // The launch videos are made apart from the tour (brag-output/, not in git); the page shows the ones that are there.
-const LAUNCH = [["../brag-output/brag-30s.mp4", "The main features in 31 seconds"], ["../brag-output/brag.mp4", "Every feature explained (7 min 56 s)"]].filter(([f]) => existsSync(`${OUT}/${f}`));
+const LAUNCH = [["../brag-output/brag-30s.mp4", "The main features in 35 seconds"], ["../brag-output/brag.mp4", "Every feature explained (8 min 10 s)"]].filter(([f]) => existsSync(`${OUT}/${f}`));
 function page() {
   const all = Object.keys(parts).filter((id) => existsSync(`${OUT}/data/${id}.json`)).map((id) => JSON.parse(readFileSync(`${OUT}/data/${id}.json`, "utf8")));
   const films = all.flatMap((s) => s.items.filter((i) => i.kind === "video")), n = all.reduce((k, s) => k + s.items.filter((i) => i.kind === "shot").length, 0), bad = all.reduce((k, s) => k + (s.failed ? 1 : 0) + s.errors.length + s.items.filter((i) => i.wrong.length).length, 0);

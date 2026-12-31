@@ -41,7 +41,7 @@ async function game() {
 }
 
 describe("LocalGame audio", () => {
-  it("heroes speak at their moments: start, ultimates, kills, low health once, the end", async () => {
+  it("heroes speak at their moments: start, ultimates, kills, low health once", async () => {
     const { p, m, calls } = await game();
     p.handle([]);
     p.handle([{ t: "ability", id: "b3", key: "X", kind: "lance", pos: { x: 0, y: 0, z: 0 } }, { t: "ability", id: "b3", key: "C", kind: "moth", pos: { x: 0, y: 0, z: 0 } }]);
@@ -50,7 +50,7 @@ describe("LocalGame audio", () => {
     m.players[0]!.hp = 20;
     for (let i = 0; i < 2; i++) p.handle([{ t: "hit", id: "me", by: "b4", dmg: 5, head: false }]);
     p.handle([{ t: "match", winner: 0, reason: "" }]);
-    expect(calls.said).toEqual(["rider start", "news ult", "mama kill", "rider kill", "rider kill", "rider multi", "rider low", "rider win"]);
+    expect(calls.said).toEqual(["rider start", "news ult", "mama kill", "rider kill", "rider kill", "rider multi", "rider low"]); // the end: the line-up's talk (components/Victory.tsx)
   });
   it("every line a hero can say has a recording", async () => {
     const { existsSync } = await import("node:fs");

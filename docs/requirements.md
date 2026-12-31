@@ -97,7 +97,7 @@ Status: ✅ done · 🟡 partial · ❌ missing · ⛔ won't do (intentionally d
 | 54 | Combat report | per enemy: damage dealt / taken, hits | ✅ | on death and at round end; per enemy row with dealt/taken bars, Kill / Killer tags (`CombatReport.tsx`) |
 | 55 | Death recap | who killed you, with what, their HP | ✅ | top of the combat report |
 | 56 | Spectate teammates after death | yes | ✅ | "You are out" card, then a colourless, framed picture; a "Watching" plate with their portrait, name, hero and health; click or tap for the next one; your own health, guns, abilities and crosshair hidden |
-| 57 | Match summary | yes | ✅ | `MatchSummary.tsx`: result, match MVP, round timeline by half (each round tile shows how it ended), scoreboard (no live kit columns), your highlights (first bloods, multi-kills, clutches), stats; Play again (same setup), Change hero, Menu |
+| 57 | Match summary | yes | ✅ | First the line-up (`Victory.tsx`, `lineup.ts`), then `MatchSummary.tsx`: result, every player in one table with the MVPs marked, round timeline by half (each round tile shows how it ended), scoreboard (no live kit columns), your highlights (first bloods, multi-kills, clutches), stats; Play again (same setup), Change hero, Menu |
 | 58 | Crosshair editor | full editor | ✅ | Settings → Crosshair: colour, length, gap, thickness, centre dot, outline, live preview (`Settings.crosshair`) |
 | 59 | Damage direction indicator | red arc toward the shooter | ✅ | red arcs around the crosshair, turn with you, fade over ~1 s |
 

@@ -1131,9 +1131,23 @@ async function main() {
       await bl(page, () => { const m = window.__bl.m; m.score = [4, 2]; m.players.filter((p) => p.team === 1).forEach((p) => { p.alive = false; p.hp = 0; }); });
       await until(page, () => window.__bl.m.phase === "end");
       await skipEnd(page);
-      await page.locator(".pn-ms").waitFor({ timeout: 120_000 });
+      await page.locator(".lu-next").waitFor({ timeout: 120_000 });
     };
     await end();
+    // first the heroes in a row: your team only, the best in the middle, the score, and they talk
+    await until(page, () => window.__bl.renderer.linedUp && window.__bl.renderer.lineup.ones.every((o) => o.stood && o.root.position.z >= -0.01)); // everyone has walked in
+    const cards = await page.locator(".lu-card").evaluateAll((all) => all.map((c) => ({ mvp: !!c.querySelector(".lu-mvp"), x: c.getBoundingClientRect().x + c.offsetWidth / 2, name: c.querySelector(".lu-name").textContent })));
+    const mates = await bl(page, () => window.__bl.m.players.filter((p) => p.team === window.__bl.me.team).map((p) => p.name));
+    assert.deepEqual(cards.map((c) => c.name).sort(), [...mates].sort(), "the row is your own team");
+    const heads = await bl(page, () => { const l = window.__bl.renderer.lineup, w = document.querySelector(".stage canvas").clientWidth; return l.ones.map((o) => { const v = o.root.position.clone(); v.y = 1.2; return ((v.project(l.camera).x + 1) / 2) * w; }).sort((a, b) => a - b); });
+    heads.forEach((x, i) => assert.ok(Math.abs(x - cards[i].x) < 40, `hero ${i} stands over their card (${Math.round(x)} vs ${Math.round(cards[i].x)})`));
+    await expectText(page.locator(".lu-score.us"), /5/); await expectText(page.locator(".lu-score.them"), /2/);
+    await page.locator(".lu-next").click();
+    // then everyone in one table, both teams together, best first
+    const rows = await page.locator(".pn-all tbody tr").evaluateAll((all) => all.map((r) => ({ side: r.querySelector(".pn-side").textContent, score: Number(r.querySelectorAll("td")[3].textContent.replace(",", "")) })));
+    assert.equal(rows.length, 6, "all six players");
+    assert.equal(rows.filter((r) => r.side === "Your team").length, 3);
+    assert.deepEqual(rows.map((r) => r.score), rows.map((r) => r.score).sort((a, b) => b - a), "best first");
     await expectText(page.locator(".pn-ms"), /5\s*:?\s*2|win|victory/i);
     const hist = await bl(page, () => JSON.parse(localStorage.getItem("tokkor:v1:history") ?? "[]"));
     assert.equal(hist.length, 1, "match saved to history");
@@ -1148,6 +1162,7 @@ async function main() {
     await clickToPlay(page);
     await freezeBots(page);
     await end();
+    await page.locator(".lu-next").click();
     await page.getByRole("link", { name: "Menu" }).click();
     await page.waitForURL(`${BASE}/`, { timeout: 30_000 });
     await page.locator(".home-tab", { hasText: "Career" }).click();
@@ -1707,7 +1722,11 @@ async function main() {
     await bl(page, () => { const m = window.__bl.m; m.score = [4, 2]; m.players.filter((p) => p.team === 1).forEach((p) => { p.alive = false; p.hp = 0; }); });
     await until(page, () => window.__bl.m.phase === "end");
     await skipEnd(page);
-    await page.locator(".pn-ms").waitFor({ timeout: 120_000 });
+    await page.locator(".lu-next").waitFor({ timeout: 120_000 });
+    await page.waitForTimeout(800);
+    await check("line-up 1024×640");
+    await page.locator(".lu-next").click();
+    await page.locator(".pn-ms").waitFor({ timeout: 10_000 });
     await check("match summary 1024×640");
     for (const b of bad) note(b);
     assert.equal(bad.length, 0, `${bad.length} text problems (listed above)`);

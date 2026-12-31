@@ -1,0 +1,35 @@
+/* The line-up after a match (Victory.tsx). The heroes and the big word are 3D, behind this; the columns match client/lineup.ts columnOf(). */
+.lu { position: absolute; inset: 0; z-index: 3; container-type: size; overflow: hidden; color: #f2f1ee; --glow: #d9ae5f; --col: min(94cqw / var(--n), 46cqh); }
+.lu.loss { --glow: #e5604f; } .lu.draw { --glow: #c3c8cd; }
+.stage:has(.lu) .hud { visibility: hidden; }
+.lu::after { content: ""; position: absolute; inset: 55% 0 0; background: linear-gradient(transparent, rgba(5, 7, 9, 0.62) 55%, rgba(5, 7, 9, 0.94)); pointer-events: none; }
+/* covers the change from the map to the row: dark until it is drawn, then it lifts */
+.lu-flash { position: absolute; inset: 0; background: #08090a; animation: lu-dark 0.18s ease-in both; pointer-events: none; }
+.lu.up .lu-flash { animation: lu-lift 0.35s ease-out both; }
+@keyframes lu-dark { from { opacity: 0; } } @keyframes lu-lift { to { opacity: 0; } }
+
+.lu-top { position: absolute; inset: max(12px, 2.4cqh) 0 auto; z-index: 1; text-align: center; font: 500 clamp(0.75rem, 2cqh, 1rem) / 1.3 var(--display); color: rgba(242, 241, 238, 0.72); }
+.lu-score { position: absolute; z-index: 1; top: 47cqh; width: calc((100cqw - var(--col) * var(--n)) / 2 - 8px); min-width: 64px; display: grid; justify-items: center; gap: 2px; text-align: center; animation: lu-in 0.5s 0.45s cubic-bezier(0.2, 0.9, 0.2, 1) both; }
+.lu-score.us { left: 4px; --from: -60px; --c: var(--ally); } .lu-score.them { right: 4px; --from: 60px; --c: var(--enemy); }
+.lu-score b { font: 700 clamp(2.6rem, 15cqh, 8rem) / 0.95 var(--display); font-variant-numeric: tabular-nums; color: #fff; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.5); }
+.lu-score span { font: 600 clamp(0.72rem, 2cqh, 1rem) / 1.2 var(--display); padding-top: 5px; border-top: 3px solid var(--c); }
+@keyframes lu-in { from { opacity: 0; transform: translateX(var(--from, 0)); } }
+
+.lu-row { position: absolute; z-index: 1; left: 50%; bottom: calc(max(10px, 2.6cqh) * 2 + 44px); display: grid; grid-template-columns: repeat(var(--n), var(--col)); transform: translateX(-50%); align-items: end; }
+.lu-card { position: relative; display: grid; justify-items: center; margin: 0 3px; padding: clamp(8px, 1.9cqh, 18px) 8px clamp(6px, 1.4cqh, 14px); text-align: center; background: linear-gradient(rgba(12, 13, 15, 0.42), rgba(12, 13, 15, 0.84)); border-top: 2px solid rgba(255, 255, 255, 0.34); animation: lu-card 0.45s calc(0.75s + var(--i) * 0.28s) cubic-bezier(0.2, 0.9, 0.2, 1) both; }
+.lu-card.best { padding-bottom: clamp(12px, 3cqh, 30px); background: radial-gradient(120% 90% at 50% 100%, color-mix(in srgb, var(--glow) 46%, transparent), transparent 70%), linear-gradient(rgba(12, 13, 15, 0.45), rgba(12, 13, 15, 0.86)); border-top-color: var(--glow); }
+.lu-card.talks { border-top-color: #fff; }
+@keyframes lu-card { from { opacity: 0; transform: translateY(34px); } }
+.lu-mvp { position: absolute; top: 0; translate: 0 -50%; padding: 3px 12px; background: #f2f1ee; color: #101113; font: 700 clamp(0.78rem, 2.2cqh, 1.15rem) / 1.25 var(--display); white-space: nowrap; animation: lu-tag 0.4s 1.9s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+@keyframes lu-tag { from { opacity: 0; transform: scale(1.9); } }
+.lu-hero { font: 500 clamp(0.75rem, 1.9cqh, 1rem) / 1.3 var(--display); color: rgba(242, 241, 238, 0.75); }
+.lu-card.best .lu-hero { margin-top: 0.3em; }
+.lu-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 clamp(1.05rem, 3.7cqh, 2.1rem) / 1.25 var(--display); }
+.lu-card.me .lu-name { color: #ffd98f; }
+.lu-nums { width: 100%; display: grid; grid-template-columns: 1.35fr 1fr; margin-top: clamp(3px, 0.8cqh, 9px); padding-top: clamp(3px, 0.9cqh, 10px); border-top: 1px solid rgba(255, 255, 255, 0.18); }
+.lu-nums span { display: grid; }
+.lu-nums b { font: 600 clamp(0.95rem, 2.8cqh, 1.55rem) / 1.2 var(--display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lu-nums small { font: 500 clamp(0.68rem, 1.6cqh, 0.86rem) / 1.3 var(--display); color: rgba(242, 241, 238, 0.68); }
+.lu-say { position: absolute; bottom: calc(100% + clamp(16px, 3cqh, 28px)); width: max-content; max-width: calc(100% - 6px); margin: 0; padding: 8px 14px; background: rgba(12, 13, 15, 0.86); border-left: 3px solid var(--hero); color: #fff; font: 600 clamp(0.95rem, 2.5cqh, 1.35rem) / 1.35 var(--display), "Kohinoor Bangla", "Noto Sans Bengali", sans-serif; text-align: left; animation: lu-card 0.22s ease-out both; }
+.lu-next { position: absolute !important; z-index: 1; left: 50%; bottom: max(10px, 2.6cqh); min-width: 190px; height: 44px; justify-content: center; translate: -50% 0; animation: lu-card 0.4s 1.6s both; }
+@media (prefers-reduced-motion: reduce) { .lu *, .lu-flash { animation: none !important; } .lu.up .lu-flash { display: none; } }
