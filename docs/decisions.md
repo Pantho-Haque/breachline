@@ -4,6 +4,7 @@ Newest first. Dates are the day the work was committed, or decided. Add a row fo
 
 | Date | Decision | Why | More |
 |---|---|---|---|
+| 2027-01-02 | **Only the chosen place is waited for, on computers too**; the others download behind the menu, unless the browser asks to save data | The detailed maps had made a first visit 60 MB | `client/store.ts`, `HeroStage.tsx` |
 | 2027-01-02 | **Saved duel videos can be sent again, downloaded and deleted** in Career (রেকর্ড), with their size. Each keeps its message and challenge link; still the newest six, about 40 MB at most | The owner wanted to share one later, and to get the room back | `SavedVideos.tsx`, `lib/clips.ts`, [demo](ui-demos/saved-videos.html) |
 | 2027-01-02 | **Gulshan 2 and Uttara have a detailed model too**, in Mirpur's light. Their sites are a bank's plaza, a kitchen market, a mosque's forecourt and a bus terminal | The owner asked for the same improvements on the other maps | [dhaka-maps.md](dhaka-maps.md) |
 | 2027-01-02 | **The Bangla was rewritten to sound spoken**: whole thoughts, তুমি, the English words players use (ডিফিউজ, আবার রেডি). Resume is চালিয়ে যাও | The owner found it uncomfortable to read; “আবার শুরু” meant starting over | [language.md](language.md) |

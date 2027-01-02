@@ -16,8 +16,13 @@ const FULL_GUN = /\/guns\/(small\/)?[^/]+\.glb$/;
 /** What a phone waits for: it plays on light graphics, which read no sky and only the colour of a surface, and only the
  *  duel's places. Those come one at a time (place(), below); a file left out here still loads by its plain path if asked for. */
 export const forPhone = (path: string) => !/\/heroes\/[^/]+\.glb$/.test(path) && !FULL_GUN.test(path) && !path.startsWith("/maps/") && !path.endsWith(".hdr") && (!path.startsWith("/textures/") || (path.endsWith("/color.webp") && !/^\/textures\/(salt|concrete|cap|wall|road|leafcard)\//.test(path)));
-/** Computers don't need the phones' half-size models. */
-export const forComputer = (path: string) => !path.includes("/small/") && !FULL_GUN.test(path);
+/** Computers don't need the phones' half-size models. Maps come as for a phone: the chosen place, then the others behind the menu. */
+export const forComputer = (path: string) => !path.includes("/small/") && !FULL_GUN.test(path) && !path.startsWith("/maps/");
+/** The files a match on `map` reads (world.ts THEMES): the detailed model and its floor, or the light model. None for a map drawn by code. */
+export function mapFiles(map: string, detailed: boolean) {
+  const hd = [`/maps/${map}-hd.glb`, `/maps/${map}-ground.webp`];
+  return (detailed && hd.every((f) => MANIFEST[f]) ? hd : [`/maps/${map}.glb`]).filter((f) => MANIFEST[f]);
+}
 
 /** Bytes still to fetch this visit; `update`: an earlier version is stored, so this is an update, not the first install. */
 export interface Download { loaded: number; total: number; update: boolean }
@@ -55,7 +60,9 @@ async function fetchFile(url: string, add: (n: number) => void): Promise<Blob> {
 }
 
 const getting = new Map<string, Promise<void>>();
-/** One file kept on this device: a phone's map. Asked for twice at once, it is fetched once. */
+/** Bytes here so far of the files place() is fetching. */
+const got = new Map<string, number>();
+/** One file kept on this device: a map, a full gun. Asked for twice at once, it is fetched once. */
 export function place(path: string): Promise<void> {
   const known = MANIFEST[path];
   if (!known || urls.has(path)) return Promise.resolve();
@@ -65,12 +72,25 @@ export function place(path: string): Promise<void> {
     job = (async () => {
       const store = await globalThis.caches?.open(STORE).catch(() => null) ?? null;
       let blob = await store?.match(key).then((r) => r?.blob()).catch(() => undefined);
-      if (!blob) { blob = await fetchFile(key, () => {}); await store?.put(key, new Response(blob, { headers: { "content-type": blob.type } })).catch(() => {}); }
+      if (!blob) { blob = await fetchFile(key, (n) => got.set(path, (got.get(path) ?? 0) + n)); await store?.put(key, new Response(blob, { headers: { "content-type": blob.type } })).catch(() => {}); }
       urls.set(path, URL.createObjectURL(blob));
-    })().finally(() => getting.delete(path));
+    })().finally(() => { getting.delete(path); got.delete(path); });
     getting.set(path, job);
   }
   return job;
+}
+
+/** place() for several, reporting the bytes as they come, also of those already on their way. */
+export async function gather(paths: string[], onProgress: (d: Download) => void): Promise<void> {
+  const need = paths.filter((p) => MANIFEST[p] && !urls.has(p));
+  if (!need.length) return;
+  const size = (p: string) => MANIFEST[p]![1], total = need.reduce((n, p) => n + size(p), 0);
+  const jobs = Promise.all(need.map(place));
+  const tell = setInterval(() => { // nothing fetched yet: it may be coming from this device, which needs no bar
+    const loaded = need.reduce((n, p) => n + (urls.has(p) ? size(p) : got.get(p) ?? 0), 0);
+    if (loaded) onProgress({ loaded, total, update: false });
+  }, 150);
+  try { await jobs; } finally { clearInterval(tell); }
 }
 
 /** Makes every listed file (`want`: only those) available from this device, fetching only those missing or changed. Rejects if one can't be fetched. */

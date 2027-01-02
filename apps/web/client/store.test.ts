@@ -50,3 +50,21 @@ it("a phone leaves out what light graphics never read, and fetches a map once ho
   const q = Promise.all([place("/maps/uttara.glb"), place("/maps/uttara.glb")]); await vi.advanceTimersByTimeAsync(100); await q;
   expect(calls).toBe(3); expect(fileUrl("/maps/uttara.glb")).toMatch(/^blob:/);
 });
+
+it("a computer waits for its own place only, in the model its graphics read, and sees another one arrive", async () => {
+  const maps = Object.fromEntries(["mirpur", "uttara"].flatMap((m) => [`/maps/${m}.glb`, `/maps/${m}-hd.glb`, `/maps/${m}-ground.webp`]).map((f) => [f, ["h", 4]]));
+  process.env.NEXT_PUBLIC_ASSET_MANIFEST = JSON.stringify({ ...maps, "/textures/sky.hdr": ["h", 4], "/assets-glb/heroes/mama.glb": ["h", 4], "/assets-glb/guns/lancer.glb": ["h", 4] });
+  plan = [];
+  const { download, fileUrl, forComputer, gather, mapFiles } = await import("./store");
+  const first = mapFiles("mirpur", true);
+  expect(first).toEqual(["/maps/mirpur-hd.glb", "/maps/mirpur-ground.webp"]);
+  expect(mapFiles("mirpur", false)).toEqual(["/maps/mirpur.glb"]); expect(mapFiles("kiln", true)).toEqual([]);
+  const p = download(() => {}, (f) => forComputer(f) || first.includes(f)); await vi.advanceTimersByTimeAsync(100); await p;
+  expect(calls).toBe(4); // the sky, the hero and the two files of Mirpur
+  plan = ["ok", "ok", "ok", "ok", "ok", "stall"]; // the second file hangs: the first is counted while it does
+  let seen = { loaded: 0, total: 0 };
+  const q = gather(mapFiles("uttara", true), (d) => { seen = d; }); await vi.advanceTimersByTimeAsync(1000);
+  expect(seen).toMatchObject({ loaded: 6, total: 8 });
+  await vi.advanceTimersByTimeAsync(30_000); await q;
+  expect(fileUrl("/maps/uttara-hd.glb")).toMatch(/^blob:/);
+});

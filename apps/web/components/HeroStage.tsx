@@ -9,9 +9,13 @@ import { AbilityDemo } from "@/client/abilityDemo";
 import { gunFile, loadAssets, type Assets, type ClipName } from "@/client/assets";
 import { GUN_FILES, gunMesh, nearGun } from "@/client/guns";
 import { carryGun, poseCarry, unbend, type Carry } from "@/client/stance";
-import { download, forComputer, forPhone, place, type Download } from "@/client/store";
+import { download, forComputer, forPhone, mapFiles, place, type Download } from "@/client/store";
 import { DUEL_MAPS } from "@/lib/duel";
+import { load } from "@/lib/storage";
 import { isTouch } from "@/lib/touch";
+
+/** Which of a map's two models this player gets (render.ts also gives the light one to a computer without a graphics card). */
+export const detailedMaps = () => !isTouch() && load("settings").preset !== "low";
 
 /** download: fetching game files (bytes in loaded/total; total 0 = all already on this device); prepare: reading them. */
 export interface LoadState extends Download { phase: "download" | "prepare" | "done" | "failed" }
@@ -31,18 +35,20 @@ let job: Promise<Assets> | null = null;
 let state: LoadState = { phase: "download", loaded: 0, total: 0, update: false };
 const listeners = new Set<(s: LoadState) => void>();
 const emit = (s: LoadState) => { state = s; listeners.forEach((f) => f(s)); };
-export function sharedAssets(onState?: (s: LoadState) => void): { assets: Promise<Assets>; off: () => void } {
+/** `map`: the place waited for with the rest (the menu's own choice if not given). */
+export function sharedAssets(onState?: (s: LoadState) => void, map?: string): { assets: Promise<Assets>; off: () => void } {
   if (onState) { listeners.add(onState); onState(state); }
   if (!job) {
     emit({ phase: "download", loaded: 0, total: 0, update: false });
-    const touch = isTouch();
+    const touch = isTouch(), chosen = load("profile").map, files = (m: string) => mapFiles(m, detailedMaps());
+    const first = files(map ?? DUEL_MAPS.find((m) => m === chosen) ?? DUEL_MAPS[0]), base = touch ? forPhone : forComputer;
     let live = true; // once this attempt fails, files still arriving from it must not overwrite the failure (or a retry's bar)
-    job = download((d) => { if (live) emit({ ...d, phase: "download" }); }, touch ? forPhone : forComputer)
+    job = download((d) => { if (live) emit({ ...d, phase: "download" }); }, (path) => base(path) || first.includes(path))
       .then(() => { emit({ ...state, phase: "prepare" }); return loadAssets(HEROES.map((h) => h.id)); })
       .then((a) => {
         emit({ ...state, phase: "done" });
         // one after another, behind whatever the player does; what everyone starts with first
-        void (async () => { for (const f of [...["knife", "pip", ...GUN_FILES].map(gunFile), ...(touch ? DUEL_MAPS.map((m) => `/maps/${m}.glb`) : [])]) await place(f).catch(() => {}); })();
+        if (!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData) void (async () => { for (const f of [...["knife", "pip", ...GUN_FILES].map(gunFile), ...DUEL_MAPS.flatMap(files)]) await place(f).catch(() => {}); })();
         return a;
       }, (e: unknown) => {
         console.error(e);

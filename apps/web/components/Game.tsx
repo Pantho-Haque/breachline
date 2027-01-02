@@ -7,7 +7,7 @@ import { LocalGame, botNames, type HudState } from "@/client/game";
 import { OnlineLink } from "@/client/online";
 import { HOST_LEFT, Party } from "@/client/p2p";
 import { music } from "@/client/music";
-import { place } from "@/client/store";
+import { gather, mapFiles } from "@/client/store";
 import { keyLabel } from "@/client/objective";
 import { callsign, load, save, type Settings } from "@/lib/storage";
 import type { Duel } from "@/lib/duel";
@@ -29,7 +29,7 @@ import { MatchSummary } from "./MatchSummary";
 import { Victory } from "./Victory";
 import { useParty } from "./PartyRoom";
 import { Scoreboard } from "./Scoreboard";
-import { DOWNLOAD_FAILED, sharedAssets, type LoadState } from "./HeroStage";
+import { DOWNLOAD_FAILED, detailedMaps, sharedAssets, type LoadState } from "./HeroStage";
 import { Versus, type Slot } from "./Versus";
 
 /** Online: the loading screen's line-ups from the party's real seats, bots in the empty ones as the host seats them. */
@@ -135,8 +135,12 @@ export default function Game({ hero, difficulty, map, allies, enemies, mode, onl
     setName(callsign(profile.name));
     const asked = performance.now(), intro = new Promise((r) => setTimeout(r, duel || session ? 0 : INTRO_MS));
     // Every hero can appear, so load them all once (shared with the menu and agent select).
-    const { assets: models, off } = sharedAssets(setFiles);
-    const assets = Promise.all([models, touch ? place(`/maps/${map}.glb`).catch(() => { throw new Error(DOWNLOAD_FAILED); }) : null]).then(([a]) => a);
+    const { assets: models, off } = sharedAssets(setFiles, map);
+    const assets = models.then(async (a) => { // the map last: another one than the menu waited for may still be on its way
+      await gather(mapFiles(map, detailedMaps()), (d) => setFiles({ ...d, phase: "download" })).catch(() => { throw new Error(DOWNLOAD_FAILED); });
+      setFiles((f) => ({ ...f, phase: "done" }));
+      return a;
+    });
     // online: the match connection opens while the assets load (the host is already running the match)
     const link = !online ? Promise.resolve(undefined) : (async () => {
       const party = Party.current?.members.length ? Party.current : await Party.back().catch(() => null); // a reload: take the seat back

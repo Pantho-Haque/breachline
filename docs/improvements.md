@@ -44,6 +44,15 @@ Measured on a computer acting as a phone, files already downloaded: START to rea
 ## Round 5: a smaller first visit
 
 - [x] A phone downloads about 10 MB before it can play, not 16: the sky and the bump textures that light graphics never read are left out, and only the chosen place is waited for
+- [x] (2 January 2027) It had grown again: the new heroes, and on a computer all three maps in both models. Now a computer waits for the chosen place only, in the model its graphics read; the others come behind the menu, and a place still missing shows its own bar (`mapFiles`, `gather` in `store.ts`)
+- [x] The heroes' and guns' triangles are packed again (a later step of `convert.mjs` had unpacked them), and the phones' shine pictures are really half size
+
+| A first visit | Before | Now |
+|---|---|---|
+| Files a computer waits for, unpacked | 59.7 MB | 36.8 MB |
+| The same over the line | 38 MB | 29 MB |
+| Files a phone waits for over the line | 13.5 MB | 11.7 MB |
+
 - [x] A connection cut four times in the middle still finishes by itself
 
 ## Round 6: found by testing on a busy computer
@@ -151,7 +160,7 @@ maps, with players in them, on normal and low graphics; still 60 fps on this com
 - [ ] Two rare habits of bots, older than this round: two defenders standing in each other at a Charge in a corner (1 in about 100 matches), and two bots 40 m apart that wait behind cover and never shoot
 
 - [ ] Try all of the above on the real phone: tilt (direction and speed), vibration, automatic fire, installing, no internet, and 3v3 (speed above all)
-- [ ] Time the first visit on a real slow mobile connection. The six heroes are now half of the download (4.4 MB)
+- [ ] Time the first visit on a real slow mobile connection.
 - [x] Playing live with friends on a phone
 - [ ] Two real phones on two mobile networks in one party; a TURN key if they can't reach each other ([netcode.md](netcode.md))
 - [ ] Bluetooth controllers

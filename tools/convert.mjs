@@ -128,17 +128,19 @@ async function compress(from, to, small) {
     "--simplify", "false", "--flatten", "false", "--join", "false", "--instance", "false", "--palette", "false");
   const pictures = async (at, out, normals) => {
     await gltf("webp", at, tmp(2), "--slots", "!normal*", "--quality", "90");
-    await gltf("webp", tmp(2), out, "--slots", "normal*", ...normals);
+    await gltf("webp", tmp(2), tmp(4), "--slots", "normal*", ...normals);
+    await gltf("meshopt", tmp(4), out); // last: the steps before write the triangles out plain again
   };
   await pictures(tmp(0), tmp(3), ["--quality", "95"]);
   renameSync(tmp(3), to);
   if (small) {
     mkdirSync(dirname(small), { recursive: true });
     await gltf("resize", tmp(0), tmp(1), "--width", "1024", "--height", "1024");
-    await pictures(tmp(1), tmp(3), ["--quality", "92"]);
+    await gltf("resize", tmp(1), tmp(5), "--width", "512", "--height", "512", "--pattern", "*_orm"); // half of the computer's, like the others
+    await pictures(tmp(5), tmp(3), ["--quality", "92"]);
     renameSync(tmp(3), small);
   }
-  for (const n of [0, 1, 2]) rmSync(tmp(n), { force: true });
+  for (const n of [0, 1, 2, 4, 5]) rmSync(tmp(n), { force: true });
   console.log(`✓ ${to.slice(out.length + 1)}: ${MB(from)} MB → ${MB(to)} MB${small ? `, phones ${MB(small)} MB` : ""}`);
 }
 
