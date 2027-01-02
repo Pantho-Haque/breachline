@@ -127,7 +127,7 @@ export function Scoreboard({ s }: { s: HudState }) {
         {!free && (
           <div className="pn-foot">
             <RoundChips rounds={s.history} />
-            <span>First to {mode.winRounds} · sides swap after round {mode.swapAfter}</span>
+            <span>{`First to ${mode.winRounds} · sides swap after round ${mode.swapAfter}`}</span>
           </div>
         )}
       </div>

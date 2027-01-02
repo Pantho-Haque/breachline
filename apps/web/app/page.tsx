@@ -85,9 +85,9 @@ export default function Menu() {
           {([["play", t("খেলা", "Play")], ["career", t("রেকর্ড", "Career")], ["settings", t("সেটিংস", "Settings")]] as [Tab, string][]).map(([id, label]) => (
             <button key={id} type="button" className="home-tab" aria-pressed={tab === id} onClick={() => { setTab(id); setSetup(false); }}>{label}</button>
           ))}
-          <Link className="home-tab nx-rules" href="/how-to-play">{t("কীভাবে খেলে", "How to Play")}</Link>
+          <Link className="home-tab nx-rules" href="/how-to-play">{t("কীভাবে খেলবে", "How to Play")}</Link>
         </nav>
-        <button type="button" className="nx-sound" role="switch" aria-checked={settings.menuSound} aria-label={t("শব্দ", "Sound")} title={settings.menuSound ? t("শব্দ চালু", "Sound on") : t("শব্দ বন্ধ", "Sound off")}
+        <button type="button" className="nx-sound" role="switch" aria-checked={settings.menuSound} aria-label={t("সাউন্ড", "Sound")} title={settings.menuSound ? t("সাউন্ড চালু", "Sound on") : t("সাউন্ড বন্ধ", "Sound off")}
           onClick={() => set({ ...settings, menuSound: !settings.menuSound })}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={settings.menuSound ? "M4 9h4l5-4v14l-5-4H4zM17 8.500a5 5 0 0 1 0 7" : "M4 9h4l5-4v14l-5-4H4zM17 9l5 6M22 9l-5 6"} /></svg></button>
         <div className="nx-lang" role="radiogroup" aria-label="Language, ভাষা">
           <button type="button" role="radio" aria-checked={lang === "bn"} lang="bn" onClick={() => setLang("bn")}>বাংলা</button>
@@ -103,12 +103,12 @@ export default function Menu() {
         {tab === "play" && !setup && (
           <div className="nx-play">
             <h2>{t(`${PLACE[place][2]} লড়াই`, `Fight in ${placeName(place, "en")}`)}</h2>
-            <p>{t("75 সেকেন্ড। তারপর বন্ধুকে বলো, পারলে হারাও।", "75 seconds. Then dare a friend to beat you.")}{best > 0 && <b> {t(`তোমার সেরা ${best.toLocaleString("en")}`, `Your best: ${best.toLocaleString("en")}`)}</b>}</p>
+            <p>{t("75 সেকেন্ড খেলো, তারপর বন্ধুকে বলো: পারলে হারাও।", "75 seconds. Then dare a friend to beat you.")}{best > 0 && <b> {t(`তোমার সেরা স্কোর ${best.toLocaleString("en")}`, `Your best: ${best.toLocaleString("en")}`)}</b>}</p>
             <div className="nx-places" role="radiogroup" aria-label={t("কোথায়", "Where")}>
               {DUEL_MAPS.map((m: DuelMap) => <button key={m} type="button" role="radio" aria-checked={place === m} onClick={() => me({ map: m })}>{t(PLACE[m][0], placeName(m, "en"))}</button>)}
             </div>
             <button type="button" className="home-play" onClick={duel}><span>{t("খেলো", "Play")}</span></button>
-            <p className="nx-data" role="status">{files?.phase === "failed" ? t("গেম নামেনি। নেট দেখে আবার চেষ্টা করো।", "The game did not download. Check your connection and reload.")
+            <p className="nx-data" role="status">{files?.phase === "failed" ? t("গেম নামানো গেল না। নেট দেখে আবার চেষ্টা করো।", "The game did not download. Check your connection and reload.")
               : loaded ? t("গেম রেডি", "Ready to play")
               : mb ? t(`গেম নামছে, ${mb} MB (শুধু প্রথমবার): ${Math.min(99, Math.floor(100 * files!.loaded / files!.total))}%`, `Getting the game, ${mb} MB (first time only): ${Math.min(99, Math.floor(100 * files!.loaded / files!.total))}%`) : " "}</p>
             <div className="nx-more">
@@ -117,7 +117,7 @@ export default function Menu() {
               {!touch && <button type="button" className={`home-btn nx-train${profile.trained ? "" : " new"}`} onClick={() => { music.fadeOut(); goFull(); router.push(`/play?${new URLSearchParams({ mode: "practice", tutorial: "1", hero: profile.hero, map: "kiln" })}`); }}>{t("শেখো", "Training")}</button>}
             </div>
             {app === "ask" && <button type="button" className="nx-app" onClick={install}>{t("ফোনের হোম স্ক্রিনে রাখো", "Put it on your home screen")}</button>}
-            {app === "safari" && <p className="nx-app">{t("ফুল স্ক্রিনে খেলতে: Share, তারপর Add to Home Screen", "For full screen: press Share, then Add to Home Screen")}</p>}
+            {app === "safari" && <p className="nx-app">{t("ফুল স্ক্রিনে খেলতে চাইলে Share চাপো, তারপর Add to Home Screen", "For full screen: press Share, then Add to Home Screen")}</p>}
           </div>
         )}
         {tab === "play" && setup && (
@@ -163,7 +163,7 @@ export default function Menu() {
               <div className="eyebrow" style={{ margin: "18px 0 6px" }}>{t("তোমার ভিডিও", "Your videos")}</div>
               <div className="nx-clips">{clips.map((c) => <figure key={c.key}><video src={c.url} controls playsInline preload="metadata" /><figcaption><b>{c.score.toLocaleString("en")}</b><button type="button" onClick={() => saveFile(clipFile(c.blob, c.player))}>{t("সেভ", "Save")}</button></figcaption></figure>)}</div>
             </>}
-            {stats.winDay !== today() && <p className="nx-win">{t("আজকের প্রথম জয়ে দ্বিগুণ XP", "First win today: double XP")}</p>}
+            {stats.winDay !== today() && <p className="nx-win">{t("আজ প্রথম ম্যাচ জিতলে ডাবল XP", "First win today: double XP")}</p>}
             <div className="eyebrow" style={{ margin: "18px 0 6px" }}>Hero mastery</div>
             <MasteryList mastery={mastery} />
             <div className="eyebrow" style={{ margin: "18px 0 4px" }}>Recent matches</div>
@@ -184,18 +184,18 @@ export default function Menu() {
             <h2>Settings</h2>
             {touch && (
               <div className="nx-thumbs">
-                <div role="radiogroup" aria-label={t("কয় আঙুলে খেলো", "How you hold it")}>
+                <div role="radiogroup" aria-label={t("কয় আঙুলে খেলবে", "How you hold it")}>
                   <button type="button" role="radio" aria-checked={!thumbs.leftFire} onClick={() => set({ ...settings, touch: { ...thumbs, leftFire: false } })}><b>{t("2 আঙুল", "Two thumbs")}</b><small>{t("ডান বুড়ো আঙুলে গুলি", "Shoot with your right thumb")}</small></button>
                   <button type="button" role="radio" aria-checked={thumbs.leftFire} onClick={() => set({ ...settings, touch: { ...thumbs, leftFire: true } })}><b>{t("3 আঙুল", "Three fingers")}</b><small>{t("বাঁ তর্জনীতেও গুলি", "Shoot with your left index finger too")}</small></button>
                 </div>
-                <div role="radiogroup" aria-label={t("বাটনের মাপ", "Button size")}>
-                  <button type="button" role="radio" aria-checked={!large} onClick={() => grow(false)}><b>{t("সাধারণ বাটন", "Normal buttons")}</b></button>
+                <div role="radiogroup" aria-label={t("বাটন কত বড়", "Button size")}>
+                  <button type="button" role="radio" aria-checked={!large} onClick={() => grow(false)}><b>{t("নরমাল বাটন", "Normal buttons")}</b></button>
                   <button type="button" role="radio" aria-checked={large} onClick={() => grow(true)}><b>{t("বড় বাটন", "Large buttons")}</b></button>
                 </div>
               </div>
             )}
             <SettingsPanel value={settings} onChange={set} />
-            <Link className="nx-how" href="/how-to-play">{t("কীভাবে খেলে", "How to play")}</Link>
+            <Link className="nx-how" href="/how-to-play">{t("কীভাবে খেলবে", "How to play")}</Link>
           </div>
         )}
       </section>

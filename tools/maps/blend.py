@@ -5,6 +5,7 @@
 #   In the file: one object per building, prop, bridge and cable run, in named collections; repeated parts (window bays, trees,
 #   vehicles) share one mesh, and the scene "Parts" shows each of them once: edit one there and it changes everywhere.
 # Run: Blender -b -P tools/maps/blend.py -- <gulshan2|mirpur|uttara> [pictures_dir | compare]
+import re
 import ast
 import math
 import os
@@ -25,6 +26,7 @@ from hp import G, BAY, T, RX, RY, RZ, S, mul, hexc
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
 MAP, SHOTS = ARGS[0], ARGS[1] if len(ARGS) > 1 else None
+hp.GAME = int(SHOTS == "game")
 OUT = os.path.join(ROOT, "blender-final", "maps", f"{MAP}.blend")
 TEX = os.path.join(ROOT, "apps/web/public/textures")
 t0 = time.time()
@@ -37,7 +39,7 @@ B3 = lambda x, y, z: (x, -z, y)  # the game's axes (y up) → Blender's
 
 # ---------------- materials ----------------
 SIZE = {"brick": 1.4, "concrete": 2.5, "tiles": 2.15, "planks": 2, "metal": 1.12, "container": 1.94, "asphalt": 3, "plaster": 2.23, "station": 4, "cement": 4.8, "paver": 3.2, "leaf": 2,
-        **{f"facade-{k}": 12.8 for k in ("res", "old", "shop", "glass", "office", "net")}, "signs": 1, "banners": 1}
+        **{f"facade-{k}": 12.8 for k in ("res", "old", "shop", "glass", "office", "net")}, "signs": 1, "banners": 1, "boards": 1}
 TINTED = {"wall", "carpaint", "leafy"}  # these also take an object's own "tint"
 
 
@@ -276,7 +278,7 @@ class Bucket:
                 n += P[i].cross(P[(i + 1) % len(P)])
             if n.dot(Vector(B3(*normal))) < 0:
                 P, cols, uv = P[::-1], cols[::-1], uv[::-1] if uv else uv
-        own = self.mat.startswith("facade-") or self.mat in ("signs", "banners")
+        own = self.mat.startswith("facade-") or self.mat in ("signs", "banners", "boards")
         if own and not self.mat.startswith("facade-"):
             uv = [(u, 1 - v) for u, v in uv]
         here("Road markings" if cur[0] == "Ground" and self.mat == "paint" else None).add(P, [tuple(range(len(P)))], self.mat, cols, uv if own else None)
@@ -345,12 +347,12 @@ def facing(a, y, n, sx=1.0):
 def awning(pts, col):
     """Ribbed tin or tarpaulin on two brackets; pts: wall left, wall right, street right, street left."""
     p, q, r, s = (np.array(B3(*v)) for v in pts)
-    g, n = here(), max(8, int(np.linalg.norm(q - p) / 0.02))
+    g, n = here(), 9 if hp.GAME else max(8, int(np.linalg.norm(q - p) / 0.02))
     u = np.linspace(0, 1, n + 1)
     tin = sum(pts[0]) * 7 % 1 < 0.6
-    lift = (0.012 * np.sin(u * n * math.pi / 2.0) if tin else 0.0 * u)
+    lift = 0 * u if hp.GAME else (0.012 * np.sin(u * n * math.pi / 2.0) if tin else 0.0 * u)
     rows = []
-    for v in np.linspace(0, 1, 7):
+    for v in np.linspace(0, 1, 3 if hp.GAME else 7):
         sag = 0 if tin else -0.05 * math.sin(math.pi * v)
         e = (p + (s - p) * v)[None] + (q - p)[None] * u[:, None]
         e[:, 2] += lift + sag * (1 - 0.6 * np.abs(np.cos(u * math.pi * 3)))
@@ -430,6 +432,8 @@ WALLS = {"res": ("wall", hp.RES), "old": ("wall", hp.OLD), "shop": ("wall", hexc
 
 def facade(mat, a, b, y0, y1, n, col, R, foot=1.0):
     """Whole bays, each the detailed twin of the one the game's texture shows there."""
+    if hp.GAME and cur[1] == "Surroundings":  # beyond the walls: flat pictures of the bays, as in the light model
+        return FLAT["facade"](mat, a, b, y0, y1, n, col, R, foot)
     L, kind = math.dist(a, b), mat[7:]
     bays = max(1, round(L / BAY))
     ub, vb = R.randrange(4), R.randrange(4)
@@ -460,7 +464,7 @@ def facade(mat, a, b, y0, y1, n, col, R, foot=1.0):
             if far:
                 CELLS.append((name, M, tint))
             else:
-                place(name, M, tint)
+                place(name + ("-up" if hp.GAME and k > 1 else ""), M, tint)
     return bays
 
 
@@ -618,7 +622,7 @@ def roof(i, cells, h, st, edge):
 
 
 # ---------------- run dress.py with all that in place ----------------
-DRAW = {}
+DRAW, FLAT = {}, {}
 NEW = dict(bucket=bucket, box=box, slab=slab, cyl=cyl, dome=dome, beam=beam, wire=wire, wheel=wheel, blob=blob, tree=tree, palm=palm, facade=facade, bus=bus, cng=cng, rickshaw=rickshaw, sack=sack, heap=heap,
            vehicle=lambda name, L, D, draw: DRAW.__setitem__(name, (L, D, draw)))
 src = open(os.path.join(HERE, "dress.py")).read().split("# ---------------- write the GLB")[0]
@@ -667,6 +671,8 @@ def prepare(node):
     elif isinstance(node, ast.If) and s.startswith("if MAP == 'mirpur':\n    x0"):
         hit("station")
         return stmts("_tag('Metro station', 'Overhead')") + [node]
+    elif isinstance(node, ast.If) and re.match(r"if MAP == '\w+':\n    FACES", s):
+        return stmts("_tag('Site boards and station trim', 'Overhead')") + [node]
     elif isinstance(node, ast.If) and "vehicle('train'" in s:
         return stmts("_tag('Tower crane', 'Overhead')") + [node]
     elif isinstance(node, ast.Expr) and s.startswith("street("):
@@ -681,7 +687,7 @@ def prepare(node):
 for node in [q for n in ast.parse(src).body for q in prepare(n)]:
     exec(compile(ast.fix_missing_locations(ast.Module([node], [])), "dress.py", "exec"), ns)
     if isinstance(node, ast.FunctionDef) and node.name in NEW:
-        ns[node.name] = NEW[node.name]
+        FLAT[node.name], ns[node.name] = ns[node.name], NEW[node.name]
     if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "ATLAS":
         ATLAS.update(ns["ATLAS"])
 missing = {"buildings", "props", "bridges", "cables", "far", "balconies", "flags", "solids", "station", "street", "plain"} - set(seen)
@@ -738,13 +744,67 @@ for e0, e1, y, n in ns["BALCONIES"]:
 
 tag("Street details", "Ground")
 free = [(r, c) for r in range(2, H - 2) for c in range(2, W - 2) if rows[r][c] in ".abTD"]
-for r, c in R.sample([q for q in free if ground.get(q) == "road"], 9):
+for r, c in R.sample([q for q in free if ground.get(q) == "road"], 16):
     place("manhole", T(B3(c * 2 + 1, 0.001, r * 2 + 1)) @ RZ(R.uniform(0, 6)))
 edges = [(r, c, d, e) for r, c in free for d, e in ((0, 1), (1, 0), (0, -1), (-1, 0)) if rows[r + d][c + e] == "#"]
-for r, c, d, e in R.sample(edges, 70):  # rubbish blown against the walls
+for r, c, d, e in R.sample(edges, 150):  # rubbish blown against the walls
     place(f"litter-{R.randrange(5)}", T(B3(c * 2 + 1 + e * 0.75, 0.0, r * 2 + 1 + d * 0.75)) @ RZ(0 if d else math.pi / 2))
-for r, c, d, e in R.sample([q for q in edges if ground.get(q[:2]) in ("road", "path")], 14):
+for r, c, d, e in R.sample([q for q in edges if ground.get(q[:2]) in ("road", "path")], 26):
     place("drain", T(B3(c * 2 + 1 + e * 0.75, 0.0, r * 2 + 1 + d * 0.75)) @ RZ(0 if d else math.pi / 2) @ T((-0.45, -0.18, 0)))
+
+# goods put out at the foot of the shops (within a hand of the wall, so nobody walks through them) and posters on the pillars
+tag("Shops' goods outside", "Buildings")
+for name, M, *_ in [q for q in PLACED if q[0].startswith("shop-")]:
+    g, x = G(), R.uniform(0.15, 0.5)
+    while x < 2.7 and R.random() < 0.72:
+        k, c = R.randrange(6), R.choice(hp.GOODS)
+        if k == 0:  # gas bottles
+            for i in range(R.randint(1, 3)):
+                g.lathe([(0.13, 0.02), (0.14, 0.06), (0.14, 0.5), (0.08, 0.6), (0.05, 0.61), (0.05, 0.68)], "carpaint", R.choice([(0.62, 0.12, 0.1), (0.15, 0.3, 0.52), (0.7, 0.68, 0.62)]), 14, T((x + i * 0.3, -0.17, 0)))
+            x += 0.9
+        elif k == 1:  # cartons
+            for i in range(R.randint(1, 3)):
+                w = R.uniform(0.3, 0.42)
+                g.box(x, -0.31, i * 0.26, x + w, -0.03, i * 0.26 + 0.25, "plain", mul((0.66, 0.5, 0.33), R.uniform(0.85, 1.1)))
+                g.box(x + w * 0.44, -0.313, i * 0.26, x + w * 0.56, -0.03, i * 0.26 + 0.253, "plain", (0.76, 0.68, 0.5))
+            x += 0.55
+        elif k == 2:  # buckets, one in another
+            for i in range(R.randint(2, 5)):
+                g.lathe([(0.1, i * 0.07), (0.14, i * 0.07 + 0.24), (0.15, i * 0.07 + 0.25), (0.13, i * 0.07 + 0.24), (0.09, i * 0.07 + 0.03)], "plain", R.choice(hp.GOODS), 14, T((x + 0.15, -0.17, 0)), False)
+            x += 0.4
+        elif k == 3:  # rice in open sacks
+            for i in range(R.randint(1, 2)):
+                g.rbox(x + i * 0.4, -0.33, 0, x + i * 0.4 + 0.36, -0.02, 0.42, 0.1, "plain", (0.72, 0.66, 0.52), 4)
+                g.ball(x + i * 0.4 + 0.18, -0.17, 0.4, 0.13, "plain", R.choice([(0.86, 0.82, 0.72), (0.74, 0.5, 0.2), (0.62, 0.26, 0.14)]), 12, 6, 0.5)
+            x += 0.85
+        elif k == 4:  # a low rack of bottles
+            g.box(x, -0.3, 0.16, x + 0.7, -0.04, 0.2, "clay", (0.4, 0.28, 0.18))
+            for u in (x + 0.02, x + 0.64):
+                g.box(u, -0.28, 0, u + 0.04, -0.06, 0.16, "clay", (0.35, 0.24, 0.16))
+            for i in range(6):
+                g.lathe([(0.045, 0.2), (0.045, 0.38), (0.018, 0.44), (0.018, 0.49)], "gloss" if hp.GAME else "carpaint", R.choice(hp.GOODS), 10, T((x + 0.08 + i * 0.11, -0.17, 0)))
+            x += 0.85
+        else:  # a stool
+            for u in (0.03, 0.27):
+                for v in (-0.28, -0.06):
+                    g.box(x + u, v, 0, x + u + 0.03, v + 0.03, 0.4, "plain", mul(c, 0.8))
+            g.box(x, -0.31, 0.4, x + 0.33, -0.01, 0.44, "plain", c)
+            x += 0.5
+    if g.ch:
+        here().stamp(g, M @ S(1, 0.84, 1))
+tag("Posters", "Buildings")
+for (r, c), k in ns["solid"].items():
+    if k not in ("pier", "stairs"):
+        continue
+    for d, e in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+        if (r + d, c + e) in ns["solid"] or not ns["open_at"](r + d, c + e) or R.random() < (0.3 if k == "pier" else 0.72):
+            continue
+        x, z = c * 2 + 1 + e, r * 2 + 1 + d
+        for u in (-0.42, 0.42) if k == "pier" else (R.uniform(-0.5, 0.5),):
+            if R.random() < 0.75:
+                y, h = R.uniform(1.0, 1.35), R.uniform(0.8, 0.95)
+                w = h * 180 / 232 / 2
+                ns["decal"](f"poster{R.randrange(8)}", (x - d * (w - 0) + d * u * 1.0, z - e * w + e * u), (x + d * w + d * u, z + e * w + e * u), y, y + h, (e, d), 0.06 if k == "stairs" else 0.02, "boards")
 
 tag("Traffic", "Traffic")
 CAR = {"car0": ("car", (0.92, 0.92, 0.9)), "car1": ("jeep", (0.09, 0.1, 0.12)), "car2": ("car", (0.5, 0.06, 0.07)), "car3": ("jeep", (0.6, 0.63, 0.66))}
@@ -773,9 +833,13 @@ if MAP == "uttara":
     place("plane", T((134, 150, 62)) @ RZ(math.pi / 2) @ RY(0.05))
 
 # ---------------- make the objects ----------------
-for name in sorted({q[0] for q in PLACED}):  # first, while the scene is empty: cutting the vehicles' windows is slow in a full one
+for name in sorted({q[0] for q in PLACED} if SHOTS != "game" else ()):  # first, while the scene is empty: cutting the vehicles' windows is slow in a full one
     part(name)
 say("parts modelled")
+if SHOTS == "game":  # the game's own model of it, for computers: see tools/maps/game.py
+    import game
+    game.write(MAP, ROOT, OBJ, PLACED, MESH, PARTS, DRAW, ns, CAR, say)
+    sys.exit()
 
 
 def new(name, data, col):

@@ -70,7 +70,7 @@ export function Victory({ s, say, ready, onDone }: { s: HudState; say: Say; read
             <small className="lu-hero">{heroById(r.hero).name}</small>
             <b className="lu-name">{r.name}</b>
             <div className="lu-nums">
-              <span><b>{r.kills} / {r.deaths} / {r.assists}</b><small>{t("কিল / মৃত্যু / অ্যাসিস্ট", "K / D / A")}</small></span>
+              <span><b>{r.kills} / {r.deaths} / {r.assists}</b><small>{t("কিল / ডেথ / অ্যাসিস্ট", "K / D / A")}</small></span>
               <span><b>{r.score.toLocaleString("en")}</b><small>{free ? t("স্কোর", "Score") : t("গড় স্কোর", "Avg. score")}</small></span>
             </div>
           </article>

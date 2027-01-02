@@ -10,7 +10,7 @@ import { LayoutEditor } from "./LayoutEditor";
 import "./panels.css";
 
 const LABELS: Record<Action, string> = {
-  forward: "Forward", back: "Back", left: "Left", right: "Right", jump: "Jump", crouch: "Crouch", walk: "Walk (silent)",
+  forward: "Forward", back: "Backward", left: "Left", right: "Right", jump: "Jump", crouch: "Crouch", walk: "Walk (silent)",
   reload: "Reload", use: "Plant / defuse / pick up", buy: "Buy menu", scoreboard: "Scoreboard", primary: "Primary", sidearm: "Sidearm",
   knife: "Knife", abilityC: "Ability C", abilityQ: "Ability Q", abilityE: "Signature (E)", abilityX: "Ultimate (X)", ping: "Ping (or middle mouse)", drop: "Drop the Charge / your gun", comms: "Comm wheel (hold)", reset: "Reset targets (practice)",
   dropCharge: "Drop the Charge", tacmap: "Tactical map (hold)", inspect: "Look over your gun", aim: "Scope in / out (or right click)", fire: "Shoot (or left click)",
@@ -100,7 +100,7 @@ export function SettingsPanel({ value, onChange, live = false }: { value: Settin
       )}
       {tab === "video" && (
         <div className="pn-group" role="tabpanel">
-          {!touch && <Row label="Graphics" hint={value.preset === "low" ? "No shadows, no antialiasing" : value.preset === "high" ? "Sharp on high-DPI screens" : "Shadows and antialiasing"} next={live}>
+          {!touch && <Row label="Graphics" hint={value.preset === "low" ? "Simple map, no shadows: for a slow computer" : value.preset === "high" ? "Everything, and sharp on good screens" : "Detailed map with shadows"} next={live}>
             <Seg label="Graphics" value={value.preset} options={[{ value: "low", label: "Low" }, { value: "medium", label: "Medium" }, { value: "high", label: "High" }]} onChange={(v) => set("preset", v)} />
           </Row>}
           <Row label="Reduced flash" hint="Softer blinds from flashes"><Switch label="Reduced flash" on={value.reducedFlash} onChange={(v) => set("reducedFlash", v)} /></Row>

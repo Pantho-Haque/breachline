@@ -15,7 +15,7 @@ const FULL_GUN = /\/guns\/(small\/)?[^/]+\.glb$/;
 
 /** What a phone waits for: it plays on light graphics, which read no sky and only the colour of a surface, and only the
  *  duel's places. Those come one at a time (place(), below); a file left out here still loads by its plain path if asked for. */
-export const forPhone = (path: string) => !/\/heroes\/[^/]+\.glb$/.test(path) && !FULL_GUN.test(path) && !path.startsWith("/maps/") && !path.endsWith(".hdr") && (!path.startsWith("/textures/") || (path.endsWith("/color.webp") && !/^\/textures\/(salt|concrete|cap)\//.test(path)));
+export const forPhone = (path: string) => !/\/heroes\/[^/]+\.glb$/.test(path) && !FULL_GUN.test(path) && !path.startsWith("/maps/") && !path.endsWith(".hdr") && (!path.startsWith("/textures/") || (path.endsWith("/color.webp") && !/^\/textures\/(salt|concrete|cap|wall|road|leafcard)\//.test(path)));
 /** Computers don't need the phones' half-size models. */
 export const forComputer = (path: string) => !path.includes("/small/") && !FULL_GUN.test(path);
 

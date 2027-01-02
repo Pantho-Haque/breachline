@@ -43,15 +43,27 @@ const SURFACES = {
   plain: { dir: "", size: 1 }, // vehicles, cables, railings: vertex colour only
   paint: { dir: "", size: 1 }, // road markings, a centimetre above the floor
   cloth: { dir: "", size: 1 }, // wires, flags and tinsel: they move in the wind (traffic.ts)
+  // only in the detailed models (tools/maps/game.py; textures: tools/maps/hd.py)
+  wall: { dir: "wall", size: 6.4 }, // stained paint, tinted per building
+  foliage: { dir: "leafcard", size: 1 }, // twigs on cards, with their own UVs
+  gloss: { dir: "", size: 1 }, // car paint and window panes
+  fabric: { dir: "", size: 1 }, // thin things seen from both sides
+  net: { dir: "", size: 1 },
+  lamp: { dir: "", size: 1 },
 } as const;
 type Surface = keyof typeof SURFACES;
 
 type Parts = Record<Surface, THREE.BufferGeometry[]>;
 const PLINTH = 0.35, BAND = [3.3, 3.55] as const, CAP = 0.14, CAP_LIP = 0.06;
 
-function material(s: Surface, preset: Settings["preset"], manager: THREE.LoadingManager) {
-  const { dir, size } = SURFACES[s];
-  if (!dir) return sober(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: s === "paint" ? 0.85 : 0.7, metalness: 0, polygonOffset: s === "paint", polygonOffsetFactor: -1 }));
+/** `ground`: the detailed model's picture of its whole floor (tools/maps/game.py), laid over the paving. */
+function material(s: Surface, preset: Settings["preset"], manager: THREE.LoadingManager, ground?: THREE.Texture): THREE.Material {
+  const { dir, size } = ground && s === "asphalt" ? { dir: "road", size: 4 } : SURFACES[s];
+  if (s === "lamp") return new THREE.MeshBasicMaterial({ vertexColors: true });
+  if (s === "gloss") return sober(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.14, metalness: 0 }), !!ground);
+  if (s === "net") return sober(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, transparent: true, opacity: 0.84 }), !!ground); // the scaffolding shows through
+  if (s === "fabric") return sober(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }), !!ground);
+  if (!dir) return sober(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: s === "paint" ? 0.85 : 0.7, metalness: 0, polygonOffset: s === "paint", polygonOffsetFactor: -1 }), !!ground);
   const loader = new THREE.TextureLoader(manager);
   const load = (name: string, srgb = false) => {
     const t = loader.load(fileUrl(`/textures/${dir}/${name}.webp`), s === "planks" && srgb ? crateFrame : undefined);
@@ -61,13 +73,32 @@ function material(s: Surface, preset: Settings["preset"], manager: THREE.Loading
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     return t;
   };
-  const m = sober(new THREE.MeshStandardMaterial({ map: load("color", true), vertexColors: true, roughness: 1, metalness: 0 }));
+  if (s === "foliage") {
+    const m = new THREE.MeshStandardMaterial({ map: load("color", true), vertexColors: true, roughness: 0.85, alphaTest: 0.4, side: THREE.DoubleSide });
+    m.onBeforeCompile = (sh) => { // both sides of a card are lit as the round crown it is part of
+      sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal), nonPerturbedNormal = normal;");
+    };
+    return sober(m, !!ground);
+  }
+  const m = sober(new THREE.MeshStandardMaterial({ map: load("color", true), vertexColors: true, roughness: 1, metalness: 0 }), !!ground);
   if (preset !== "low") {
     // arm = AO (r), roughness (g), metalness (b), the glTF packing three.js reads natively. Metalness is left out:
     // every surface is brick, stone, wood, salt or painted steel.
     const arm = load("arm");
     Object.assign(m, { normalMap: load("normal"), aoMap: arm, roughnessMap: arm });
   }
+  if (ground && (s === "asphalt" || s === "paver" || s === "tiles" || s === "cement")) return sober(Object.assign(m, { onBeforeCompile: (sh: THREE.WebGLProgramParametersWithUniforms) => {
+    sh.uniforms.field = { value: ground };
+    sh.vertexShader = `varying vec3 vField;\n${sh.vertexShader}`.replace("#include <begin_vertex>", `#include <begin_vertex>
+      vField = vec3(position.xz / vec2(160.0, 120.0), step(position.y, 0.05) * step(0.9, normal.y));`);
+    sh.fragmentShader = `uniform sampler2D field;\nvarying vec3 vField;\n${sh.fragmentShader}`
+      .replace("#include <color_fragment>", `#include <color_fragment>
+      vec3 lie = vec3(0.833, 0.0, 0.0);
+      if (vField.z > 0.99 && vField.x > 0.0 && vField.x < 1.0 && vField.y > 0.0 && vField.y < 1.0) lie = texture2D(field, vField.xy).rgb;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.25, 0.185), lie.b * 0.42) * (lie.r * 1.2);`)
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.13, lie.g);")
+      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n normal = normalize(mix(normal, nonPerturbedNormal, lie.g * 0.95));");
+  } }), !!ground);
   return m;
 }
 
@@ -514,6 +545,8 @@ interface Theme {
   landmarks(map: GameMap, out: Parts): void;
   /** A generated model (tools/maps, public/maps/<id>.glb) drawn in place of the themed boxes and landmarks. */
   model?: string;
+  /** The same for computers, with far more in it, and the picture of its floor. */
+  hd?: { model: string; ground: string };
 }
 const WHITE = new THREE.Color(1, 1, 1);
 const THEMES: Record<string, Theme> = {
@@ -559,16 +592,40 @@ const dhaka = (model: string, over: Partial<Theme> = {}): Theme => ({
   floor: "asphalt", site: "concrete", floorTint: new THREE.Color(0.95, 0.94, 0.92), spawnTint: new THREE.Color(0.85, 0.85, 0.85), siteTint: WHITE, sitePaint: "#f6f2e6",
   wall: brickWall, low: (b, i, o) => crate(b, i, o), high: shed, landmarks: () => {}, model, ...over,
 });
-THEMES.gulshan2 = dhaka("/maps/gulshan2.glb");
-THEMES.mirpur = dhaka("/maps/mirpur.glb", { site: "tiles" });
-THEMES.uttara = dhaka("/maps/uttara.glb");
+// a clear winter noon: blue above the haze, warm sun, cool shade
+const NOON: Partial<Theme> = {
+  sky: "#86aed2", horizon: "#e4dfd2", fog: [70, 300], skyIntensity: 1,
+  hemi: ["#dfeaf6", "#93836c"], sun: { color: "#ffdfae", intensity: 4.4, from: [-76, 150, -50] }, fill: [0.55, 4.6], env: 1.15, exposure: 1.08,
+  grade: { horizon: [1.68, 1.74, 1.68], zenith: [1.1, 1.5, 1.85], ground: [1.7, 1.45, 1.15], glow: 3 },
+  site: "tiles",
+};
+for (const id of ["gulshan2", "mirpur", "uttara"]) THEMES[id] = dhaka(`/maps/${id}.glb`, { ...NOON, hd: { model: `/maps/${id}-hd.glb`, ground: `/maps/${id}-ground.webp` } });
 
 /**
  * A generated map model: one mesh per surface named M_<surface>, with vertex colours. Each is unpacked (meshopt
  * quantises), flattened to world space and given the surface's material and metre UVs, like the procedural maps.
  * Facades bring their own UVs (whole bays), and the two sign atlases are drawn as they are.
  */
-function model(scene: THREE.Scene, url: string, settings: Settings, manager: THREE.LoadingManager, traffic: Traffic) {
+function model(scene: THREE.Scene, theme: Theme, settings: Settings, manager: THREE.LoadingManager, traffic: Traffic) {
+  const { hd } = theme;
+  let ground: THREE.Texture | undefined;
+  if (hd) {
+    ground = new THREE.TextureLoader(manager).load(fileUrl(hd.ground));
+    ground.flipY = false;
+    ground.anisotropy = 4;
+  }
+  const made = new Map<string, THREE.Material>();
+  const mat = (s: string) => {
+    if (!made.has(s)) made.set(s, ATLASES.has(s) ? atlas(s) : material(s as Surface, settings.preset, manager, ground));
+    return made.get(s)!;
+  };
+  const atlas = (s: string) => { // UVs into an atlas (tools/maps/textures.mjs)
+    const map = new THREE.TextureLoader(manager).load(fileUrl(`/textures/${s}/color.webp`));
+    map.flipY = false; // glTF UVs: origin top left
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = settings.preset === "high" ? 8 : 4;
+    return sober(new THREE.MeshStandardMaterial({ map, roughness: 0.8, metalness: 0 }), !!hd);
+  };
   // the compressed file's numbers as plain floats, in world space
   const floats = (src: THREE.Mesh) => {
     const g = new THREE.BufferGeometry();
@@ -580,22 +637,21 @@ function model(scene: THREE.Scene, url: string, settings: Settings, manager: THR
     g.setIndex(src.geometry.index);
     return g.applyMatrix4(src.matrixWorld);
   };
-  new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).load(fileUrl(url), (gltf) => {
+  new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).load(fileUrl(hd?.model ?? theme.model!), (gltf) => {
     gltf.scene.updateMatrixWorld(true);
     const parts: Parameters<Traffic["add"]>[0] = [];
-    let atlas: THREE.Material | undefined;
+    const stamps: Stamp[] = [], inst = (gltf.scene.userData.inst ?? {}) as Record<string, number[][]>;
     gltf.scene.traverse((o) => {
       const moving = /^V_(.+)_(.+)$/.exec(o.name);
       if (moving && (o as THREE.Mesh).isMesh) parts.push({ kind: moving[1]!, surface: moving[2]!, geometry: floats(o as THREE.Mesh) });
-      const src = o as THREE.Mesh, s = /^M_(.+)$/.exec(src.name)?.[1];
-      if (src.isMesh && (s === "signs" || s === "banners")) { // UVs into an atlas (tools/maps/textures.mjs)
-        const map = new THREE.TextureLoader(manager).load(fileUrl(`/textures/${s}/color.webp`));
-        map.flipY = false; // glTF UVs: origin top left
-        map.colorSpace = THREE.SRGBColorSpace;
-        map.anisotropy = settings.preset === "high" ? 8 : 4;
-        const mat = sober(new THREE.MeshStandardMaterial({ map, roughness: 0.8, metalness: 0 }));
-        if (s === "banners") atlas = mat;
-        const mesh = new THREE.Mesh(src.geometry, mat);
+      const stamp = /^P_(.+)__(.+)$/.exec(o.name);
+      if (stamp && (o as THREE.Mesh).isMesh) {
+        const geometry = floats(o as THREE.Mesh);
+        for (const at of inst[stamp[1]!] ?? []) stamps.push({ surface: stamp[2]!, geometry, at, up: stamp[1]!.endsWith("-up") });
+      }
+      const src = o as THREE.Mesh, s = /^M_(.+?)(__\w+)?$/.exec(src.name)?.[1];
+      if (src.isMesh && s && ATLASES.has(s)) {
+        const mesh = new THREE.Mesh(src.geometry, mat(s));
         mesh.applyMatrix4(src.matrixWorld);
         mesh.receiveShadow = true;
         mesh.updateMatrix();
@@ -606,24 +662,79 @@ function model(scene: THREE.Scene, url: string, settings: Settings, manager: THR
       }
       if (!src.isMesh || !s || !(s in SURFACES)) return;
       const g = floats(src);
-      if (!s.startsWith("facade-") && s !== "cloth") {
+      if (!s.startsWith("facade-") && s !== "cloth" && s !== "foliage") {
         g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(g.attributes.position!.count * 2), 2));
         worldUV(g);
       }
-      const mat = material(s as Surface, settings.preset, manager);
-      const mesh = new THREE.Mesh(g, s === "cloth" ? sober(windy(mat, traffic.wind)) : mat);
-      mesh.castShadow = s !== "paint";
-      mesh.userData.solid = s !== "paint" && s !== "cloth";
+      const mesh = new THREE.Mesh(g, s === "cloth" ? sober(windy(material("cloth", settings.preset, manager), traffic.wind), !!hd) : mat(s));
+      mesh.castShadow = s !== "paint" && s !== "lamp";
+      mesh.userData.solid = s !== "paint" && s !== "cloth" && s !== "foliage" && s !== "lamp";
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
       scene.add(mesh);
     });
-    if (atlas) traffic.add(parts, { plain: material("plain", settings.preset, manager), banners: atlas }, gltf.scene.userData as Places);
+    spread(scene, stamps, mat);
+    traffic.add(parts, Object.fromEntries([...new Set(parts.map((p) => p.surface))].map((s) => [s, mat(s)])), gltf.scene.userData as Places);
   });
 }
 
+const ATLASES = new Set(["signs", "banners", "boards"]); // drawn as they are: the model brings the UVs
+type Stamp = { surface: string; geometry: THREE.BufferGeometry; at: number[]; up: boolean };
+
+/**
+ * The detailed model as it is drawn: every part set down in all its places (`at`: x y z, the 3 × 3 of its turn and
+ * stretch, its tint), one mesh per surface and 40 m square. So a frame is a hundred plain draws, and what is behind you
+ * costs nothing. Its file holds each part once; the numbers are packed here, or a street of shops would fill the memory.
+ */
+function spread(scene: THREE.Scene, stamps: Stamp[], mat: (s: string) => THREE.Material) {
+  const lots = new Map<string, Stamp[]>();
+  for (const p of stamps) {
+    const sq = Math.min(3, Math.max(0, Math.floor(p.at[0]! / 40))) * 3 + Math.min(2, Math.max(0, Math.floor(p.at[2]! / 40)));
+    const key = `${p.surface} ${sq} ${p.up && (p.surface === "plain" || p.surface === "fabric") ? "up" : ""}`, lot = lots.get(key);
+    if (lot) lot.push(p); else lots.set(key, [p]);
+  }
+  for (const [key, lot] of lots) {
+    const [s, , up] = key.split(" ") as [string, string, string], own = ATLASES.has(s) || s === "foliage", textured = own || !!SURFACES[s as Surface].dir;
+    const n = lot.reduce((k, p) => k + p.geometry.attributes.position!.count, 0), tinted = s === "wall" || s === "gloss" || s === "foliage";
+    const pos = new Float32Array(n * 3), nrm = new Int8Array(n * 4), col = new Uint16Array(n * 4).fill(65535), uv = textured ? new Float32Array(n * 2) : null;
+    const ix = new Uint32Array(lot.reduce((k, p) => k + p.geometry.index!.count, 0));
+    let v = 0, i = 0;
+    for (const { geometry: g, at: m } of lot) {
+      const P = g.attributes.position!.array, N = g.attributes.normal!.array, C = g.attributes.color!.array, k = g.attributes.color!.itemSize, U = g.attributes.uv?.array, I = g.index!.array;
+      for (let j = 0; j < I.length; j++) ix[i++] = I[j]! + v;
+      for (let j = 0; j < P.length / 3; j++, v++) {
+        const x = P[j * 3]!, y = P[j * 3 + 1]!, z = P[j * 3 + 2]!, a = N[j * 3]!, b = N[j * 3 + 1]!, c = N[j * 3 + 2]!;
+        const px = m[0]! + m[3]! * x + m[4]! * y + m[5]! * z, py = m[1]! + m[6]! * x + m[7]! * y + m[8]! * z, pz = m[2]! + m[9]! * x + m[10]! * y + m[11]! * z;
+        const nx = m[3]! * a + m[4]! * b + m[5]! * c, ny = m[6]! * a + m[7]! * b + m[8]! * c, nz = m[9]! * a + m[10]! * b + m[11]! * c, l = 127 / (Math.hypot(nx, ny, nz) || 1);
+        pos[v * 3] = px; pos[v * 3 + 1] = py; pos[v * 3 + 2] = pz;
+        nrm[v * 4] = nx * l; nrm[v * 4 + 1] = ny * l; nrm[v * 4 + 2] = nz * l;
+        for (let q = 0; q < 3; q++) col[v * 4 + q] = Math.min(1, C[j * k + q]! * (tinted ? m[12 + q]! : 1)) * 65535;
+        if (!uv) continue;
+        if (own) { uv[v * 2] = U![j * 2]!; uv[v * 2 + 1] = U![j * 2 + 1]!; }
+        else { // as worldUV: the texture runs on from bay to bay
+          const ax = Math.abs(nx), ay = Math.abs(ny), az = Math.abs(nz);
+          uv[v * 2] = ay >= ax && ay >= az ? px : ax >= az ? pz : px;
+          uv[v * 2 + 1] = ay >= ax && ay >= az ? pz : py;
+        }
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(nrm, 4, true));
+    if (!ATLASES.has(s)) g.setAttribute("color", new THREE.BufferAttribute(col, 4, true));
+    if (uv) g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    g.setIndex(new THREE.BufferAttribute(ix, 1));
+    const mesh = new THREE.Mesh(g, mat(s));
+    mesh.castShadow = s !== "lamp";
+    mesh.receiveShadow = true;
+    mesh.matrixAutoUpdate = false;
+    mesh.userData.solid = s !== "foliage" && s !== "lamp" && !up; // bullets: the small things upstairs don't count
+    scene.add(mesh);
+  }
+}
+
 /** `ready` resolves once every texture and the sky have arrived, so the renderer can warm up before play. */
-export function buildWorld(scene: THREE.Scene, map: GameMap, settings: Settings): { barrier: THREE.Group; ready: Promise<void>; sites: SiteSigns; exposure: number; traffic: Traffic } {
+export function buildWorld(scene: THREE.Scene, map: GameMap, settings: Settings, detailed = false): { barrier: THREE.Group; ready: Promise<void>; sites: SiteSigns; exposure: number; traffic: Traffic } {
   const traffic = new Traffic(scene, settings.preset);
   const manager = new THREE.LoadingManager();
   const ready = new Promise<void>((done) => { manager.onLoad = done; });
@@ -633,7 +744,7 @@ export function buildWorld(scene: THREE.Scene, map: GameMap, settings: Settings)
   lights(scene, map, settings, sky(scene, theme), manager, theme);
 
   const parts = Object.fromEntries(Object.keys(SURFACES).map((k) => [k, []])) as unknown as Parts;
-  if (theme.model) model(scene, theme.model, settings, manager, traffic);
+  if (theme.model) model(scene, detailed ? theme : { ...theme, hd: undefined }, settings, manager, traffic);
   else { solids(map, parts, theme); floors(map, parts, theme); }
   theme.landmarks(map, parts);
   for (const s of Object.keys(parts) as Surface[]) {

@@ -13,8 +13,10 @@ describe("toBangla", () => {
   it("puts names and numbers where they belong, and translates them too", () => {
     expect(toBangla("Killed by Rakib")).toBe("রাকিব মেরেছে");
     expect(toBangla("Killed by রাফি · back in 2 s")).toBe("রাফি মেরেছে · 2 সেকেন্ডে ফিরছ");
+    expect(toBangla("First to 5 · sides swap after round 4")).toBe("আগে 5 রাউন্ড জিতলেই জয় · 4 রাউন্ড পর পক্ষ বদল");
+    expect(toBangla("plant (team)")).toBe("চার্জ বসানো (দল)");
     expect(toBangla("12.5 m")).toBe("12.5 মিটার");
-    expect(toBangla("2 of 3 ready · waiting for you")).toBe("3 জনের 2 জন রেডি · তোমার অপেক্ষা");
+    expect(toBangla("2 of 3 ready · waiting for you")).toBe("3 জনের মধ্যে 2 জন রেডি · শুধু তুমি বাকি");
   });
   it("leaves alone what it doesn't know, digits and Bangla", () => {
     for (const s of ["Zorblax", "Settings · Zorblax", "1,200", "খেলো", ""]) expect(toBangla(s), s).toBeNull();

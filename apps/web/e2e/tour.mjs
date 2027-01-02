@@ -197,7 +197,7 @@ const parts = {
     await p.getByRole("button", { name: /সেটিংস/ }).first().click(); await snap(p, "pause-settings", "Settings inside a match", { wait: 500 });
     await p.keyboard.press("Escape"); await p.waitForTimeout(400); if (await p.locator(".pn-pause").count() === 0) await bl(p, () => document.exitPointerLock());
     await bl(p, () => { const g = window.__bl, m = g.m; m.score = [4, 3]; const t = g.me.team; m.score[t] = 4; m.players.filter((x) => x.team !== t).forEach((x) => { x.alive = false; x.hp = 0; }); });
-    await p.getByRole("button", { name: /আবার শুরু/ }).first().click().catch(() => {}); await until(p, () => ["end", "over"].includes(window.__bl.m.phase)); await bl(p, () => { const m = window.__bl.m; if (m.phase === "end") m.phaseT = 0.02; });
+    await p.getByRole("button", { name: /চালিয়ে যাও/ }).first().click().catch(() => {}); await until(p, () => ["end", "over"].includes(window.__bl.m.phase)); await bl(p, () => { const m = window.__bl.m; if (m.phase === "end") m.phaseT = 0.02; });
     await p.locator(".lu-next").waitFor({ timeout: 60_000 }); await snap(p, "victory", "You won: your team lines up, and two heroes talk", { wait: 2500 }); await p.locator(".lu-next").click(); await p.locator(".pn-ms").waitFor({ timeout: 10_000 }); await snap(p, "summary", "Then every player of both teams in one table", { wait: 3500 });
   }],
   new: ["New: weapons in your hands, the last team standing, how a match ends", async () => {
@@ -288,10 +288,10 @@ const parts = {
     await b.goto(`${BASE}/online?code=${code}&join=1`); await b.waitForTimeout(150); await snap(b, "joining", "A friend joins from a phone", { wait: 0 }); await b.locator(".online-member.me").waitFor({ timeout: 40_000 }); await snap(a, "two", "The friend is in", { wait: 600 });
     await a.getByRole("radio", { name: /^টিম ডেথম্যাচ/ }).click(); await snap(a, "types", "The host picks the match type"); await a.getByRole("radio", { name: /^চার্জ মিশন/ }).click();
     await b.getByRole("button", { name: "রেডি", exact: true }).tap(); await a.getByRole("button", { name: "রেডি", exact: true }).click(); await snap(a, "ready", "Everyone is ready"); await snap(b, "ready-guest", "What the friend sees", { wait: 100 });
-    await a.getByRole("button", { name: "হিরো বাছা শুরু" }).click(); await a.locator(".sel-lock").waitFor({ timeout: 20_000 }); await b.locator(".sel-lock").waitFor({ timeout: 20_000 }); await snap(a, "select", "Choosing heroes together", { wait: 1500 }); await snap(b, "select-guest", "The same on the phone", { wait: 100 });
+    await a.getByRole("button", { name: "হিরো বাছাই শুরু করো" }).click(); await a.locator(".sel-lock").waitFor({ timeout: 20_000 }); await b.locator(".sel-lock").waitFor({ timeout: 20_000 }); await snap(a, "select", "Choosing heroes together", { wait: 1500 }); await snap(b, "select-guest", "The same on the phone", { wait: 100 });
     await a.locator(".sel-lock").click(); await b.locator(".sel-lock").tap(); await a.locator(".count").waitFor(); await snap(a, "count", "Everyone has locked in: three, two, one", { wait: 300 });
     for (const p of [a, b]) { await p.waitForURL(/online=/, { timeout: 40_000 }); await begin(p); } await snap(a, "match", "The online match", { wait: 900 }); await snap(b, "match-guest", "The same match on the phone", { wait: 100 });
-    await a.goto("about:blank"); await b.getByText("হোস্ট নেই").first().waitFor({ timeout: 10_000 }); await snap(b, "host-away", "The host's page closed: waiting for them", { wait: 600 });
+    await a.goto("about:blank"); await b.getByText("হোস্ট এখন নেই").first().waitFor({ timeout: 10_000 }); await snap(b, "host-away", "The host's page closed: waiting for them", { wait: 600 });
     part.errors = part.errors.filter((e) => !/WebRTC|RTC|ICE/i.test(e));
   }],
   english: ["In English", async () => {

@@ -12,11 +12,14 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 BAY = 3.2
+GAME = 0  # 1: the game's own model (blend.py … game), the same parts with plain edges and fewer sides; 2: and seen from afar
+few = lambda seg, r: seg if not GAME else 3 if r < 0.012 else 4 if r < 0.032 else 6 if r < 0.09 else min(seg, 8 if r < 0.2 else 14 if r < 0.7 else 24)
 MATS = []  # surface names; a face keeps an index into this
 UNTEXTURED = {"plain", "paint", "cloth", "wall", "glass", "pane", "steel", "rubber", "carpaint", "lamp", "leafy", "net", "bark", "clay"}
 
 
 def mat_id(name):
+    name = "pane" if name == "gloss" and not GAME else name
     if name not in MATS:
         MATS.append(name)
     return MATS.index(name)
@@ -128,6 +131,9 @@ class G:
         d = min(x1 - x0, y1 - y0, z1 - z0)
         b = min(0.012 if bev is None else bev, d * 0.3)
         V = [(sx, sy, sz) for sx in (0, 1) for sy in (0, 1) for sz in (0, 1)]
+        if GAME:
+            F = dict(w=(0, 1, 3, 2), e=(4, 6, 7, 5), s=(0, 4, 5, 1), n=(2, 3, 7, 6), b=(0, 2, 6, 4), t=(1, 5, 7, 3))
+            return self.add([((x0, x1)[i], (y0, y1)[j], (z0, z1)[k]) for i, j, k in V], [f for k, f in F.items() if k not in skip], mat, col)
         lo, hi = np.array([x0, y0, z0]), np.array([x1, y1, z1])
         P = []
         for v in V:  # three points a corner: each touches the face of axis k
@@ -167,6 +173,7 @@ class G:
         """A box rounded like soap. lump: (amount, Random) dents it."""
         c, h = np.array([x0 + x1, y0 + y1, z0 + z1]) / 2, np.abs(np.array([x1 - x0, y1 - y0, z1 - z0])) / 2
         r = min(r, *h)
+        seg = min(seg, 2 if r > 0.05 else 1) if GAME else seg
         q = [math.pi / 2 * i / seg for i in range(seg + 1)]
         lon = [(a + math.pi / 2 * k, k) for k in range(4) for a in q]
         lat = [(a - math.pi / 2, -1) for a in q] + [(a, 1) for a in q]
@@ -203,6 +210,17 @@ class G:
     def tube(self, pts, r, mat, col=(1, 1, 1), seg=8, caps=True):
         """A round bar along points. r: one radius, or one per point."""
         P = [Vector(p) for p in pts]
+        if GAME:
+            big = max(r) if np.ndim(r) else r
+            if big < 0.006:
+                return self
+            seg, caps = few(seg, big), caps and big > 0.03
+            if len(P) > 6 and np.ndim(r) == 0:  # a long soft curve needs fewer points; its corners stay
+                Q = P[:1]
+                for a, b in zip(P[1:-1], P[2:]):
+                    if (a - Q[-1]).angle(b - a, 0) > 0.16 or (a - Q[-1]).length > 2.5:
+                        Q.append(a)
+                P = Q + P[-1:]
         r = [r] * len(P) if np.ndim(r) == 0 else r
         t = [(P[min(i + 1, len(P) - 1)] - P[max(i - 1, 0)]).normalized() for i in range(len(P))]
         u = t[0].orthogonal().normalized()
@@ -215,6 +233,7 @@ class G:
 
     def lathe(self, prof, mat, col=(1, 1, 1), seg=24, M=None, caps=True):
         """prof: (radius, z) from the bottom up."""
+        seg = few(seg, max(q[0] for q in prof))
         a = np.arange(seg) * 2 * math.pi / seg
         P = np.array([np.c_[r * np.cos(a), r * np.sin(a), np.full(seg, z)] for r, z in prof])
         if M is not None:
@@ -223,6 +242,7 @@ class G:
         return self.grid(P, mat, col, wrap=True, caps=caps)
 
     def ring(self, R, r, mat, col=(1, 1, 1), seg=24, M=None, n=6):
+        seg, n = (few(seg, R), 4 if r > 0.02 else 3) if GAME else (seg, n)
         a, b = np.arange(seg + 1) * 2 * math.pi / seg, np.arange(n) * 2 * math.pi / n
         P = np.stack([(R + r * np.cos(b)) * np.cos(a)[:, None], (R + r * np.cos(b)) * np.sin(a)[:, None], np.broadcast_to(r * np.sin(b), (seg + 1, n))], -1)
         if M is not None:
@@ -231,6 +251,8 @@ class G:
         return self.grid(P, mat, col, wrap=True, flip=True)
 
     def ball(self, x, y, z, r, mat, col=(1, 1, 1), seg=12, rings=8, flat=1.0):
+        rings = (2 if r < 0.032 else 3 if r < 0.07 else 4) if GAME else rings
+        seg = min(seg, 6) if GAME and r < 0.07 else seg
         p = [(r * math.sin(math.pi * i / rings) + 1e-4, z - r * flat * math.cos(math.pi * i / rings)) for i in range(rings + 1)]
         return self.lathe(p, mat, col, seg, T((x, y, 0)))
 
@@ -248,6 +270,7 @@ class G:
 
 def wavy(g, x0, x1, z0, z1, y, mat, col, R, folds=4, deep=0.03, nx=20, nz=8):
     """A hanging cloth: folds that open downwards."""
+    nx, nz = (8, 3) if GAME else (nx, nz)
     ph, u = R.uniform(0, 6), np.linspace(0, 1, nx)
     v = np.linspace(0, 1, nz)[:, None]
     X = x0 + (x1 - x0) * u + 0.012 * np.sin(v * 5 + ph)
@@ -355,7 +378,7 @@ def grille(g, x, z, w, h, R):
     for f in (0.02, 0.18, 0.5, 0.82, 0.98):
         g.box(x, 0.022, z + h * f - 0.011, x + w, 0.03, z + h * f + 0.011, "steel", IRON, 0.002)
     kind = R.randrange(3)
-    for i in range(1, n, 2):
+    for i in range(1, n, 2) if GAME < 2 else ():
         u = x + w * i / n
         for f in ((0.34, 0.66) if kind else (0.5,)):
             c = z + h * f
@@ -452,6 +475,8 @@ def pot(g, x, y, z, R, s=1.0):
 def leaves(g, balls, n, size, R, col=None, down=0.3):
     """n folded leaves on each ball (x, y, z, r): six points a leaf."""
     rng = np.random.default_rng(R.randrange(1 << 30))
+    if GAME:
+        return cards(g, balls, n, size, rng, np.array(col or (0.24, 0.4, 0.15)))
     for x, y, z, r in balls:
         d = rng.normal(size=(n, 3)); d /= np.linalg.norm(d, axis=1)[:, None]
         d[:, 2] = np.where(d[:, 2] < -0.3, -d[:, 2], d[:, 2])
@@ -469,6 +494,27 @@ def leaves(g, balls, n, size, R, col=None, down=0.3):
         k = (0.55 + 0.55 * np.clip((c[:, 2] - z) / (r + 1e-6) * 0.5 + 0.5, 0, 1)) * rng.uniform(0.75, 1.2, n)
         C = base * k[:, None] * np.stack([rng.uniform(0.85, 1.25, n), np.ones(n), rng.uniform(0.7, 1.1, n)], 1)
         g.add(P.reshape(-1, 3), F, "leafy", np.repeat(C, 5, 0))
+
+
+def cards(g, balls, n, size, rng, base):
+    """The same foliage as pictures of twigs (textures/leafcard, 2 × 2 of them), turned every way."""
+    for x, y, z, r in balls:
+        a = min(max(r * 1.25, 0.12), 0.95)
+        m = int(np.clip(n * size * size * 0.9 / (a * a), 3, 46))
+        d = rng.normal(size=(m, 3)); d /= np.linalg.norm(d, axis=1)[:, None]
+        d[:, 2] = np.where(d[:, 2] < -0.3, -d[:, 2], d[:, 2])
+        c = np.array([x, y, z]) + d * r * rng.uniform(0.35, 0.85, (m, 1)) * [1, 1, 0.82]
+        q = d + rng.normal(size=(m, 3)) * 0.55; q /= np.linalg.norm(q, axis=1)[:, None]
+        t = np.cross(q, rng.normal(size=(m, 3))); t /= np.linalg.norm(t, axis=1)[:, None]
+        s = np.cross(q, t)
+        h = a / 2 * rng.uniform(0.75, 1.15, (m, 1))
+        P = np.stack([c - t * h - s * h, c + t * h - s * h, c + t * h + s * h, c - t * h + s * h], 1)
+        u, v = rng.integers(0, 2, m) / 2, rng.integers(0, 2, m) / 2
+        U = np.stack([np.stack([u + i, v + j], 1) for i, j in ((0, 0), (0.5, 0), (0.5, 0.5), (0, 0.5))], 1)
+        k = (0.5 + 0.6 * np.clip((c[:, 2] - z) / (r + 1e-6) * 0.5 + 0.5, 0, 1)) * rng.uniform(0.8, 1.15, m)
+        C = base * 2.2 * k[:, None] * np.stack([rng.uniform(0.85, 1.25, m), np.ones(m), rng.uniform(0.7, 1.1, m)], 1)
+        b = np.arange(m)[:, None] * 4
+        g.add(P.reshape(-1, 3), b + [0, 1, 2, 3], "leafy", np.repeat(C, 4, 0), U.reshape(-1, 2))
 
 
 def band(g, z, h, out, col):
@@ -791,10 +837,10 @@ def net_bay(f, b):
         bam((0, 0.05, z), (BAY, 0.05, z))
         for x in (0.1, 1.7):
             g.ring(0.055, 0.012, "bark", (0.55, 0.45, 0.3), 12, T((x, 0.09, z)) @ RX(0.8), 5)
-    u, v = np.linspace(0, 1, 25), np.linspace(0, 1, 25)[:, None]
+    u, v = (np.linspace(0, 1, 13), np.linspace(0, 1, 9)[:, None]) if GAME else (np.linspace(0, 1, 25), np.linspace(0, 1, 25)[:, None])
     Y = -0.05 + 0.05 * np.sin(v * math.pi * 2) ** 2 * np.cos(u * math.pi * 4) + 0.03 * np.sin(u * math.pi * 2 + f)  * np.sin(v * math.pi)
     k = 0.8 + 0.25 * np.sin(u * 14 + b * 2) * np.sin(v * 3 + f)
-    g.grid(np.stack([u * BAY + 0 * v, Y, v * BAY + 0 * u], -1), "net", (np.array([0.16, 0.5, 0.3]) * k[..., None]).reshape(-1, 3))
+    g.grid(np.stack([u * BAY + 0 * v, Y, v * BAY + 0 * u], -1), "net", (np.array([0.24, 0.42, 0.32] if GAME else [0.16, 0.5, 0.3]) * (0.9 + 0.1 * k if GAME else k)[..., None]).reshape(-1, 3))
     return g
 
 
@@ -1211,7 +1257,7 @@ def bus(n, atlas):
         g.stamp(l)
         for s in (1, -1):
             g.stamp(tyre(0.46, 0.26, (0.7, 0.55, 0.2)), T((x, s * 1.0, 0.46)))
-            g.ring(0.525, 0.018, "carpaint", mul(body, 0.7), 36, T((x, s * 1.16, 0.44)) @ RX(math.pi / 2), 8)
+            g.tube([(x + 0.525 * math.cos(t), s * 1.16, 0.44 + 0.525 * math.sin(t)) for t in np.linspace(-0.2, math.pi + 0.2, 25)], 0.018, "carpaint", mul(body, 0.7), 8)  # the arch's lip, down to the skirt
     for s in (1, -1):
         x = s * 4.0
         g.rbox(x - 0.09, -1.12, 0.3, x + 0.05, 1.12, 0.52, 0.04, "steel", (0.55, 0.55, 0.56), 3)

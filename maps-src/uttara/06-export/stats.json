@@ -1,9 +1,10 @@
 {
-  "drawCalls": 24,
-  "triangles": 74325,
+  "drawCalls": 26,
+  "triangles": 75147,
   "meshes": [
     "M_asphalt",
     "M_banners",
+    "M_boards",
     "M_brick",
     "M_cement",
     "M_cloth",
@@ -14,6 +15,7 @@
     "M_facade-old",
     "M_facade-res",
     "M_facade-shop",
+    "M_gloss",
     "M_leaf",
     "M_metal",
     "M_paint",
@@ -52,8 +54,8 @@
     "V_truck3_plain",
     "V_plane_plain"
   ],
-  "bytes": 870072,
-  "rawBytes": 5580480,
+  "bytes": 878188,
+  "rawBytes": 5643884,
   "budget": {
     "drawCalls": 40,
     "triangles": 150000,

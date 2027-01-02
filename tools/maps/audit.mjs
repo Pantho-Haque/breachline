@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 
 const CELL = 2, BODY = 1.7, INSET = 0.3, STEP = 0.25;
-const ids = process.argv.slice(2).length ? process.argv.slice(2) : ["gulshan2", "mirpur", "uttara"];
+const ids = process.argv.slice(2).length ? process.argv.slice(2) : ["gulshan2", "gulshan2-hd", "mirpur", "mirpur-hd", "uttara", "uttara-hd"];
 
 function parseGlb(path) {
   const buf = readFileSync(path);
@@ -31,13 +31,20 @@ function parseGlb(path) {
     }
     return { values: out, per, count: a.count };
   };
-  return json.meshes.map((m) => {
-    const p = m.primitives[0];
-    return { name: m.name, pos: read(p.attributes.POSITION), idx: read(p.indices) };
+  const inst = json.scenes[0].extras?.inst ?? {}; // the detailed model's repeated parts, put where they stand
+  return json.meshes.flatMap((m) => {
+    const p = m.primitives[0], pos = read(p.attributes.POSITION), idx = read(p.indices), at = inst[/^P_(.+)__/.exec(m.name)?.[1]];
+    if (!at) return [{ name: m.name, pos, idx }];
+    return at.map(([x, y, z, ...R]) => {
+      const values = new Float64Array(pos.values.length), P = pos.values;
+      for (let k = 0; k < P.length; k += 3) for (let j = 0; j < 3; j++) values[k + j] = [x, y, z][j] + R[j * 3] * P[k] + R[j * 3 + 1] * P[k + 1] + R[j * 3 + 2] * P[k + 2];
+      return { name: m.name, pos: { values, per: 3, count: pos.count }, idx };
+    });
   });
 }
 
-for (const id of ids) {
+for (const file of ids) {
+  const id = file.replace(/-hd$/, "");
   const rows = readFileSync(`maps-src/${id}/04-gameplay/${id}.txt`, "utf8").trim().split("\n");
   const H = rows.length, W = rows[0].length;
   const open = ".abTD"; // the cells the rules call floor (map.ts FLOOR); 'o'/'O' are cover boxes, not floor
@@ -45,16 +52,17 @@ for (const id of ids) {
   const nearWalk = (r, c) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dr, dc]) => walk(r + dr, c + dc));
   // wallSamples[r][c] = points where visible geometry stands in this cell, below head height
   const solid = Array.from({ length: H }, () => Array.from({ length: W }, () => []));
+  const blame = new Map(); // what stands in the way, by mesh
   const seen = new Set(); // 0.1 m grid of every wall sample, so a face on a cell border counts for both cells
   const key = (x, z) => Math.round(x * 10) * 1e6 + Math.round(z * 10);
-  const meshes = parseGlb(`maps-src/${id}/06-export/${id}.raw.glb`);
+  const meshes = parseGlb(`maps-src/${id}/06-export/${file}.raw.glb`);
   let tris = 0;
   for (const m of meshes) {
     const { values: p, per } = m.pos, idx = m.idx.values;
     for (let t = 0; t < idx.length; t += 3) {
       const a = idx[t] * per, b = idx[t + 1] * per, c = idx[t + 2] * per;
       const ys = [p[a + 1], p[b + 1], p[c + 1]];
-      if (Math.min(...ys) > BODY || Math.max(...ys) < 0.05) continue; // above head or under the floor
+      if (Math.min(...ys) > BODY || Math.max(...ys) < 0.12) continue; // above head or under the foot (litter, drain covers)
       const pts = [[p[a], p[a + 2]], [p[b], p[b + 2]], [p[c], p[c + 2]]];
       // a face with no vertical extent is a floor: skip (the floor is not a wall)
       const flat = ys.every((y) => Math.abs(y - ys[0]) < 1e-4);
@@ -68,6 +76,7 @@ for (const id of ids) {
           const r = Math.floor(z / CELL), c = Math.floor(x / CELL);
           if (r < 0 || c < 0 || r >= H || c >= W) continue;
           solid[r][c].push(x, z);
+          if (walk(r, c) && Math.min(x - c * CELL, (c + 1) * CELL - x) > INSET && Math.min(z - r * CELL, (r + 1) * CELL - z) > INSET) blame.set(m.name, (blame.get(m.name) ?? 0) + 1);
           seen.add(key(x, z));
         }
       }
@@ -94,7 +103,7 @@ for (const id of ids) {
     }
   }
   console.log(`\n${id}: ${W}×${H} cells, ${tris} upright triangles below ${BODY} m`);
-  console.log(`  geometry inside a walkable cell (walk-through walls): ${intruding.length}`);
+  console.log(`  geometry inside a walkable cell (walk-through walls): ${intruding.length}${blame.size ? ` (${[...blame].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, n]) => `${k} ${n}`).join(", ")})` : ""}`);
   console.log(`  solid cell with no visible geometry (invisible):     ${phantom.length}`);
   const mark = (list, ch) => {
     const g = rows.map((row) => [...row]);

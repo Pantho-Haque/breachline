@@ -138,7 +138,7 @@ export default function Select() {
     <main className="select" style={{ ["--hero" as string]: hero.color }} onPointerOver={uiHandlers.onPointerOver}>
       {!practice && !locked && <Countdown n={left} label="Heroes lock in" />}
       <div className="sel-bg" aria-hidden="true" />
-      <div className="sel-turn" role="status"><b lang="bn">ফোনটা কাত করো</b><span>Turn your phone sideways to pick your hero.</span></div>
+      <div className="sel-turn" role="status"><b lang="bn">ফোনটা আড়াআড়ি ধরো</b><span>Turn your phone sideways to pick your hero.</span></div>
       <header className="sel-top">
         <div>
           <Link href="/" className="sel-back">← Menu</Link>

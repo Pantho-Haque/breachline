@@ -1,6 +1,6 @@
 // Player's-eye pictures of a map in the real renderer, to judge its look: node tools/maps/shots.mjs <id> <outDir>
 //   Needs the dev server (E2E_URL, default http://localhost:3200) and E2E_CHROME. Views: [name, row, col, yaw°, pitch°, eye m];
-//   yaw 0 looks north (up the grid), 90 west. SHOT="r,c,yaw,pitch,eye" takes one custom view. SIZE=1920x1080 for large ones.
+//   yaw 0 looks north (up the grid), 90 west. SHOT="r,c,yaw,pitch,eye" takes one custom view, several apart with ";". SIZE=1920x1080 for large ones.
 import { mkdirSync, writeFileSync } from "node:fs";
 const { chromium } = await import(process.env.E2E_PLAYWRIGHT ?? new URL("../../apps/web/node_modules/playwright-core/index.mjs", import.meta.url).href);
 const VIEWS = {
@@ -10,13 +10,14 @@ const VIEWS = {
   uttara: [["t-spawn", 53, 38, 0], ["highway", 45, 62, 0, 4], ["highway-n", 16, 71, 190, 4], ["b-site", 26, 72, 60], ["arcade", 42, 38, -90], ["atrium", 33, 33, -40, 4], ["a-main", 44, 12, 0], ["a-site", 26, 10, -50, 5], ["mosque", 27, 20, 40, 8], ["north-rd", 8, 14, -95], ["bus-stand", 48, 12, -90, 3], ["d-spawn", 3, 41, 180]],
 };
 const [id, out] = process.argv.slice(2);
-const views = process.env.SHOT ? [["custom", ...process.env.SHOT.split(",").map(Number)]] : VIEWS[id];
+const views = process.env.SHOT ? process.env.SHOT.split(";").map((s, i) => [`custom${i || ""}`, ...s.split(",").map(Number)]) : VIEWS[id];
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.E2E_CHROME, args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
 const [width, height] = (process.env.SIZE ?? "1280x720").split("x").map(Number);
 const page = await browser.newPage({ viewport: { width, height } });
 page.on("pageerror", (e) => console.log("pageerror", e.message));
 page.on("console", (m) => m.type() === "error" && console.log("console", m.text().slice(0, 300)));
+if (process.env.PRESET) await page.addInitScript((preset) => localStorage.setItem("tokkor:v1:settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("tokkor:v1:settings") ?? "{}"), preset })), process.env.PRESET); // low: what phones see
 await page.goto(`${process.env.E2E_URL ?? "http://localhost:3200"}/play?map=${id}&hero=rider&allies=mama,helper&enemies=news,guard,ammu&difficulty=normal&mode=standard`);
 await page.waitForFunction(() => window.__bl?.m?.time > 0, null, { timeout: 120_000 });
 await page.waitForTimeout(2500); // textures upload, static shadows settle

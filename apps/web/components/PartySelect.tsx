@@ -53,7 +53,7 @@ export function PartySelect({ party }: { party: Party }) {
   return (
     <main className="select" style={{ ["--hero" as string]: hero.color }} onPointerOver={uiHandlers.onPointerOver}>
       <div className="sel-bg" aria-hidden="true" />
-      <div className="sel-turn" role="status"><b lang="bn">ফোনটা কাত করো</b><span>Turn your phone sideways to pick your hero.</span></div>
+      <div className="sel-turn" role="status"><b lang="bn">ফোনটা আড়াআড়ি ধরো</b><span>Turn your phone sideways to pick your hero.</span></div>
       {party.lost && <p className="online-error sel-lost" role="alert">{party.hostAway ? "The host's page closed. Waiting for them to come back…" : "Connection lost. Getting you back into the party…"}</p>}
       <Countdown n={party.lost ? 0 : left} label={allIn ? "Match starts in" : "Heroes lock in"} sub={allIn ? "Everyone is ready" : undefined} />
       <header className="sel-top">

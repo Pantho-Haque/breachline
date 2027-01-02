@@ -11,7 +11,7 @@ matches the grid's collision boxes.
 
 | Map | Real place | Site A | Mid | Site B |
 |---|---|---|---|---|
-| Gulshan 2 | Gulshan 2 Circle | tower forecourt, medium range | the circle: yellow box junction, billboard island | DNCC kitchen market: stalls, carts, close range |
+| Gulshan 2 | Gulshan 2 Circle | Shapla Bank's plaza under the towers, medium range | the circle: yellow box junction, billboard island, a steel water lily over it | DNCC kitchen market: stalls, carts, close range |
 | Mirpur 10 | Mirpur 10 circle and metro station | fire-service yard | the road under the station: piers, stair houses, stopped buses | hospital yard under construction |
 | Uttara | Rajlakshmi, Dhaka–Mymensingh highway | mosque forecourt | market arcade and atrium | the highway: bus bays, busway piers, footbridge |
 
@@ -60,6 +60,39 @@ for an enemy.
 
 Budget per map: 40 draw calls, 150k triangles, 8 MB (`export.mjs` fails above it).
 
+## Two models of each map: light and detailed
+
+Since 2 January 2027 each map has two models, from the same layout, with the same signs and the same collision:
+
+| | Light: `<id>.glb` | Detailed: `<id>-hd.glb` |
+|---|---|---|
+| Who gets it | phones, and computers on low graphics | computers on medium or high graphics |
+| Made by | `dress.py` | `blend.py -- <id> game`, written out by `game.py` |
+| File, triangles | 1 MB, 70,000 to 84,000 | 8 to 9 MB, 750,000 to 855,000 (about 2.5 million once every part stands in all its places) |
+| Budget (`export.mjs`) | `LIGHT` | `HD` |
+
+The detailed one is the Blender version drawn with plain edges and fewer sides (`hp.GAME`): real window openings, shops
+with shelves, vehicles with wheels and glass, trees of leaf pictures. Parts above the second floor are thinner still
+(`-up`). How many triangles a part may have: `MOST` in `game.py`. The file holds each part once and a list of its
+places; `spread()` in `world.ts` sets them down as one mesh per surface and 40 m square.
+
+- **Textures of its own** (`tools/maps/hd.py`): `wall` (stained paint), `road` (asphalt without the big cracks), `leafcard`.
+- **The floor** has one picture for the whole map (`<id>-ground.webp`, `ground()` in `game.py`): dark (red), wet (green)
+  and dusty (blue). It gives patches, oil, puddles and the shade under things, and is laid over the paving in the shader.
+- **Light**: `NOON` in `world.ts`, the same for the three. **Colours** keep more than on the other maps (`FRESH` in `sober.ts`).
+- **The sites** (in both models, `FACES` in `dress.py`), so that you know where you are at a glance:
+  - Mirpur: A a fire station's concrete yard, red; B a hospital's tiled yard, green.
+  - Gulshan 2: A a bank's plaza, grey and navy; B the kitchen market, striped awnings.
+  - Uttara: A the mosque's pale forecourt, its name and prayer times; B the bus terminal with its ticket counters.
+
+  Their boards are in the `boards` atlas (`textures.mjs boards`). All the names are made up.
+- **Street life** (`blend.py`): goods at the foot of the shops, at most 30 cm from the wall, litter, posters on the pillars.
+
+A computer that draws without a graphics card gets the light model too (`render.ts`), so the browser tests see the detailed
+one only with `E2E_GPU=1`.
+
+Low graphics and medium side by side: `maps-src/gulshan2/low-vs-medium.jpg`, `maps-src/uttara/low-vs-medium.jpg`.
+
 ## Rebuild
 
 ```bash
@@ -67,8 +100,10 @@ uv run tools/maps/layouts.py                       # grids → packages/game/src
 node tools/maps/textures.mjs                       # textures (needs E2E_CHROME)
 python3 tools/maps/dress.py gulshan2               # model → 06-export/ (one map at a time)
 node tools/maps/export.mjs gulshan2                # compressed → apps/web/public/maps/
+/Applications/Blender.app/Contents/MacOS/Blender -b -P tools/maps/blend.py -- gulshan2 game # the detailed model, after dress.py
+node tools/maps/export.mjs gulshan2-hd             # … compressed
 node tools/maps/audit.mjs                          # nothing to walk through, nothing invisible
-node tools/maps/shots.mjs gulshan2 /tmp/shots      # player's-eye pictures (needs the dev server)
+node tools/maps/shots.mjs gulshan2 /tmp/shots      # player's-eye pictures (needs the dev server; PRESET=low: as on a phone)
 uv run tools/maps/cards.py /tmp/shots              # menu pictures (needs shots of all six maps)
 ```
 
@@ -76,7 +111,7 @@ uv run tools/maps/cards.py /tmp/shots              # menu pictures (needs shots 
 `tools/maps/blend.py` runs `dress.py` with its drawing primitives swapped for the detailed parts in `tools/maps/hp.py`, so
 the layout, the signs and the collision are the game's. It fails if `dress.py` no longer has what it hooks into, and prints
 two checks: every shop sign where the game has it, nothing standing in a free square. 59 to 74 million triangles with the
-repeats: **not for the browser**; what goes into the game still has to fit the budget above.
+repeats: **not for the browser**; the game's detailed model is made from the same parts (above).
 
 ```bash
 /Applications/Blender.app/Contents/MacOS/Blender -b -P tools/maps/blend.py -- gulshan2   # about 2 minutes; overwrites the file

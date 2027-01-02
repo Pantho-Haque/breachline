@@ -136,6 +136,16 @@ The buildings, signs, goods and skies looked like a toy. All of them now go thro
 [dhaka-maps.md](dhaka-maps.md)); players, guns and the A/B marks keep their full colour. Checked with pictures of all six
 maps, with players in them, on normal and low graphics; still 60 fps on this computer.
 
+## The Dhaka maps, detailed (2 January 2027)
+
+- [x] Warm sun and blue sky; real shops, windows, vehicles and trees; worn ground with puddles; the station's entrances and signs; a face for each site; street life
+- [x] Nothing to walk through, nothing invisible, in both models (`audit.mjs`)
+- [ ] The owner plays it and says what to change
+- [x] The same for Gulshan 2 (bank plaza, kitchen market, the water lily over the circle) and Uttara (mosque forecourt, bus terminal)
+- [x] All the Bangla read again and rewritten where it was stiff; Resume no longer says “start again” ([language.md](language.md))
+- [ ] Record the announcer's line for a defused Charge again: the voice still says the old words, চার্জ নিষ্ক্রিয় হয়েছে
+- [ ] Try it on a real phone and on a computer weaker than this one
+
 ## Next
 
 - [ ] Two rare habits of bots, older than this round: two defenders standing in each other at a Charge in a corner (1 in about 100 matches), and two bots 40 m apart that wait behind cover and never shoot

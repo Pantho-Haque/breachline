@@ -27,6 +27,7 @@ rows = open(os.path.join(SRC, "04-gameplay", f"{MAP}.txt")).read().split()
 load = lambda n: json.load(open(os.path.join(SRC, "02-clean", n)))["features"]
 buildings, roads = load("buildings.geojson"), load("roads.geojson")
 ATLAS = json.load(open(os.path.join(ROOT, "tools/maps/banners.json")))
+BOARDS = json.load(open(os.path.join(ROOT, "tools/maps/boards.json")))
 area = layout["area"]
 cx, cz, deg = area["centre"]["x"], area["centre"]["z"], area["rotationDeg"]
 cs, sn = math.cos(math.radians(deg)), math.sin(math.radians(deg))
@@ -231,7 +232,7 @@ def b_height(i):
 def atlas(name, mat="banners"):
     if mat == "signs":
         return ((name % 4) / 4, (name // 4) / 10, (name % 4 + 1) / 4, (name // 4 + 1) / 10)
-    return ATLAS[name]
+    return (BOARDS if mat == "boards" else ATLAS)[name]
 
 
 def decal(cell, a, b, y0, y1, n, out=0.0, mat="banners", col=WHITE):
@@ -338,11 +339,20 @@ def ao_at(x, z):
     return k
 
 
+SITES = {}
+for s in "ab":
+    q = [(r, c) for r in range(H) for c in range(W) if rows[r][c] == s]
+    SITES[s] = (min(r for r, _ in q), min(c for _, c in q), max(r for r, _ in q), max(c for _, c in q))
+in_site = lambda s, r, c: SITES[s][0] - 1 <= r <= SITES[s][2] + 1 and SITES[s][1] - 1 <= c <= SITES[s][3] + 1
 for r in range(H):
     for c in range(W):
         if rows[r][c] == "#":
             continue
         mat, col = PAVE[ground[(r, c)]]
+        if MAP == "mirpur" and mat == "tiles":  # site A is the fire station's concrete yard, site B the hospital's tiled one
+            mat, col = ("cement", (0.62, 0.61, 0.6)) if c < W // 2 else (mat, (0.72, 0.78, 0.78))
+        if MAP != "mirpur" and in_site("a", r, c):  # the bank's grey granite, the mosque's pale marble
+            mat, col = "cement", (0.7, 0.75, 0.83) if MAP == "gulshan2" else (0.98, 1, 0.96)
         x, z = c * CELL, r * CELL
         k = {(i, j): mul(col, ao_at(min(max(x + i, x + 1e-3), x + 2 - 1e-3), min(max(z + j, z + 1e-3), z + 2 - 1e-3))) for i in range(3) for j in range(3)}
         flat = len({round(v[0], 3) for v in k.values()}) == 1
@@ -617,6 +627,11 @@ for i, cells in by_owner.items():
         for y in (5, 10):
             cyl("plain", c * 2 + 1, r * 2 + 1, 1.4, h + y, h + y + 0.4, (0.16, 0.5, 0.36), seg=10)
         dome("plain", c * 2 + 1, r * 2 + 1, 1.1, h + 13, (0.16, 0.5, 0.36), seg=10)
+        cyl("plain", c * 2 + 1, r * 2 + 1, 0.05, h + 14, h + 15.3, (0.9, 0.78, 0.3), seg=6)
+        for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)):  # the loudspeakers, four ways
+            for k, s in enumerate((0.12, 0.2, 0.3)):
+                u = 1.0 + k * 0.22
+                box("plain", c * 2 + 1 + dx * u - s * (abs(dz) or 0.5), h + 11.4 - s, r * 2 + 1 + dz * u - s * (abs(dx) or 0.5), c * 2 + 1 + dx * u + s * (abs(dz) or 0.5), h + 11.4 + s, r * 2 + 1 + dz * u + s * (abs(dx) or 0.5), (0.62, 0.64, 0.66), ())
     elif edge:
         for r, c in R.sample(edge, min(len(edge), 3)):
             k = R.random()
@@ -663,6 +678,17 @@ while left:  # flood one connected solid at a time
             if math.dist(a, b) >= 4 and (n[1] if long_x else n[0]):
                 m, L = lerp(a, b, 0.5), math.dist(a, b)
                 decal("station", lerp(a, b, 0.5 - min(4, L * 0.48) / 2 / L), lerp(a, b, 0.5 + min(4, L * 0.48) / 2 / L), 2.98, 3.57, n, 0.045)
+                at = lambda u: lerp(a, b, 0.5 + u / L)  # the way up: a framed opening, steps in the dark, the line's map beside it
+                slab("plain", at(-1.45), at(1.45), 0, 2.85, n, 0.05, (0.9, 0.88, 0.82))
+                slab("plain", at(-1.25), at(1.25), 0, 2.65, n, 0.06, (0.05, 0.05, 0.055))
+                for k in range(7):
+                    slab("plain", at(-1.25), at(1.25), k * 0.2, k * 0.2 + 0.05, n, 0.07, mul((0.62, 0.6, 0.56), 1 - k * 0.12))
+                for u in (-1.2, 0, 1.2):
+                    slab("plain", at(u - 0.03), at(u + 0.03), 0.9, 1.0, n, 0.08, (0.75, 0.75, 0.72))
+                slab("plain", at(-1.25), at(1.25), 0.93, 0.98, n, 0.085, (0.75, 0.75, 0.72))
+                if L > 7:
+                    for u in (-3.1, 3.1):
+                        decal("route", at(u - 1.3), at(u + 1.3), 1.45, 1.87, n, 0.03, "boards")
         seg = 8
         for k in range(seg):
             t0, t1 = math.pi * k / seg, math.pi * (k + 1) / seg
@@ -690,7 +716,10 @@ while left:  # flood one connected solid at a time
                 decal(f"bill{k % 4}" if kind == "island" else ("arcade" if k % 2 else "bill1"), lerp(p, q, 0.02), lerp(p, q, 0.98), 1.45 if kind == "island" else 2.2, 4.9 if kind == "island" else 3.9, n, 0.03)
                 k += 1
         for k in range(max(2, int((x1 - x0) * (z1 - z0) / 26)) if kind == "island" else 0):
-            tree(R.uniform(x0 + 1.5, x1 - 1.5), R.uniform(z0 + 1.5, z1 - 1.5), 4.6, R.uniform(1.6, 2.8), R, 1.15)
+            x, z = R.uniform(x0 + 1.5, x1 - 1.5), R.uniform(z0 + 1.5, z1 - 1.5)
+            if MAP == "gulshan2":  # both ends: the water lily stands in the middle
+                x = x0 + 1.6 if k % 2 else x1 - 1.6
+            tree(x, z, 4.6, R.uniform(1.6, 2.8), R, 1.15)
     elif kind == "brt":  # unfinished busway pier: raw concrete, formwork, starter bars
         box("cement", x0, 0, z0, x1, WALL, z1, WHITE, ("bottom",), 0.7)
         for a, b, n in sides:
@@ -1072,6 +1101,168 @@ if MAP == "mirpur":  # Mirpur 10 station over the middle lane, and the viaduct e
                 box("cement", xm - 1.2, 0, z, xm + 1.2, 7.9, z + 2, WHITE, ("top", "bottom"), 0.7)
             z += 30
 
+
+def yard(a, b, n, board, col, y, out=0.12):  # a compound wall: its painted foot, the board above
+    slab("plain", a, b, 0, 1.15, n, 0.03, col, ())
+    slab("plain", a, b, 1.15, 1.27, n, 0.035, (0.92, 0.91, 0.86), ())
+    big(lerp(a, b, 0.5), n, board, y, 6.4, out)
+
+def big(m, n, board, y, half, out=0.12):
+    a, b = (m[0] - n[1] * half, m[1] - n[0] * half), (m[0] + n[1] * half, m[1] + n[0] * half)
+    h = half * 2 / 7.5
+    slab("plain", a, b, y - 0.06, y + h + 0.06, n, out, (0.2, 0.2, 0.2), ())
+    decal(board, a, b, y, y + h, n, out + 0.012, "boards")
+
+
+def kerbs(a, b):
+    """A two-coloured kerb along the walls of both sites: one colour for A, another for B."""
+    for s, col in (("a", a), ("b", b)):
+        r0, c0, r1, c1 = SITES[s]
+        for r in range(r0 - 1, r1 + 2):
+            for c in range(c0 - 1, c1 + 2):
+                if rows[r][c] == "#":
+                    continue
+                for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                    if not open_at(r + dr, c + dc):
+                        x, z, w = c * 2, r * 2, 0.24
+                        u0, u1 = (x, x + 2) if dr else ((x, x + w) if dc < 0 else (x + 2 - w, x + 2))
+                        v0, v1 = (z, z + 2) if dc else ((z, z + w) if dr < 0 else (z + 2 - w, z + 2))
+                        flat_quad([(u0, v0), (u1, v0), (u1, v1), (u0, v1)], (0.88, 0.87, 0.82) if (r + c) % 2 else col)
+
+
+if MAP == "mirpur":
+    FACES = "the two sites' own faces, and the station's finer parts"
+    RED, GREEN = (0.56, 0.13, 0.11), (0.13, 0.42, 0.29)
+    yard((18, 28), (18, 56), (1, 0), "fire", RED, 3.2)
+    for i in range(4):  # the engines' doors
+        m = 33 + i * 6
+        slab("plain", (18, m - 2.1), (18, m + 2.1), 0, 2.95, (1, 0), 0.05, (0.9, 0.89, 0.84))
+        slab("metal", (18, m - 1.9), (18, m + 1.9), 0, 2.78, (1, 0), 0.07, (0.62, 0.13, 0.11))
+        for k in range(1, 5):
+            slab("plain", (18, m - 1.9), (18, m + 1.9), k * 0.56, k * 0.56 + 0.03, (1, 0), 0.085, (0.34, 0.07, 0.06))
+        decal(f"bay{i}", (18, m - 0.62), (18, m + 0.62), 1.32, 2.28, (1, 0), 0.09, "boards")
+        for s in (-2.3, 2.3):
+            flat_quad([(18.3, m + s - 0.06), (21.6, m + s - 0.06), (21.6, m + s + 0.06), (18.3, m + s + 0.06)], WORN)
+    big((23, 28), (0, 1), "fire", 6.75, 4.6)
+    yard((142, 32), (142, 58), (-1, 0), "hospital", GREEN, 3.2)
+    slab("plain", (142, 41.6), (142, 48.4), 2.72, 2.95, (-1, 0), 1.3, (0.9, 0.9, 0.86), ())  # the porch, over everyone's heads
+    slab("plain", (142, 41.6), (142, 48.4), 2.76, 2.9, (-1, 0), 1.32, (0.56, 0.13, 0.11), (), 1.3)
+    slab("plain", (142, 42.4), (142, 47.6), 0, 2.6, (-1, 0), 0.05, (0.92, 0.92, 0.88))
+    for k in range(4):
+        slab("gloss", (142, 42.6 + k * 1.22), (142, 43.74 + k * 1.22), 0.12, 2.45, (-1, 0), 0.06, (0.16, 0.24, 0.27))
+        slab("plain", (142, 42.66 + k * 1.22), (142, 43.68 + k * 1.22), 1.0, 1.08, (-1, 0), 0.075, (0.13, 0.5, 0.34))
+    big((130, 32), (0, 1), "hospital", 6.75, 5.6)
+    for r in range(H):  # the sites' kerbs: red and white round the one, green and white round the other
+        for c in range(W):
+            if ground.get((r, c)) == "tile" and rows[r][c] != "#":
+                for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                    if not open_at(r + dr, c + dc):
+                        x, z, w = c * 2, r * 2, 0.24
+                        u0, u1 = (x, x + 2) if dr else ((x, x + w) if dc < 0 else (x + 2 - w, x + 2))
+                        v0, v1 = (z, z + 2) if dc else ((z, z + w) if dr < 0 else (z + 2 - w, z + 2))
+                        flat_quad([(u0, v0), (u1, v0), (u1, v1), (u0, v1)], (0.88, 0.87, 0.82) if (r + c) % 2 else RED if c < W // 2 else GREEN)
+    # the station: way signs under the deck, louvres and fins on its sides, ribs on its roof
+    for z in (23.4, 47.4, 76.6):
+        for s in (-1, 1):
+            decal("exit", (76.6, z), (83.4, z), 6.0, 7.07, (0, s), 0.06, "boards")
+        box("plain", 76.5, 5.95, z - 0.055, 83.5, 7.12, z + 0.055, (0.1, 0.2, 0.16), ())
+        for x in (77.4, 82.6):
+            box("plain", x - 0.03, 7.1, z - 0.03, x + 0.03, 7.6, z + 0.03, STEEL, ())
+    for x, nx in ((x0, -1), (x1, 1)):
+        for k in range(5):
+            slab("plain", (x, z0), (x, z1), Y[2] + 0.35 + k * 0.42, Y[2] + 0.5 + k * 0.42, (nx, 0), 0.14, (0.78, 0.79, 0.77), (), 0.02)
+        for p, q in split((x, z0), (x, z1), 3.75):
+            slab("plain", (p[0], p[1] - 0.09), (p[0], p[1] + 0.09), Y[0] - 0.1, Y[3] + 0.3, (nx, 0), 0.3, (0.12, 0.42, 0.28), ())
+    for k in range(11):
+        z = z0 - 1.5 + 6.3 * k
+        for (xa, ya), (xb, yb) in zip(top, top[1:]):
+            beam("plain", (xa, ya + 0.08, z), (xb, yb + 0.08, z), 0.22, (0.12, 0.46, 0.29))
+    for ze in (z0 - 0.75, z1 + 0.75):
+        for x in range(68, 94, 3):
+            t = math.sqrt(max(0, 1 - ((x - xm) / 15.6) ** 2)) * 6.2 + Y[3] + 1.1
+            if abs(x - xm) > 4.4 or t > 15.7:
+                box("plain", x - 0.06, 15.6 if abs(x - xm) < 4.4 else Y[3], ze - 0.06, x + 0.06, t, ze + 0.06, (0.85, 0.87, 0.85), ())
+
+if MAP == "gulshan2":
+    FACES = "A, the bank's plaza; B, the kitchen market; the steel water lily over the circle"
+    NAVY, ORANGE, BRASS = (0.09, 0.16, 0.34), (0.74, 0.33, 0.09), (0.72, 0.56, 0.27)
+    kerbs(NAVY, ORANGE)
+    yard((18, 28), (18, 54), (1, 0), "bank", NAVY, 3.35, 0.62)
+    for m in (33, 49):  # the banking hall's doors under a steel canopy
+        slab("plain", (18, m - 3.2), (18, m + 3.2), 2.78, 2.96, (1, 0), 1.25, (0.82, 0.84, 0.86), ())
+        slab("plain", (18, m - 3.2), (18, m + 3.2), 2.82, 2.92, (1, 0), 1.27, BRASS, (), 1.25)
+        slab("plain", (18, m - 2.6), (18, m + 2.6), 0, 2.7, (1, 0), 0.05, (0.86, 0.87, 0.88))
+        for k in range(4):
+            slab("gloss", (18, m - 2.45 + k * 1.24), (18, m - 1.27 + k * 1.24), 0.1, 2.58, (1, 0), 0.06, (0.12, 0.2, 0.27))
+            slab("plain", (18, m - 1.5 + k * 1.24), (18, m - 1.44 + k * 1.24), 0.85, 1.6, (1, 0), 0.1, BRASS)
+    for k in range(3):  # cash machines
+        m = 39.2 + k * 1.9
+        slab("plain", (18, m - 0.85), (18, m + 0.85), 0, 2.5, (1, 0), 0.06, (0.16, 0.26, 0.5))
+        slab("plain", (18, m - 0.7), (18, m + 0.7), 0.15, 1.95, (1, 0), 0.08, (0.8, 0.82, 0.84))
+        slab("gloss", (18, m - 0.42), (18, m + 0.42), 1.15, 1.72, (1, 0), 0.1, (0.1, 0.34, 0.5))
+        slab("plain", (18, m - 0.42), (18, m + 0.42), 0.86, 1.02, (1, 0), 0.16, (0.25, 0.27, 0.3))
+        decal("atm", (18, m - 0.62), (18, m + 0.62), 1.98, 2.48, (1, 0), 0.075, "boards")
+    big((26, 28), (0, 1), "bank", 6.75, 5.6, 0.66)
+    yard((142, 28), (142, 54), (-1, 0), "bazaar", ORANGE, 3.5, 0.62)
+    for k in range(9):  # the market's stalls: a striped cloth over each, and what it sells on the board behind
+        m = 30.4 + k * 2.7
+        a, b = (0.9, 0.88, 0.8), ((0.78, 0.3, 0.1), (0.12, 0.42, 0.26), (0.14, 0.3, 0.52))[k % 3]
+        for i in range(8):
+            z = m - 1.2 + i * 0.3
+            q = [(142, 3.2, z), (142, 3.2, z + 0.3), (140.65, 2.62, z + 0.3), (140.65, 2.62, z)]
+            for up in (1, -1):
+                bucket("plain").face(q, a if i % 2 else b, (-0.39 * up, 0.92 * up, 0))
+                bucket("plain").face([(140.65, 2.62, z), (140.65, 2.62, z + 0.3), (140.65, 2.36, z + 0.3), (140.65, 2.36, z)], mul(a if i % 2 else b, 0.95), (-up, 0, 0))
+        slab("plain", (142, m - 1.15), (142, m + 1.15), 0, 2.5, (-1, 0), 0.045, (0.25, 0.19, 0.14))
+        for y in (0.95, 1.5, 2.05):  # shelves of fruit, vegetables and spice, no deeper than a hand
+            slab("plain", (142, m - 1.1), (142, m + 1.1), y - 0.05, y, (-1, 0), 0.24, (0.5, 0.36, 0.22), ())
+            for i in range(7):
+                c = ((0.78, 0.2, 0.1), (0.9, 0.6, 0.12), (0.3, 0.5, 0.16), (0.55, 0.16, 0.3), (0.86, 0.78, 0.5))[(i * 2 + k + int(y * 2)) % 5]
+                slab("plain", (142, m - 1.05 + i * 0.3), (142, m - 0.79 + i * 0.3), y, y + 0.13 + 0.07 * ((i + k) % 3), (-1, 0), 0.2, c, (), 0.04)
+        if k % 2:
+            decal("rates", (142, m - 0.6), (142, m + 0.6), 0.02, 0.86, (-1, 0), 0.06, "boards")
+    big((134, 28), (0, 1), "bazaar", 6.75, 5.6, 0.66)
+    # the circle's landmark: the national flower in steel, open over the island
+    sx, sz, pink, pale = 80, 60, (0.86, 0.5, 0.58), (0.95, 0.9, 0.88)
+    cyl("plain", sx, sz, 2.6, WALL, WALL + 0.5, (0.8, 0.79, 0.76), seg=24)
+    cyl("plain", sx, sz, 0.75, WALL + 0.5, WALL + 4.6, (0.3, 0.5, 0.4), seg=16)
+    for tier, (n, R0, lean, tall, col) in enumerate(((11, 0.7, 1.5, 4.6, pink), (9, 0.6, 1.12, 4.5, pale), (8, 0.5, 0.74, 4.2, pink), (6, 0.3, 0.36, 3.7, pale))):
+        for i in range(n):
+            t = 2 * math.pi * (i + tier * 0.5) / n
+            at, rows_, out, up = (math.cos(t), math.sin(t)), [], R0, WALL + 4.4 + tier * 0.12
+            for v, half in ((0, 0.3), (0.25, 0.8), (0.5, 1.0), (0.72, 0.86), (0.88, 0.5), (1, 0.03)):
+                if rows_:  # a petal leaves the stem lying down and lifts towards its tip
+                    a = lean * (1 - 0.5 * v)
+                    out, up = out + tall * (v - was) * math.sin(a), up + tall * (v - was) * math.cos(a)
+                was, w = v, half * 8.6 / n
+                rows_.append([(sx + at[0] * out - at[1] * u * w, up + 0.35 * abs(u) * half, sz + at[1] * out + at[0] * u * w) for u in (-1, 0, 1)])
+            for p, q in zip(rows_, rows_[1:]):
+                for u in (0, 1):
+                    for s in (1, -1):
+                        bucket("plain").face([p[u], p[u + 1], q[u + 1], q[u]], mul(col, 1 if s > 0 else 0.86), (-at[0] * math.cos(lean) * s, math.sin(lean) * s, -at[1] * math.cos(lean) * s))
+    dome("plain", sx, sz, 0.8, WALL + 4.6, (0.9, 0.7, 0.2), seg=14, rings=4)
+
+if MAP == "uttara":
+    FACES = "A, the mosque's square; B, the bus terminal"
+    GREEN, YELLOW = (0.12, 0.44, 0.3), (0.86, 0.62, 0.1)
+    kerbs(GREEN, YELLOW)
+    for m, n in (((16, 40), (1, 0)), ((25, 28), (0, 1))):  # the name between its two rows of arches
+        big(m, n, "mosque", 3.86, 3.0, 0.1)
+    for z in (30.4, 49.6):
+        decal("prayer", (16, z - 0.42), (16, z + 0.42), 1.25, 1.9, (1, 0), 0.12, "boards")
+    yard((148, 28), (148, 56), (-1, 0), "terminal", YELLOW, 3.4, 0.62)
+    for i in range(14):  # hazard stripes along its foot
+        slab("plain", (148, 28.4 + i * 2), (148, 29.2 + i * 2), 0.3, 0.85, (-1, 0), 0.04, (0.09, 0.09, 0.1), ())
+    slab("plain", (148, 31), (148, 53), 2.78, 2.98, (-1, 0), 1.35, (0.86, 0.86, 0.83), ())  # the porch over the counters
+    slab("plain", (148, 31), (148, 53), 2.82, 2.94, (-1, 0), 1.37, YELLOW, (), 1.35)
+    for k in range(4):
+        m = 33.6 + k * 5.6
+        slab("plain", (148, m - 1.5), (148, m + 1.5), 0, 2.6, (-1, 0), 0.06, (0.17, 0.3, 0.5))
+        slab("gloss", (148, m - 1.25), (148, m + 0.35), 1.05, 2.0, (-1, 0), 0.08, (0.14, 0.2, 0.24))
+        slab("plain", (148, m - 1.35), (148, m + 0.45), 0.93, 1.03, (-1, 0), 0.24, (0.72, 0.72, 0.7), ())
+        decal("ticket", (148, m - 1.05), (148, m + 0.15), 2.05, 2.56, (-1, 0), 0.08, "boards")
+        decal(f"bay{k}", (148, m + 0.55), (148, m + 1.35), 1.35, 1.97, (-1, 0), 0.075, "boards")
+
 # cables: bundles across the lanes, black tangles where they meet the walls
 R = rnd("wires")
 R.shuffle(anchors)
@@ -1423,7 +1614,7 @@ def add(fmt, rows, ctype, typ, target, norm=False, minmax=False):
 
 out = {f"M_{k}": b for k, b in sorted(B.items())} | {f"V_{v}_{k}": b for v, bs in MOVING.items() for k, b in sorted(bs.items())}
 for name, b in out.items():
-    if name.split("_")[-1] in ("plain", "paint", "cloth"):  # untextured: the colours above are what the eye sees, the engine wants them linear
+    if name.split("_")[-1] in ("plain", "paint", "cloth", "gloss"):  # untextured: the colours above are what the eye sees, the engine wants them linear
         b.c = [tuple(max(0, v) ** 2.2 for v in c) for c in b.c]
 for name, b in out.items():
     nrm, ind = [], []

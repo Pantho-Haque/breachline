@@ -20,9 +20,12 @@ Words drawn on a canvas (the minimap, the map pictures) are not on the page, so 
 
 ## How the Bangla sounds
 
-- **তুমি**, not আপনি. Short, the way a friend talks.
+- **তুমি**, not আপনি. Say the whole thought, the way a friend talks; a clipped line ("বাধা খুললে বসাও") reads like a telegram.
+- Say what will happen, not the dictionary word: Resume is **চালিয়ে যাও** (আবার শুরু means start over), defuse is **ডিফিউজ**, an ability that recharges is **আবার রেডি** (চার্জ is only ever the bomb), deaths are **ডেথ**, credits are **টাকা**, and the keys are **কিবোর্ড** (কী also means "what").
+- The match runs in a **ব্রাউজার**, never "এই ফোনে": many play on a computer.
+- A number in the middle of a sentence needs the whole sentence as one string, or the words land in English order.
 - The gaming words people already use stay: ম্যাচ, হেডশট, রিলোড, টিম.
-- Digits stay 0 to 9. Heroes, guns, abilities and places have Bangla names. Keys (Shift, Esc) and units (HP, XP) do not.
+- Digits stay 0 to 9, in map names too (মিরপুর 10); only signs painted in the world and the posters use ০ to ৯. Heroes, guns, abilities and places have Bangla names. Keys (Shift, Esc) and units (HP, XP) do not.
 - No spaced-out letters: they pull Bangla apart.
 
 **A native speaker still has to read all of it.**

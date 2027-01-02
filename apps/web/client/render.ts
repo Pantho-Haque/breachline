@@ -232,7 +232,8 @@ export class Renderer {
     this.vmCamera.add(this.castView);
     this.flash = new THREE.PointLight("#ffd48a", 0, 6);
     this.camera.add(this.flash); // not under the viewmodel: hiding that (scope) would change the light count = new shaders
-    const world = buildWorld(this.scene, map, settings);
+    const gl = this.renderer.getContext(), card = String(gl.getParameter(gl.getExtension("WEBGL_debug_renderer_info")?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER));
+    const world = buildWorld(this.scene, map, settings, settings.preset !== "low" && !isTouch() && !/swiftshader|llvmpipe|basic render/i.test(card)); // the detailed maps need a real graphics card
     this.renderer.toneMappingExposure = world.exposure; // per-map grade (world.ts THEMES)
     this.barrier = world.barrier;
     this.worldReady = world.ready;

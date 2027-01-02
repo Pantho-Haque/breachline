@@ -15,12 +15,13 @@ export class Solid {
 
   /** `meshes`: static, already in world space (or with a world matrix that is current). */
   constructor(meshes: THREE.Mesh[]) {
-    const out: number[] = [], v = new THREE.Vector3();
+    const size = (m: THREE.Mesh) => (m.geometry.index ?? m.geometry.attributes.position!).count, v = new THREE.Vector3();
+    const p = (this.p = new Float32Array(meshes.reduce((n, m) => n + size(m) * 3, 0)));
+    let at = 0;
     for (const m of meshes) {
-      const P = m.geometry.attributes.position!, ix = m.geometry.index, n = ix ? ix.count : P.count;
-      for (let k = 0; k < n; k++) { v.fromBufferAttribute(P, ix ? ix.getX(k) : k).applyMatrix4(m.matrixWorld); out.push(v.x, v.y, v.z); }
+      const P = m.geometry.attributes.position!, ix = m.geometry.index, n = size(m);
+      for (let k = 0; k < n; k++, at += 3) v.fromBufferAttribute(P, ix ? ix.getX(k) : k).applyMatrix4(m.matrixWorld).toArray(p, at);
     }
-    const p = (this.p = new Float32Array(out));
     this.stamp = new Uint32Array(p.length / 9);
     for (let t = 0; t < p.length; t += 9) {
       if (Math.max(p[t + 1]!, p[t + 4]!, p[t + 7]!) < 0.03) continue; // the ground: the rules' floor is exact

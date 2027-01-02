@@ -42,7 +42,7 @@ export function DuelInvite({ duel }: { duel: Duel | null }) {
       <button type="button" className="nx-other" lang={lang === "bn" ? "en" : "bn"} onClick={() => setLang(lang === "bn" ? "en" : "bn")}>{lang === "bn" ? "English" : "বাংলা"}</button>
       <section>
         {r ? <>
-          <p translate="no">{t(`${PLACE[map][2]} ${r.name} করেছে`, `${r.name} scored in ${placeName(map, "en")}`)}</p>
+          <p translate="no">{t(`${PLACE[map][2]} ${r.name} তুলেছে`, `${r.name} scored in ${placeName(map, "en")}`)}</p>
           <strong>{r.score.toLocaleString("en")}</strong>
           <h1>{t("পারলে হারাও", "Beat it if you can")}</h1>
         </> : <>
@@ -57,9 +57,9 @@ export function DuelInvite({ duel }: { duel: Duel | null }) {
           </div>
         </>}
         <button type="button" className="home-play" disabled={!live} onClick={play}><span>{t("খেলো", "Play")}</span></button>
-        <p className="nx-data" role="status">{t("75 সেকেন্ড। ", "75 seconds. ")}{r && t("একই ম্যাপ, একই শত্রু। ইনস্টল লাগে না। ", "Same map, same enemies. Nothing to install. ")}{!r && top ? t(`তোমার সেরা ${top.toLocaleString("en")}। `, `Your best: ${top.toLocaleString("en")}. `) : ""}{files?.phase === "done" ? t("গেম রেডি।", "Ready to play.")
-          : files?.phase === "failed" ? t("গেম নামেনি। নেট দেখো।", "The game did not download. Check your connection.")
-          : mb ? t(`নামছে ${mb} MB: ${pct}%`, `Getting ${mb} MB: ${pct}%`) : ""}</p>
+        <p className="nx-data" role="status">{t("75 সেকেন্ড। ", "75 seconds. ")}{r && t("একই ম্যাপ, একই শত্রু। কিছু ইনস্টল করতে হয় না। ", "Same map, same enemies. Nothing to install. ")}{!r && top ? t(`তোমার সেরা স্কোর ${top.toLocaleString("en")}। `, `Your best: ${top.toLocaleString("en")}. `) : ""}{files?.phase === "done" ? t("গেম রেডি।", "Ready to play.")
+          : files?.phase === "failed" ? t("গেম নামানো গেল না। নেট দেখো।", "The game did not download. Check your connection.")
+          : mb ? t(`গেম নামছে, ${mb} MB: ${pct}%`, `Getting ${mb} MB: ${pct}%`) : ""}</p>
         <div className="nx-you">
           <div role="radiogroup" aria-label={t("তোমার হিরো", "Your hero")}>
             {HEROES.map((h) => <button key={h.id} type="button" role="radio" aria-checked={h.id === me.hero} aria-label={t(h.bn, h.name)} title={t(h.bn, h.name)} disabled={!live} onClick={() => setMe({ ...me, hero: h.id })}><img src={pub(`/portraits/${h.id}-bust.webp`)} alt="" /></button>)}

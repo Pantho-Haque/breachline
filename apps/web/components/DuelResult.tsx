@@ -30,7 +30,7 @@ export function DuelResult({ s, duel, name, hero, onAgain }: { s: HudState; duel
   useEffect(() => { if (score > best) save("best", { ...load("best"), [duel.difficulty]: score }); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once
   const friends = useParty()?.members.length ?? 0; // a party may be waiting: go back to it, never open a second one
   const link = `${location.origin}/duel?${duelQuery({ ...duel, foe: undefined, test: undefined, rival: { name, hero, score } })}`; // same map and bots, now your score to beat
-  const words = `${PLACE[duel.map][2]} আমার স্কোর ${n(score)}। পারলে হারাও!`;
+  const words = `${PLACE[duel.map][2]} আমি ${n(score)} করেছি। পারলে হারাও!`;
 
   // The posters: the one on show, and a small one of each to pick from, drawn one at a time so the video isn't held up.
   const [tab, setTab] = useState<"video" | "poster">("video"), [style, setStyle] = useState<PosterId>("news"), [drawn, setDrawn] = useState<PosterId | null>(null);
@@ -135,7 +135,7 @@ export function DuelResult({ s, duel, name, hero, onAgain }: { s: HudState; duel
       <em aria-hidden="true">{tab === "video" ? <I d={ICON.play} fill /> : <I d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4" />}<b>+</b><I d={ICON.game} /></em>
     </button>
   );
-  const Again = <button type="button" className={`rs-btn${lost ? " main" : ""}`} onClick={leave(onAgain)}><I d={ICON.again} /><span>{lost ? t("আবার চেষ্টা", "Try again") : t("আবার খেলো", "Play again")}</span></button>;
+  const Again = <button type="button" className={`rs-btn${lost ? " main" : ""}`} onClick={leave(onAgain)}><I d={ICON.again} /><span>{lost ? t("আবার চেষ্টা করো", "Try again") : t("আবার খেলো", "Play again")}</span></button>;
   return createPortal(
     <main className="rs" onClick={(e) => e.stopPropagation()} data-end={won ? "won" : lost ? "lost" : rival ? "level" : "solo"}>
       <div className="rs-bg" style={{ backgroundImage: `url(${pub(`/ui/scenes/${duel.map}.webp`)})` }} aria-hidden="true" />
@@ -153,7 +153,7 @@ export function DuelResult({ s, duel, name, hero, onAgain }: { s: HudState; duel
           ))}
           {!rival && <li className="empty"><img src={pub("/portraits/mama-bust.webp")} alt="" /><span><b>{t("তোমার বন্ধু", "Your friend")}</b></span><strong>?</strong><i style={{ ["--w" as string]: 0 }} /></li>}
         </ol>
-        <p className="rs-why"><span><b>{o.kills}</b> {t("কিল", o.kills === 1 ? "kill" : "kills")}</span><span><b>{o.headshots}</b> {t("হেডশট", o.headshots === 1 ? "headshot" : "headshots")}</span><span><b>{o.deaths}</b> {t("মৃত্যু", o.deaths === 1 ? "death" : "deaths")}</span></p>
+        <p className="rs-why"><span><b>{o.kills}</b> {t("কিল", o.kills === 1 ? "kill" : "kills")}</span><span><b>{o.headshots}</b> {t("হেডশট", o.headshots === 1 ? "headshot" : "headshots")}</span><span><b>{o.deaths}</b> {t("ডেথ", o.deaths === 1 ? "death" : "deaths")}</span></p>
       </section>
 
       <section className="rs-media" aria-label={t("ভিডিও", "Video")}>
@@ -169,12 +169,12 @@ export function DuelResult({ s, duel, name, hero, onAgain }: { s: HudState; duel
             )}
           {tab === "video" && clip && <>
             {!playing && <button type="button" className="rs-play" aria-label={t("চালাও", "Play")} onClick={play}><I d={ICON.play} fill /></button>}
-            {kept && <span className="rs-kept" key={who.id} role="status"><I d={ICON.done} />{t("রেকর্ডে রাখা হলো", "Kept in Career")}</span>}
+            {kept && <span className="rs-kept" key={who.id} role="status"><I d={ICON.done} />{t("রেকর্ডে রেখে দিলাম", "Kept in Career")}</span>}
           </>}
         </div>
         <div className="rs-tools">
-          {tab === "video" && <button type="button" className="rs-sound" disabled={!clip} aria-label={muted ? t("শব্দ চালু", "Sound on") : t("শব্দ বন্ধ", "Sound off")} onClick={() => { if (vid.current) vid.current.muted = !muted; setMuted(!muted); }}><I d={muted ? ICON.mute : ICON.sound} /></button>}
-          <button type="button" className={`rs-save${saved[thing] ? " ok" : ""}`} disabled={!canSend} onClick={saveIt}><I d={saved[thing] ? ICON.done : ICON.save} /><span>{saved[thing] ? t("সেভ", "Saved") : t("সেভ", "Save")}</span></button>
+          {tab === "video" && <button type="button" className="rs-sound" disabled={!clip} aria-label={muted ? t("সাউন্ড চালু", "Sound on") : t("সাউন্ড বন্ধ", "Sound off")} onClick={() => { if (vid.current) vid.current.muted = !muted; setMuted(!muted); }}><I d={muted ? ICON.mute : ICON.sound} /></button>}
+          <button type="button" className={`rs-save${saved[thing] ? " ok" : ""}`} disabled={!canSend} onClick={saveIt}><I d={saved[thing] ? ICON.done : ICON.save} /><span>{saved[thing] ? t("সেভ হয়েছে", "Saved") : t("সেভ করো", "Save")}</span></button>
         </div></div>
         <div className="rs-pick">
           {!noFilm && <div className="rs-tabs" role="tablist">
@@ -197,25 +197,25 @@ export function DuelResult({ s, duel, name, hero, onAgain }: { s: HudState; duel
         </div>
       </section>
 
-      <section className="rs-do" aria-label={t("এরপর", "Next")}>
+      <section className="rs-do" aria-label={t("এবার কী", "Next")}>
         {lost ? <>{Again}{Send}</> : <>{Send}{Again}</>}
         <button type="button" className={`rs-link${copied ? " ok" : ""}`} onClick={copy}>
           <I d={ICON.game} /><span><b>{copied ? t("কপি হয়েছে", "Copied") : t("শুধু খেলার লিংক", "Just the game link")}</b><small dir="ltr" translate="no">{link.replace(/^https?:\/\//, "")}</small></span><I d={copied ? ICON.done : ICON.copy} />
         </button>
-        {stuck && <p className="rs-note" role="alert">{stuck === "link" ? <span translate="no">{link}</span> : t("সেভ হয়নি? লিংকটা Chrome বা Safari-তে খোলো।", "Nothing saved? Open the link in Chrome or Safari.")}</p>}
+        {stuck && <p className="rs-note" role="alert">{stuck === "link" ? <span translate="no">{link}</span> : t("সেভ হয়নি? লিংকটা Chrome বা Safari-তে খুলে দেখো।", "Nothing saved? Open the link in Chrome or Safari.")}</p>}
         {facts && <p className="rs-note duel-facts" translate="no">{facts}</p>}
         <nav>
-          <button type="button" onClick={leave(away(friends ? "/online" : "/online?create=1"))}><I d={ICON.friends} />{t("একসাথে", "Together")}{friends > 0 && <b>{friends}</b>}</button>
+          <button type="button" onClick={leave(away(friends ? "/online" : "/online?create=1"))}><I d={ICON.friends} />{t("একসাথে খেলো", "Together")}{friends > 0 && <b>{friends}</b>}</button>
           <button type="button" onClick={leave(away("/duel"))}><I d={ICON.pin} />{t("অন্য এলাকা", "Other place")}</button>
           <button type="button" onClick={leave(away("/"))}><I d={ICON.home} />{t("মেনু", "Menu")}</button>
         </nav>
       </section>
 
       {go && (
-        <div className="rs-wait" role="dialog" aria-modal="true" aria-label={t("ভিডিও শেষ হচ্ছে", "Finishing your video")}>
+        <div className="rs-wait" role="dialog" aria-modal="true" aria-label={t("ভিডিও প্রায় রেডি", "Finishing your video")}>
           <div>
             <div className="rs-dial" style={{ ["--p" as string]: part ?? 0 }}><img src={pub(`/portraits/${FACE[who.id]}-bust.webp`)} alt="" /></div>
-            <h2>{t("ভিডিও শেষ হচ্ছে", "Finishing your video")}{left !== null && <b> {left}</b>}</h2>
+            <h2>{t("ভিডিও প্রায় রেডি", "Finishing your video")}{left !== null && <b> {left}</b>}</h2>
             <button type="button" className="rs-btn" onClick={() => setGo(null)}>{t("এখানেই থাকি", "Stay here")}</button>
             <button type="button" className="rs-skip" onClick={go.run}>{t("ভিডিও ছাড়াই যাও", "Go without the video")}</button>
           </div>
