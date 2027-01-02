@@ -8,7 +8,7 @@ import { makeVideo, videoType } from "@/client/clip";
 import type { HudState } from "@/client/game";
 import { CAST, FACE } from "@/client/khocha";
 import { POSTERS, drawPoster, type PosterId } from "@/client/poster";
-import { clipFile, fileName, keepClip, saveFile } from "@/lib/clips";
+import { clipFile, fileName, keepClip, saveFile, shareSheet } from "@/lib/clips";
 import { PLACE, duelQuery, type Duel } from "@/lib/duel";
 import { useLang } from "@/lib/lang";
 import { pub } from "@/lib/pub";
@@ -83,7 +83,7 @@ export function DuelResult({ s, duel, name, hero, onAgain }: { s: HudState; duel
         const { on, off } = o.film.stats, fps = (x: typeof on) => (x.secs ? (x.frames / x.secs).toFixed(0) : "?");
         setFacts(`TEST · filming ${fps(on)} fps, not filming ${fps(off)} fps · ${b.type}, ${(b.size / 1e6).toFixed(1)} MB, made in ${((performance.now() - t0) / 1000).toFixed(0)} s · share sheet takes it: ${navigator.canShare?.({ files: [clipFile(b, name)] }) ? "yes" : "no"} · ${navigator.userAgent}`);
       }
-      if (await keepClip(b, name, score)) setKept(true);
+      if (await keepClip(b, name, score, `${words} ${link}`)) setKept(true);
     })();
     return () => { stop = true; setPart(null); setLeft(null); };
   }, [who]); // eslint-disable-line react-hooks/exhaustive-deps -- as above
@@ -112,10 +112,9 @@ export function DuelResult({ s, duel, name, hero, onAgain }: { s: HudState; duel
   };
   const copy = async () => { try { await navigator.clipboard.writeText(`${words} ${link}`); setCopied(true); setTimeout(() => setCopied(false), 4000); } catch { setStuck("link"); } };
   const send = async () => {
-    const f = await file(), data = { text: `${words} ${link}`, ...(f ? { files: [f] } : {}) };
-    if (navigator.canShare?.(data)) {
-      try { await navigator.share(data); setSent(true); return; } catch (e) { if ((e as Error).name === "AbortError") return; } // closed the share sheet
-    }
+    const how = await shareSheet(`${words} ${link}`, await file());
+    if (how === "sent") setSent(true);
+    if (how !== "none") return;
     await saveIt(); await copy(); setSent(true); // no share sheet here: both halves, and both show their tick
   };
 
@@ -169,7 +168,7 @@ export function DuelResult({ s, duel, name, hero, onAgain }: { s: HudState; duel
             )}
           {tab === "video" && clip && <>
             {!playing && <button type="button" className="rs-play" aria-label={t("চালাও", "Play")} onClick={play}><I d={ICON.play} fill /></button>}
-            {kept && <span className="rs-kept" key={who.id} role="status"><I d={ICON.done} />{t("রেকর্ডে রেখে দিলাম", "Kept in Career")}</span>}
+            {kept && <span className="rs-kept" key={who.id} role="status"><I d={ICON.done} />{t("ভিডিও সেভ হয়েছে", "Video saved")}</span>}
           </>}
         </div>
         <div className="rs-tools">

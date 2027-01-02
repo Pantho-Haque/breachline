@@ -9,12 +9,12 @@ import { Logo } from "@/components/Logo";
 import { MapTiles } from "@/components/MapTiles";
 import { MasteryList } from "@/components/Mastery";
 import { Portrait } from "@/components/Portrait";
+import { SavedVideos } from "@/components/SavedVideos";
 import { SettingsPanel } from "@/components/SettingsPanel";
 import type { LoadState } from "@/components/HeroStage";
 import { DUEL_MAPS, PLACE, duelQuery, newDuel, type DuelMap } from "@/lib/duel";
 import { goFull } from "@/lib/fullscreen";
 import { canInstall, install, onInstall } from "@/lib/install";
-import { clipFile, keptClips, saveFile, type Kept } from "@/lib/clips";
 import { placeName, setLang, useLang } from "@/lib/lang";
 import { levelOf, today } from "@/lib/progress";
 import { pub } from "@/lib/pub";
@@ -41,13 +41,6 @@ export default function Menu() {
   const [mastery, setMastery] = useState<Record<string, number>>({});
   const [best, setBest] = useState(0);
   const [history, setHistory] = useState<MatchRecord[]>([]);
-  const [clips, setClips] = useState<(Kept & { url: string })[]>([]);
-  useEffect(() => {
-    if (tab !== "career") return;
-    let urls: string[] = [], gone = false;
-    void keptClips().then((k) => { if (gone) return; const list = k.map((c) => ({ ...c, url: URL.createObjectURL(c.blob) })); urls = list.map((c) => c.url); setClips(list); });
-    return () => { gone = true; setClips([]); for (const u of urls) URL.revokeObjectURL(u); };
-  }, [tab]);
   const [app, setApp] = useState<ReturnType<typeof canInstall>>(null);
   useEffect(() => { const on = () => setApp(canInstall()); on(); return onInstall(on); }, []);
   const [files, setFiles] = useState<LoadState | null>(null);
@@ -159,10 +152,7 @@ export default function Menu() {
               <span><b>{stats.kills ? Math.round((stats.headshots / stats.kills) * 100) : 0}%</b><small>HS kills</small></span>
               <span><b>{stats.shots ? Math.round((stats.hits / stats.shots) * 100) : 0}%</b><small>accuracy</small></span>
             </div>
-            {clips.length > 0 && <>
-              <div className="eyebrow" style={{ margin: "18px 0 6px" }}>{t("তোমার ভিডিও", "Your videos")}</div>
-              <div className="nx-clips">{clips.map((c) => <figure key={c.key}><video src={c.url} controls playsInline preload="metadata" /><figcaption><b>{c.score.toLocaleString("en")}</b><button type="button" onClick={() => saveFile(clipFile(c.blob, c.player))}>{t("সেভ", "Save")}</button></figcaption></figure>)}</div>
-            </>}
+            <SavedVideos />
             {stats.winDay !== today() && <p className="nx-win">{t("আজ প্রথম ম্যাচ জিতলে ডাবল XP", "First win today: double XP")}</p>}
             <div className="eyebrow" style={{ margin: "18px 0 6px" }}>Hero mastery</div>
             <MasteryList mastery={mastery} />
